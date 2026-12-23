@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import {
 		aboutOf,
 		eventLine,
 		gistOf,
 		hiddenOf,
+		poolGist,
 		type ModEvent,
 		type Subject
 	} from '#lib/atproto/moderation.ts';
@@ -12,25 +16,73 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
+	import { photos } from '#lib/photos/photos.svelte.ts';
+	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { redthat } from '#lib/redthat/redthat.svelte.ts';
+	import { roomById } from '#lib/rooms.ts';
+	import Sketch from './Sketch.svelte';
 
 	/**
-	 * One reported thing in the back room's queue: what it is and says, as
-	 * far as the rooms still have it, what a moderator can do about it, and
-	 * what has been done before.
+	 * One thing in the back room's queue: what it is and says, as far as it
+	 * is still there, what a moderator can do about it, and what has been
+	 * done before. What is on redth.at, in Photos or on the Rainshare board is
+	 * in a space of its own, which is opened here to read it, as going into
+	 * its room would.
 	 */
 	let { subject }: { subject: Subject } = $props();
 
+	const POOLS = { redthat, photos, rainshare };
+
 	const uid = $props.id();
 	const about = $derived(aboutOf(subject.subject));
+	const pool = $derived(about.kind === 'pool' ? POOLS[about.room].space : null);
+
+	/** Whether that space can be opened: `wait` until the rooms are, `no` where this sign-in doesn't cover it. */
+	const may = $derived.by(() => {
+		if (about.kind !== 'pool' || (about.room === 'photos' && account.photos === 'no')) return 'no';
+		const { kind } = gate(roomById(about.room)!);
+		return kind === 'open' ? 'yes' : kind === 'opening' || kind === 'checking' ? 'wait' : 'no';
+	});
+
+	$effect(() => {
+		if (about.kind !== 'pool' || may !== 'yes') return;
+		const { room } = about;
+		const session = account.session;
+		if (session) untrack(() => void POOLS[room].connect(session, true));
+	});
+
 	const valid = $derived(
 		about.kind === 'room' ? (store.shared?.peek(subject.subject) ?? null) : null
 	);
-	const gist = $derived(valid ? gistOf(valid, 280) : null);
-	const hidden = $derived(
-		about.kind === 'room'
-			? (hiddenOf(store.shared?.labels ?? []).find((h) => h.uri === subject.subject) ?? null)
-			: null
+	const raw = $derived(pool?.peek(subject.subject) ?? null);
+	const gist = $derived(
+		valid
+			? gistOf(valid, 280)
+			: about.kind === 'pool'
+				? poolGist(about, raw?.value ?? null, 280)
+				: null
 	);
+	/** Whether it is there to be read, and so to be hidden. */
+	const there = $derived(!!valid || !!raw);
+	/** What to say where it can't be read: that it is on its way, that it has gone, or where to find out why. */
+	const unread = $derived.by(() => {
+		if (about.kind !== 'pool' || raw) return null;
+		const status = pool?.status ?? (may === 'no' ? 'denied' : 'opening');
+		if (status === 'opening') return 'Reading what it says…';
+		return status === 'live'
+			? 'It can’t be read: it may have been deleted since.'
+			: `It can’t be read from here just now. Open ${roomById(about.room)!.name} to see why.`;
+	});
+	const hidden = $derived.by(() => {
+		if (about.kind !== 'room' && about.kind !== 'pool') return null;
+		// redth.at reads a label that names a record by a plain at:// address too, so such a one counts.
+		const named = [subject.subject, `at://${about.repo}/${about.collection}/${about.rkey}`];
+		const labels = (about.kind === 'pool' ? pool?.labels : store.shared?.labels) ?? [];
+		const on = labels
+			.filter((label) => named.includes(label.uri))
+			.map((label) => ({ ...label, uri: subject.subject }));
+		return hiddenOf(on)[0] ?? null;
+	});
 
 	let note = $state('');
 	let history = $state.raw<ModEvent[] | null>(null);
@@ -77,13 +129,23 @@
 			{#if hidden}<span class="pill">Hidden</span>{/if}
 		</p>
 		<p class="small muted">
-			{count(subject.reports, 'report')} · first {timeAgo(subject.created, clock.now)} · last change
+			{#if subject.reports}
+				{count(subject.reports, 'report')}
+			{:else}
+				Nobody has reported it: it’s here because of something the group did to it
+			{/if}
+			· first {timeAgo(subject.created, clock.now)} · last change
 			{timeAgo(subject.updated, clock.now)}
 		</p>
 	</div>
 
 	{#if gist?.says}
 		<blockquote>{gist.says}</blockquote>
+	{:else if unread}
+		<p class="small muted" role="status">{unread}</p>
+	{/if}
+	{#if valid?.kind === 'drawing'}
+		<Sketch strokes={valid.value.strokes} />
 	{/if}
 	{#if about.kind === 'elsewhere'}
 		<p class="small mono muted subject">{subject.subject}</p>
@@ -111,7 +173,7 @@
 		{#if gist?.href}
 			<a class="btn" data-kind="quiet" data-size="small" href={gist.href}>Go to it</a>
 		{/if}
-		{#if about.kind === 'room' && moderation.powers.hide && valid}
+		{#if there && moderation.canHide(subject.subject)}
 			{#if hidden}
 				<button
 					class="btn"

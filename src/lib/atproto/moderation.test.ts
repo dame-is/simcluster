@@ -1,18 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { anchorOf } from '#lib/forum/tree.ts';
-import { COLLECTIONS, GROUP, MEMBERS_SPACE, META_SPACE, ROOMS_SPACE } from './config.ts';
+import {
+	COLLECTIONS,
+	GRAIN,
+	GROUP,
+	MEMBERS_SPACE,
+	META_SPACE,
+	RAINSHARE,
+	REDTHAT,
+	ROOMS_SPACE
+} from './config.ts';
 import type { Standing } from './group.svelte.ts';
 import {
 	aboutOf,
+	canBeHidden,
 	eventLine,
 	gistOf,
 	hiddenOf,
 	moderates,
 	NO_POWERS,
+	poolGist,
 	powersOf,
 	readHistory,
 	readSubjects,
-	reasonName
+	reasonName,
+	type InPool
 } from './moderation.ts';
 import { check, idOf, make, uriOf, type Label, type Rec } from './records.ts';
 
@@ -182,9 +194,32 @@ describe('what a subject is', () => {
 			id: idOf(BO, '3abc')
 		});
 		expect(aboutOf(`at://${BO}/app.bsky.feed.post/3abc`)).toEqual({ kind: 'elsewhere' });
-		expect(aboutOf(`at:space/${GROUP.did}/dev.rainshare.board/self/${BO}/x/1`)).toEqual({
-			kind: 'elsewhere'
+		expect(aboutOf(`${META_SPACE}/${BO}/x/1`)).toEqual({ kind: 'elsewhere' });
+	});
+
+	it('tells which room a record in a space of its own is in', () => {
+		const post = REDTHAT.collections.post;
+		expect(aboutOf(`${REDTHAT.space}/${BO}/${post}/3abc`)).toEqual({
+			kind: 'pool',
+			room: 'redthat',
+			repo: BO,
+			collection: post,
+			rkey: '3abc',
+			id: idOf(BO, '3abc')
 		});
+		const album = `${GRAIN.space}/${BO}/${GRAIN.collections.gallery}/1`;
+		expect(aboutOf(album)).toMatchObject({ kind: 'pool', room: 'photos' });
+		const ask = `${RAINSHARE.space}/${BO}/${RAINSHARE.collections.seed}/1`;
+		expect(aboutOf(ask)).toMatchObject({ kind: 'pool', room: 'rainshare' });
+		expect(aboutOf(`${REDTHAT.space}/${BO}/${post}`)).toEqual({ kind: 'elsewhere' });
+	});
+
+	it('hides only in the rooms and on redth.at, where the group’s sign-in asks for labels', () => {
+		expect(canBeHidden(uriOf(BO, COLLECTIONS.note, '1'))).toBe(true);
+		expect(canBeHidden(`${REDTHAT.space}/${BO}/${REDTHAT.collections.comment}/1`)).toBe(true);
+		expect(canBeHidden(`${GRAIN.space}/${BO}/${GRAIN.collections.gallery}/1`)).toBe(false);
+		expect(canBeHidden(`${RAINSHARE.space}/${BO}/${RAINSHARE.collections.seed}/1`)).toBe(false);
+		expect(canBeHidden(BO)).toBe(false);
 	});
 
 	it('says what a record is, what it says and where it is', () => {
@@ -223,6 +258,73 @@ describe('what a subject is', () => {
 			what: 'A reply to an icebreaker answer',
 			says: 'Which moss?',
 			href: '/icebreakers'
+		});
+	});
+
+	describe('in a room with a space of its own', () => {
+		const inPool = (space: string, collection: string, rkey = '2') =>
+			aboutOf(`${space}/${BO}/${collection}/${rkey}`) as InPool;
+		const adas = encodeURIComponent(idOf(ADA, '1'));
+
+		it('says what is on redth.at', () => {
+			const { post, comment } = REDTHAT.collections;
+			const written = { title: 'Buy my coins', text: 'So many coins', createdAt: iso(NOW) };
+			expect(poolGist(inPool(REDTHAT.space, post), written)).toEqual({
+				what: 'A post on redth.at',
+				says: 'Buy my coins. So many coins',
+				href: `/redthat?post=${encodeURIComponent(idOf(BO, '2'))}`,
+				by: BO,
+				at: NOW
+			});
+			const on = (uri: string) =>
+				poolGist(inPool(REDTHAT.space, comment), { text: 'No', reply: { root: { uri } } });
+			const href = `/redthat?post=${adas}#${anchorOf(idOf(BO, '2'))}`;
+			expect(on(`${REDTHAT.space}/${ADA}/${post}/1`)).toMatchObject({ says: 'No', href });
+			expect(on(`at://${ADA}/${post}/1`).href).toBe(href);
+			expect(on('https://example.com').href).toBe('/redthat');
+		});
+
+		it('says what is in Photos and on the Rainshare board', () => {
+			const { gallery, comment } = GRAIN.collections;
+			expect(poolGist(inPool(GRAIN.space, gallery), { title: 'Beach' })).toMatchObject({
+				what: 'An album in Photos',
+				says: 'Beach',
+				href: `/photos?album=${encodeURIComponent(idOf(BO, '2'))}`,
+				at: null
+			});
+			const said = { text: 'Ugly', subject: `at://${ADA}/${gallery}/1` };
+			expect(poolGist(inPool(GRAIN.space, comment), said)).toMatchObject({
+				says: 'Ugly',
+				href: `/photos?album=${adas}`
+			});
+			const { seed, delivery } = RAINSHARE.collections;
+			const work = {
+				url: 'https://example.com/pull/1',
+				note: 'Done',
+				seed: { uri: `${RAINSHARE.space}/${ADA}/${seed}/1` }
+			};
+			expect(poolGist(inPool(RAINSHARE.space, delivery), work)).toMatchObject({
+				what: 'Work turned in on Rainshare',
+				says: 'https://example.com/pull/1. Done',
+				href: `/rainshare?ask=${adas}`
+			});
+		});
+
+		it('takes nothing in a record to be what it should be, and names one that is gone', () => {
+			const about = inPool(REDTHAT.space, REDTHAT.collections.comment);
+			for (const value of [null, 'text', [], { text: { a: 1 }, reply: 7, createdAt: {} }])
+				expect(poolGist(about, value)).toEqual({
+					what: 'A comment on redth.at',
+					says: '',
+					href: '/redthat',
+					by: BO,
+					at: null
+				});
+			const long = poolGist(about, { text: 'word '.repeat(100_000) }, 40);
+			expect(long.says.length).toBeLessThanOrEqual(41);
+			expect(poolGist(inPool(GRAIN.space, 'com.example.thing'), {}).what).toBe(
+				'Something in Photos'
+			);
 		});
 	});
 

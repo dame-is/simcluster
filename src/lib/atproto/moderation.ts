@@ -7,6 +7,7 @@
  * Atmosphere Groups (the spec's "Moderation") has labels, which the group
  * writes in its own repo in the same space as what they label, and a queue,
  * where the host keeps what members report as subjects, open or resolved.
+ * It also makes a subject of whatever the group labels, reported or not.
  */
 
 import { obj } from '#lib/data/json.ts';
@@ -14,9 +15,9 @@ import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { channelHref, channelName, channelOf, MAIN } from '#lib/talk/channels.ts';
 import { lineGist } from '#lib/talk/pictures.ts';
-import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, GRAIN, RAINSHARE, REDTHAT, ROOMS_SPACE } from './config.ts';
 import type { Standing } from './group.svelte.ts';
-import { idOf, parseUri } from './addresses.ts';
+import { idOf, parseIn, parseUri, type Address } from './addresses.ts';
 import { PIN, REMOVES, type Label } from './labels.ts';
 import type { check } from './records.ts';
 
@@ -238,16 +239,48 @@ export function eventLine(what: ModEvent['what']): string {
 
 /* ── What a label or a report is about ── */
 
-/** What a subject names: an account, a record in the rooms, or something else. */
+/**
+ * The rooms that keep what is written in them in a space of their own
+ * (./pool.svelte.ts), by the room's id, with that space.
+ */
+const POOLS = {
+	redthat: REDTHAT.space,
+	photos: GRAIN.space,
+	rainshare: RAINSHARE.space
+} as const;
+
+export type PoolRoom = keyof typeof POOLS;
+
+/** A record in one of those rooms: which room, and which record. */
+export type InPool = Address & { kind: 'pool'; room: PoolRoom; id: string };
+
+/** What a subject names: an account, a record in the rooms or in a room's own space, or something else. */
 export type About =
 	| { kind: 'account'; did: string }
-	| { kind: 'room'; repo: string; collection: string; rkey: string; id: string }
+	| (Address & { kind: 'room'; id: string })
+	| InPool
 	| { kind: 'elsewhere' };
 
 export function aboutOf(subject: string): About {
 	if (/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(subject)) return { kind: 'account', did: subject };
 	const at = parseUri(subject);
-	return at ? { kind: 'room', ...at, id: idOf(at.repo, at.rkey) } : { kind: 'elsewhere' };
+	if (at) return { kind: 'room', ...at, id: idOf(at.repo, at.rkey) };
+	for (const room of Object.keys(POOLS) as PoolRoom[]) {
+		const there = parseIn(POOLS[room], subject);
+		if (there) return { kind: 'pool', room, ...there, id: idOf(there.repo, there.rkey) };
+	}
+	return { kind: 'elsewhere' };
+}
+
+/**
+ * Whether the site can hide something by its address: what is in the rooms
+ * or the redth.at community. A label goes in the space of what it labels,
+ * and signing in as the group asks for labels in those two only
+ * (MODERATE_SCOPES in ./config.ts).
+ */
+export function canBeHidden(subject: string): boolean {
+	const about = aboutOf(subject);
+	return about.kind === 'room' || (about.kind === 'pool' && about.room === 'redthat');
 }
 
 export type Gist = {
@@ -373,6 +406,78 @@ export function gistOf(valid: Valid, max = 200): Gist {
 			return { ...base, what: 'A vote in a poll', says: '', href: null };
 		case 'presence':
 			return { ...base, what: 'Where someone is', says: '', href: null };
+	}
+}
+
+/** The start of some words in a record nobody has checked: as much as a line of it could show. */
+const words = (v: unknown) => (typeof v === 'string' ? v.slice(0, 4000).trim() : '');
+
+/**
+ * The id of the record of this kind that another points at: by its address
+ * in the space, or by a plain at:// one, which is how Grain's records name
+ * one another.
+ */
+function pointedAt(room: PoolRoom, uri: unknown, collection: string): string | null {
+	if (typeof uri !== 'string') return null;
+	const at =
+		parseIn(POOLS[room], uri) ?? parseIn(POOLS[room], uri.replace('at://', `${POOLS[room]}/`));
+	return at?.collection === collection ? idOf(at.repo, at.rkey) : null;
+}
+
+/**
+ * What a record in a room's own space is, and what it says, for the back
+ * room. `value` is the record as that space hands it back, or nothing where
+ * it isn't there or hasn't been read. Any member can write one by hand, so
+ * nothing in it is taken to be the kind it should be.
+ */
+export function poolGist(about: InPool, value: unknown, max = 200): Gist {
+	const { room, collection, repo, id } = about;
+	const v = obj(value) ?? {};
+	const at = time(v.createdAt);
+	const said = (...parts: unknown[]) => snippet(parts.map(words).filter(Boolean).join('. '), max);
+	const gist = (what: string, says: string, href: string | null): Gist => ({
+		what,
+		says,
+		href,
+		by: repo,
+		at
+	});
+	switch (room) {
+		case 'redthat': {
+			const post = (of: string) => `/redthat?post=${encodeURIComponent(of)}`;
+			if (collection === REDTHAT.collections.post)
+				return gist('A post on redth.at', said(v.title, v.text), post(id));
+			if (collection === REDTHAT.collections.comment) {
+				const on = pointedAt(room, obj(obj(v.reply)?.root)?.uri, REDTHAT.collections.post);
+				return gist(
+					'A comment on redth.at',
+					said(v.text),
+					on ? `${post(on)}#${anchorOf(id)}` : '/redthat'
+				);
+			}
+			return gist('Something on redth.at', '', '/redthat');
+		}
+		case 'photos': {
+			const album = (of: string) => `/photos?album=${encodeURIComponent(of)}`;
+			if (collection === GRAIN.collections.gallery)
+				return gist('An album in Photos', said(v.title, v.description), album(id));
+			if (collection === GRAIN.collections.comment) {
+				const on = pointedAt(room, v.subject, GRAIN.collections.gallery);
+				return gist('A comment on an album', said(v.text), on ? album(on) : '/photos');
+			}
+			return gist('Something in Photos', '', '/photos');
+		}
+		case 'rainshare': {
+			const { seed, delivery, comment } = RAINSHARE.collections;
+			const ask = (of: string | null) =>
+				of ? `/rainshare?ask=${encodeURIComponent(of)}` : '/rainshare';
+			const on = ask(pointedAt(room, obj(v.seed)?.uri, seed));
+			if (collection === seed) return gist('An ask on Rainshare', said(v.title, v.spec), ask(id));
+			if (collection === delivery)
+				return gist('Work turned in on Rainshare', said(v.url ?? v.pull, v.note), on);
+			if (collection === comment) return gist('A comment on Rainshare', said(v.text), on);
+			return gist('Something on Rainshare', '', '/rainshare');
+		}
 	}
 }
 

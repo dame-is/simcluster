@@ -103,7 +103,7 @@
 			<p>
 				The back room is for the group’s admins and moderators, and your roles in the group don’t
 				include it. If something in the rooms is wrong, open its menu (the three dots beside it) and
-				report it, and they’ll see it here.
+				report it, and they’ll see it here. On the whiteboard, press it with the Move tool first.
 			</p>
 			<p class="small"><a href={resolve('/group')}>The group</a></p>
 		</section>

@@ -17,13 +17,15 @@
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
-	 * thread, a reply, a poll): Copy link and Report for any member; Hide, and
-	 * Pin where it is `pinnable`, for an admin or moderator whose roles let
-	 * them label in the rooms. With none of those, there is no button.
+	 * thread, a reply, a poll, a note on the whiteboard): Copy link and Report
+	 * for any member; Hide, and Pin where it is `pinnable`, for an admin or
+	 * moderator whose roles let them label in the rooms. With none of those,
+	 * there is no button.
 	 *
-	 * Something in the group's redth.at community (src/lib/redthat/) gives its
-	 * `uri` in the space, since it isn't in the rooms; it can be reported and
-	 * hidden, not pinned. What someone wrote there themself also has Delete
+	 * Something in a space of its own gives its `uri` there, since it isn't in
+	 * the rooms. In the group's redth.at community (src/lib/redthat/) it can
+	 * be reported and hidden, not pinned; in Photos and on the Rainshare board
+	 * only reported. What someone wrote themself can also have Delete
 	 * (`remove`).
 	 *
 	 * Hiding and pinning are done as the group. Someone not signed in as the
@@ -49,7 +51,7 @@
 		/** Its address on the site (`/chat#line-…`), for Copy link; without one, there is none. */
 		link?: string;
 		pinnable?: boolean;
-		/** Its address, where it is not in the rooms: in the redth.at community. */
+		/** Its address, where it is not in the rooms: on redth.at, in Photos or on the Rainshare board. */
 		uri?: string;
 		remove?: () => unknown;
 		class?: string;
@@ -71,7 +73,7 @@
 	const uri = $derived(given ?? uriOfId(collection, id));
 	const mine = $derived(by.id === store.me?.id);
 	const canReport = $derived(!!store.me && !mine);
-	const canHide = $derived(moderation.powers.hide);
+	const canHide = $derived(!!uri && moderation.canHide(uri));
 	const canPin = $derived(pinnable && moderation.canPin && !!uri && !!pinOnOf(uri));
 	const pinned = $derived(
 		canPin ? (store.shared?.pins.find((pin) => pin.uri === uri) ?? null) : null
@@ -301,7 +303,10 @@
 		background: var(--bg-secondary);
 	}
 
-	/* Under the button where the browser can place it there; in the middle of the window where it can't. */
+	/*
+	 * Under the button where the browser can place it there, or over it when there is no room under;
+	 * in the middle of the window where it can't.
+	 */
 	.menu {
 		inset: 0;
 		width: max-content;
@@ -321,6 +326,7 @@
 			inset: auto;
 			margin: 4px 0 0;
 			position-area: bottom span-left;
+			position-try-fallbacks: flip-block;
 		}
 	}
 

@@ -611,6 +611,8 @@ Undo takes back the last stroke you drew: from the batch not yet sent if there i
 
 A `note` is up to 200 characters, a place on the board and a colour. Only the person who put a note up can change it, move it or take it down. Moving or changing one writes `updatedAt` (one update, when the drag ends), and a note moved or changed later sits over one moved or changed earlier.
 
+With the Move tool, a press on something of someone else's says whose it is, in a small bar beside it with the "…" to report it ([Reporting](#reporting)). A press on ink finds the drawing on top there, and none where an eraser has been over it since (`drawingAt` in `src/lib/board/board.ts`). From the keyboard, Tab reaches each note and Enter opens its bar, but a drawing can only be pressed.
+
 The checks in `records.ts` apply here as well: a stroke's points are held to the board, its width to the range the board offers, and an unknown colour is drawn in the plain ink.
 
 ### Polls
@@ -697,11 +699,19 @@ Members report things, and admins and moderators act on them as the group, from 
 
 #### Reporting
 
-The "…" beside a line in the chat, a forum thread or reply, a poll, a comment on a poll, or an icebreaker answer (`src/lib/moderation/ModMenu.svelte`) has Report for any member except whoever wrote it. The form asks for one of the spec's reason types (rude, spam, misleading, sexual or graphic, breaks a rule, something else) and takes an optional note of up to 2,000 characters. It sends `org.atgrp.mod.submitReport` to the group's host with service auth from the member's own server. That method is in `org.atgrp.authParticipate`, which every sign-in already asks for, so reporting needed no new permission and sent nobody back to sign in.
+The "…" beside what someone wrote (`src/lib/moderation/ModMenu.svelte`) has Report for any member except whoever wrote it:
+
+- a line in the chat, a thread or reply in the old forum, a poll or a comment on one, an icebreaker answer or a reply to one;
+- a post or comment on redth.at;
+- since 23 December 2026, an icebreaker question a member added, an album or a comment on one in Photos, an ask on the Rainshare board with the work turned in and the comments under it, and a note or drawing on the whiteboard, where the Move tool finds it ([The whiteboard](#the-whiteboard)).
+
+There is no Report on one photo of an album (the album has it, and the note can say which photo), on "I'm on it" on the board, or on a person. The form asks for one of the spec's reason types (rude, spam, misleading, sexual or graphic, breaks a rule, something else) and takes an optional note of up to 2,000 characters. It sends `org.atgrp.mod.submitReport` to the group's host with service auth from the member's own server. That method is in `org.atgrp.authParticipate`, which every sign-in already asks for, so reporting needed no new permission and sent nobody back to sign in.
 
 "Breaks a rule" is offered only when the group has rules. The rule's title goes at the top of the note, and the rule's record goes in `rule` when `getGroup` gives one; the group had no rules on 20 December 2026, so I haven't seen what it gives.
 
-The report names the record by its address in the rooms space (`at:space/…/<repo>/<collection>/<rkey>`), which is how the group's labels name it too. I don't know yet whether canopy.site takes that form as a report's subject. If it doesn't, it answers `InvalidSubject`, and the form says "That isn't in this group."
+The report names the record by its address in the space it is in (`at:space/…/<repo>/<collection>/<rkey>`), which is how the group's labels name it too. The method's published lexicon says a subject is a record's URI or an account's DID, and that whoever reports it must be able to read its space, so the redth.at, Photos and Rainshare spaces need nothing more than the rooms do. The group's queue, read on 23 December 2026, has entries under addresses of this form, made by the group's own labels. No report had reached it by then, so I still haven't seen canopy.site take one. If it doesn't take the subject, it answers `InvalidSubject`, and the form says "That isn't in this group."
+
+The site tells nobody that a report has come in. An admin or moderator sees it when they next open the back room, signed in as the group. I don't know whether canopy.site tells them itself.
 
 #### Acting as the group
 
@@ -722,6 +732,8 @@ canopy.site's authorization server metadata lists only `atproto` under `scopes_s
 
 Hide writes a label with `val: "!hide"` into the group's repo in the rooms space (`com.atproto.space.createRecord`), naming the record's URI and the time. The moderator's own rooms leave the record out at once and put it back if the host refuses; other members' browsers leave it out when they next pull. Undo, and Show again in the back room, delete every label that hides it.
 
+The label goes into the space the record is in. For redth.at that is the community's own space, and for everything else that can be hidden, the rooms. Nothing in Photos or on the Rainshare board can be hidden from the site: `MODERATE_SCOPES` doesn't ask for labels in those spaces, and adding them would ask everyone acting as the group to sign in as it again. So there the menu has no Hide, and neither does a report in the back room (`canBeHidden` in `src/lib/atproto/moderation.ts`).
+
 Pressing Hide while not signed in as the group says so in the menu first. "Sign in as the group" goes to canopy.site, and on coming back the site hides the record, if that is within 15 minutes and the rooms still have it (`simcluster:as-group-after` in session storage, which Pin and Unpin use the same way).
 
 #### Pinning
@@ -738,11 +750,13 @@ Where pins show:
 - **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
 - **The back room.** Everything pinned, when, and until when, with Unpin.
 
-Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one. What I don't know yet:
+Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one.
 
-- The Atmosphere Groups spec says a group declares its own label values in a `labeler` record in its members space. It doesn't say whether the host turns away a value that isn't declared. If canopy.site does, pinning fails with "That didn't work. Try again in a moment.", and `pin` would have to be declared for the group first.
+The host keeps a history of label writes, and makes an entry in the queue for whatever the group labels, reported or not. So something pinned or hidden from its "…" menu shows in the back room with no reports, and says it is there because of something the group did to it. In its history a pin reads "Pinned" and "Unpinned" (`eventLine`). The group's own queue has both kinds of entry (read on 23 December 2026), so canopy.site takes a `pin` label.
+
+What I don't know yet:
+
 - The spec doesn't mention `exp` at all. If canopy.site keeps the record as written, timed pins work as above. If it drops fields it doesn't know, a timed pin would stay up for everyone, once their browsers read the stored record, until someone unpins it.
-- The host keeps a history of label writes, so pins will likely show in the queue's history as "Pinned" and "Unpinned" (`eventLine` says so for the `pin` value). I haven't seen whether the host records label writes on things nobody reported.
 
 #### The back room
 
@@ -750,8 +764,8 @@ The account menu has Back room for anyone whose roles let them read reports, res
 
 It has:
 
-- The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the rooms still have it, and how many reports it has had. It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again if it is in the rooms, and its history read (`querySubjectHistory`), with who did what where the host says.
-- What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it.
+- The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the space it is in still has it, and how many reports it has had. A drawing is drawn small (`Sketch.svelte`). It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again if it is in the rooms or on redth.at, and its history read (`querySubjectHistory`), with who did what where the host says.
+- What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it. A post or comment hidden on redth.at isn't in it: its Show again is on its entry among the reports.
 - What the group has pinned in the rooms, from the same labels, with Unpin, which needs the group sign-in too.
 - The members, with Put out (signed in as the group), which asks twice. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
 - A link to Canopy's console for roles, rules, invitations and the group's profile.
@@ -765,16 +779,22 @@ As the group's roles stood when I read its configuration on 20 December 2026:
 - On 20 December 2026 the moderator role was given `space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record` as well, so that moderators can hide things in the rooms and nowhere else. Canopy's summary of the role doesn't list a `label` action for it, as it does for the admin's `space:*` grant, so I don't know yet whether the host counts it. Whether a moderator sees Hide depends on the host listing the rooms in their `viewer.labelSpaces`, and whether it works depends on the host granting the rooms label scope at the group sign-in. Nobody held the role that day, so neither has been seen. If it doesn't take, the menu offers moderators Report and nothing else, and the back room says why.
 - The moderator role's `canAssign` is empty. I don't know whether the host takes that to mean a moderator can't put out a plain member.
 
+Before 23 December 2026 a report from redth.at read "Something outside the rooms", with its address and no Hide. The back room opens redth.at's space, the Photos pool or the Rainshare board when something in it is in the list, as the moderator and not as the group, and says so when it can't be read. Those records haven't been checked the way the rooms' have, so what it shows of one is taken from it a field at a time and cut short (`poolGist` in `moderation.ts`).
+
 Labels on a whole account go in the members space, which the rooms don't read, so the back room offers Put out rather than an account label. Labels the group defines for itself (warnings, say, rather than hiding) are not in the site.
 
 #### What was and wasn't tried
 
-None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Pinned polls were looked at the same way: the list's order and marks, a poll's own page and "Other polls", and the menu as an admin and as a plain member, in a desktop window and a phone-sized one. The menu's Pin was not pressed through to a write. Not yet seen:
+The group's queue on canopy.site, read on 23 December 2026, has a `!hide` and a `pin` label on records in the rooms, so the host takes the labels that Hide and Pin write, though the queue doesn't say whether this site wrote those. The rest hasn't been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Pinned polls were looked at the same way: the list's order and marks, a poll's own page and "Other polls", and the menu as an admin and as a plain member, in a desktop window and a phone-sized one. The menu's Pin was not pressed through to a write.
 
+The places Report was added on 23 December 2026, and the back room's reading of the other spaces, were tried in Chromium the same day, with a made-up member, made-up records and the host's answers standing in for real ones, in a wide window in light and at a phone's width in dark. Report was opened and sent from the chat, redth.at, an album and its comment, an ask with its work and its comment, an icebreaker question, and a note and a drawing on the whiteboard, and each named the right record. The menus were opened as an admin too, for where Hide shows. In the back room, a reported line, post, album, ask, note and drawing were read, along with an album that was not there, and a redth.at post was hidden and shown again, with both writes going to redth.at's space.
+
+Not yet seen:
+
+- a report reaching canopy.site, from any room;
 - whether canopy.site grants `MODERATE_SCOPES` as written, or only some of them;
 - whether the queue methods work sent straight to the group's own server (canopy.site, which holds the group's account) with the group session and no `atproto-proxy` header;
-- whether it takes the rooms' `at:space` addresses as report subjects;
-- whether the group session can create and delete label records in the rooms space.
+- a label written into redth.at's space, which the group sign-in asks for but which I haven't seen used.
 
 ## The Rainshare room
 
@@ -838,6 +858,8 @@ A suggestion for the site is a members-only ask, like any other on the board, an
 ### Moderation
 
 As in the rooms: the group labels a record in the board's space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. `labelSpaces` in `org.atgrp.internal.getGroup` lists the board's space for the group's admins, so they can label there.
+
+Since 23 December 2026 an ask, the work turned in for it and the comments under it have Report in their "…" menu ([Reporting](#reporting)). They have no Hide, since the group sign-in doesn't ask for labels in this space, so an admin who wants one of them gone would have to label it some other way. Canopy's console has moderation tools of its own, which I haven't tried for this.
 
 ### Not tried yet
 
@@ -998,7 +1020,7 @@ The group's labels work as they do on the Rainshare board: a `com.atproto.label.
 - Grain also reads labels written in the pool by Grain's own moderation account. The room reads only the group's.
 - Grain keeps, of each subject and value, only the label made last, until it expires, so a later label with an expiry ends an earlier one without. The room drops only labels that have themselves expired.
 
-The back room doesn't list the pool and the room has no report button, so there is no way yet to hide something in the pool from this site.
+Since 23 December 2026 an album and a comment on one have Report in their "…" menu, and the back room shows what was reported ([Reporting](#reporting)). There is no way yet to hide something in the pool from this site, since the group sign-in doesn't ask for labels there.
 
 ### Not tried yet
 
@@ -1353,7 +1375,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `sending.test.ts`, `drafts.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; a failed post tried again under the same keys; a post whose answer was lost, tried again with its link card loading only the second time, with a word changed, after a reply had been opened and the page loaded again, and discarded, each of which left one post on the account; an edit refused because the post had changed elsewhere, opened again and saved; a mention that couldn't be looked up; and an edit closed unchanged. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
 - Settings have not been tried with a real account either. They were tested with unit tests (`src/lib/settings/`, and `settings-space.test.ts` against a stand-in for the space library) and type-checked against `@atproto/lex-space` 0.1.3. Not yet seen against a real server: whether it grants the settings scope as written, whether `createSpace` with an empty personal-space policy is accepted, and what a server without spaces actually answers (the site reads `MethodNotImplemented`, 404 and 501 as "no spaces"). Hiding presence has tests in `rooms.test.ts`, against the same stand-in as the rest of the rooms. The settings pages as they were sorted into areas on 22 December 2026 were looked at in Chromium, in a wide window and at a phone's width, in light and in dark, signed out and with a member stood in for from the browser: the list of areas and what each says of itself, every area's page, a status set and presence hidden, and going between them by the list and by the link back up. The Content warnings page was seen signed out and asking for permission, not with choices read from Bluesky. There was no real account, so nothing was written to one, and no real phone or other browser was used.
 - The Aturi declaration has not been tried with a real account or server. It was tested with unit tests (`src/lib/clients/declaration.test.ts` against a stand-in server, and the copied helpers' own tests against the published catalog) and the Settings page was looked at in a browser with the account and the record stood in for. Not yet seen: whether a server grants `repo:to.aturi.client.declaration` when asked partway through a session, what a real refusal for want of it looks like (the site takes a `ScopeMissingError`, `ScopeMissing` or `InsufficientScope` answer, or any 403, as one), and whether Aturi reads a record this site wrote the way it reads its own. The lexicon may also change before Aturi ships it, which would mean copying the helpers again.
-- Reporting, the back room and hiding as the group have not been tried with real accounts or against canopy.site. [Moderation](#what-was-and-wasnt-tried) has what was tried and what is still unknown.
+- No report has been seen to reach canopy.site, and nothing tells an admin or moderator when one does: they see it when they open the back room. The rest of the back room hasn't been tried with real accounts either, except that canopy.site is known to take the labels that Hide and Pin write. [Moderation](#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - Notifications, announcements and reading Bluesky notifications have not been tried with a real account or server. [docs/notifications.md](notifications.md#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
 - Blocks and mutes have not been tried with real accounts or the real space. They have unit tests (`src/lib/blocks/`, against stand-in servers for the reads), and the answers they read were checked against Bluesky's servers signed out in December 2026: `listRecords` order on `bsky.social`, and `getList`, including what a deleted list answers. Not yet seen: `getMutes` and `getListMutes` passed on by a real server with the permission granted, and how long the reads take with a few hundred members.
@@ -1396,7 +1418,7 @@ src/lib/atproto/
   records.ts                     records to and from the rooms' data (pure, tested)
   addresses.ts                   where a record is in the rooms: its key in memory, its id, its URI
   labels.ts                      the group's labels in the rooms: reading them, what they hide, the pin label, writing one with or without an expiry (pure, tested in records.test.ts)
-  moderation.ts                  what someone may do for the group, reasons for a report, the queue and its history, what a record says, what is hidden (pure, tested)
+  moderation.ts                  what someone may do for the group, reasons for a report, the queue and its history, which space a thing is in and whether it can be hidden, what a record says, what is hidden (pure, tested)
   moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
@@ -1545,10 +1567,11 @@ src/lib/directory/bars.ts        the bars along a badge's foot, worked out from 
 src/lib/directory/peek.svelte.ts the card a name opens: who it is open for, and what makes a name open it (tested)
 src/lib/directory/Peek.svelte    that card, one for the whole site, drawn by the layout; PeekButton.svelte opens it from a name
 src/lib/moderation/
-  ModMenu.svelte                 the "…" beside something in the rooms: Report, and Hide and Pin for whoever may
+  ModMenu.svelte                 the "…" beside what someone wrote: Report, and Hide and Pin for whoever may
   ReportDialog.svelte            the report form
   ModNote.svelte                 what was just done, with Undo, or what went wrong
   QueueItem.svelte               one reported thing in the back room
+  Sketch.svelte                  a reported drawing, drawn small
 src/routes/group/                the group page
 src/routes/backroom/             the back room, for admins and moderators
 src/routes/settings/             where settings are kept, the list of areas beside every page, and a page for each area

@@ -16,8 +16,11 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { l } from '@atproto/lex-schema';
+import { clock } from '#lib/data/clock.svelte.ts';
+import { keyOf, parseIn } from './addresses.ts';
 import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
+import { labelsOf } from './labels.ts';
 import { didResolver } from './resolver.ts';
 import { warmServers } from './servers.ts';
 import { readWhole } from './whole.ts';
@@ -105,6 +108,22 @@ export abstract class Pool {
 			missed: () => this.opening.changed()
 		});
 		this.recs = this.#copy.recs;
+	}
+
+	/** The group's labels in this space that still stand, as the rooms have theirs. */
+	labels = $derived.by(() => {
+		this.opening.watch();
+		return labelsOf(this.recs.values(), clock.now);
+	});
+
+	/**
+	 * The record at an address in this space, even if the group has hidden
+	 * it, for the back room. Nobody has checked what it says.
+	 */
+	peek(uri: string): Copied | null {
+		this.opening.watch();
+		const at = parseIn(this.#options.uri, uri);
+		return (at && this.recs.get(keyOf(at.repo, at.collection, at.rkey))) ?? null;
 	}
 
 	/** Begin reading. Each space does this at the end of its own constructor, once all of it is there. */

@@ -34,6 +34,8 @@ import {
 import { group } from './group.svelte.ts';
 import { asPerson } from './host.ts';
 import {
+	aboutOf,
+	canBeHidden,
 	moderates,
 	powersOf,
 	readHistory,
@@ -63,6 +65,8 @@ type After =
  * Where a label goes: the space it is written in, and what holds that
  * space's records here, which shows the label at once. The rooms, or the
  * group's redth.at community (src/lib/redthat/), by the URI of what it labels.
+ * Null for what is in Photos or on the Rainshare board, which the site can't
+ * label (`canBeHidden` in ./moderation.ts).
  */
 type Holder = {
 	space: string;
@@ -82,7 +86,7 @@ function holderFor(uri: string): Holder | null {
 		const space = redthat.space;
 		return space ? { space: REDTHAT.space, keeper: space } : null;
 	}
-	const shared = store.shared;
+	const shared = aboutOf(uri).kind === 'pool' ? null : store.shared;
 	return shared ? { space: ROOMS_SPACE, keeper: shared } : null;
 }
 
@@ -138,6 +142,11 @@ class Moderation {
 	moderates = $derived(moderates(this.powers));
 	/** A pin is a label in the rooms, so the host allows it to whoever it lets hide things. */
 	canPin = $derived(this.powers.hide);
+
+	/** Whether to offer to hide this: their roles let them, and it is somewhere the site can. */
+	canHide(uri: string): boolean {
+		return this.powers.hide && canBeHidden(uri);
+	}
 
 	busy = $state(false);
 	error = $state<string | null>(null);
@@ -224,12 +233,15 @@ class Moderation {
 
 	/** Show something hidden again: every label that hides it comes off. */
 	async unhide(hidden: Hidden): Promise<boolean> {
-		const ok = await this.#unlabel(hidden.labels.map((label) => label.rkey));
-		if (ok) this.#say('Shown in the rooms again.');
+		const ok = await this.#unlabel(
+			hidden.labels.map((label) => label.rkey),
+			holderFor(hidden.uri)
+		);
+		if (ok) this.#say(`Shown in ${inRedthat(hidden.uri) ? 'the community' : 'the rooms'} again.`);
 		return ok;
 	}
 
-	async #unlabel(rkeys: readonly string[], holder = holderFor(ROOMS_SPACE)): Promise<boolean> {
+	async #unlabel(rkeys: readonly string[], holder: Holder | null): Promise<boolean> {
 		if (!holder) return false;
 		const ok = await this.#forGroup(async (session) => {
 			for (const rkey of rkeys) await this.#label(holder, session, rkey, null);
@@ -273,7 +285,7 @@ class Moderation {
 			return false;
 		}
 		const shared = store.shared;
-		const holder = holderFor(ROOMS_SPACE);
+		const holder = holderFor(uri);
 		const on = pinOnOf(uri);
 		if (!shared || !holder || !on) return false;
 		const now = Date.now();
@@ -298,7 +310,7 @@ class Moderation {
 				earlier
 					? undefined
 					: async () => {
-							if (await this.#unlabel([rkey])) this.#say('Unpinned.');
+							if (await this.#unlabel([rkey], holder)) this.#say('Unpinned.');
 						}
 			);
 		}
@@ -313,7 +325,7 @@ class Moderation {
 		}
 		const pin = pinsOf(store.shared?.labels ?? []).find((p) => p.uri === uri);
 		if (!pin) return true;
-		const ok = await this.#unlabel(pin.rkeys);
+		const ok = await this.#unlabel(pin.rkeys, holderFor(uri));
 		if (ok) {
 			const until = pin.until;
 			this.#say('Unpinned.', async () => {

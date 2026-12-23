@@ -18,7 +18,8 @@
 	import MediaCover from '#lib/labels/Cover.svelte';
 	import { coverFor, warningNames, type Cover } from '#lib/labels/labels.ts';
 	import LeftOut from '#lib/labels/LeftOut.svelte';
-	import type { Album, Comment } from '#lib/photos/album.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { poolUri, type Album, type Comment } from '#lib/photos/album.ts';
 	import { COMMENT_CHARS, commentProblem, MAX_PHOTOS } from '#lib/photos/draft.ts';
 	import AlbumForm from '#lib/photos/AlbumForm.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';
@@ -513,19 +514,29 @@
 									at={open.at}
 								/>
 							</div>
-							<button
-								class="act"
-								type="button"
-								aria-pressed={!!open.myFave}
-								data-on={open.myFave ? '' : undefined}
-								disabled={!!busy}
-								title={open.myFave ? 'Take back your favourite' : 'Favourite this album'}
-								onclick={() => fave(open)}
-							>
-								{@render heart(!!open.myFave)}
-								Favourite
-								<span class="mono">{open.faves.length || ''}</span>
-							</button>
+							<div class="do">
+								<button
+									class="act"
+									type="button"
+									aria-pressed={!!open.myFave}
+									data-on={open.myFave ? '' : undefined}
+									disabled={!!busy}
+									title={open.myFave ? 'Take back your favourite' : 'Favourite this album'}
+									onclick={() => fave(open)}
+								>
+									{@render heart(!!open.myFave)}
+									Favourite
+									<span class="mono">{open.faves.length || ''}</span>
+								</button>
+								<ModMenu
+									collection={GRAIN.collections.gallery}
+									id={open.id}
+									uri={poolUri(open.repo, GRAIN.collections.gallery, open.rkey)}
+									by={by(open.repo)}
+									what="this album"
+									link={linkTo(open.id)}
+								/>
+							</div>
 						</div>
 					</header>
 
@@ -612,6 +623,15 @@
 													>
 														Delete
 													</button>
+												{:else}
+													<ModMenu
+														class="by-more"
+														collection={GRAIN.collections.comment}
+														id={c.id}
+														uri={poolUri(c.repo, GRAIN.collections.comment, c.rkey)}
+														by={by(c.repo)}
+														what="this comment"
+													/>
 												{/if}
 											</div>
 											{#if c.replyTo}
@@ -1202,6 +1222,13 @@
 		margin-top: 6px;
 	}
 
+	/* Favourite and the "…" go to the next line together, where there is no room for both. */
+	.do {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
 	.album-view > .gallery,
 	.album-view > .gate,
 	.album-view > .empty {
@@ -1422,8 +1449,8 @@
 		margin-top: 8px;
 	}
 
-	/* Delete, for your own comment, at the far end of its name, where the rooms put their "…". */
-	.by .by-more {
+	/* Delete for your own comment, and the "…" on anyone else's, at the far end of the name. */
+	.by :global(.by-more) {
 		margin-left: auto;
 	}
 
