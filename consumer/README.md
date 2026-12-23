@@ -29,10 +29,12 @@ consumer/
     004_push.sql         push notifications: optional, see docs/push.md
     005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
     006_dm.sql           messages on Bluesky: after 004, see docs/messages.md
+    007_notice_kinds.sql finer choices for both, and rooms with something new: after 006, see docs/push.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
     test_dm.sql          checks for 006, on a local Postgres
+    test_notice_kinds.sql   checks for 007, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -57,6 +59,8 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 `consumer/sql/004_push.sql` adds push notifications, and can also be run any time. They need VAPID keys as well: `docs/push.md`, "Setting it up", has the steps.
 
 `consumer/sql/006_dm.sql` adds messages on Bluesky, after 004. They need an account to send from: `docs/messages.md`, "Setting it up", has the steps.
+
+`consumer/sql/007_notice_kinds.sql` lets someone choose each kind of push or message on its own, and ask for everything in a room (`docs/push.md`, "What a device can ask for"). It goes in after 006.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -184,6 +188,7 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | 5 seconds  | push: proofs that a device is someone's, checked                                                        |
 | 15 seconds | push: Bluesky replies, quotes, mentions and follows by the cluster, for devices that want them          |
 | minute     | push: new announcements, for every device that wants them                                               |
+| minute     | push, once 007 is in: rooms with something new, for devices that asked about them                       |
 | 2 minutes  | asks the labeler for labels newer than the last it saw                                                  |
 | 6 hours    | reads the labeler in full, in case a label was taken off without a negation to say so                   |
 | day        | from 04:00 UTC, reads every account's follows and blocks from its PDS (`RECONCILE_HOUR_UTC` changes it) |
@@ -228,6 +233,14 @@ psql -q -d sc_dm -f consumer/sql/roles.sql
 psql -q -v ON_ERROR_STOP=1 -d sc_dm -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/test_dm.sql
 ```
 
-It ends with `messages: all checks passed`.
+It ends with `messages: all checks passed`. The finer choices have theirs, on 007 as well:
+
+```sh
+dropdb --if-exists sc_kinds; createdb sc_kinds
+psql -q -d sc_kinds -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_kinds -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/test_notice_kinds.sql
+```
+
+It ends with `kinds: all checks passed`. The checks for push and for messages pass with 007 in too.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

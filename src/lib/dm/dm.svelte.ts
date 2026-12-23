@@ -11,8 +11,9 @@
 
 import { account } from '#lib/atproto/account.svelte.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
-import { PROOF_LIFETIME_S, PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
+import { anyRoom, PROOF_LIFETIME_S, PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
 import { call } from '#lib/push/registry.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
 import { MESSAGE_KINDS, readAnswer, readHandle, type Messaged, type MessageKind } from './dm.ts';
 
 /** Set while away at the person's server allowing proofs, so coming back turns on what they chose. */
@@ -96,8 +97,12 @@ export class Messages {
 				answer = readAnswer(await call('dm_answer', { p_ticket: ticket }).catch(() => null));
 			}
 			if (gone()) return;
-			if (answer && answer !== 'failed') this.now = answer;
-			else this.error = 'That didn’t go through. Try again in a moment.';
+			if (answer && answer !== 'failed') {
+				this.now = answer;
+				// Every browser they use says when they are here, then (src/lib/push/here.svelte.ts).
+				const rooms = anyRoom(answer.kinds) && answer.standing !== 'stopped';
+				if (rooms !== settings.roomMessages) settings.set({ roomMessages: rooms || null });
+			} else this.error = 'That didn’t go through. Try again in a moment.';
 		} catch (e) {
 			if (gone()) return;
 			if (

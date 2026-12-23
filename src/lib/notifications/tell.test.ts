@@ -135,6 +135,9 @@ describe('what an open tab tells of', () => {
 		const comment = note({ id: 'c', kind: 'comment', room: 'polls', href: '/polls?poll=p' });
 		expect(toTell([note(), vote, comment], since({ covered: ['rooms'] }))).toEqual([vote]);
 		expect(toTell([note()], since({ covered: ['announcements'] }))).toEqual([note()]);
+		expect(toTell([note(), comment], since({ covered: ['mentions', 'room:polls'] }))).toEqual([
+			comment
+		]);
 	});
 
 	it('remembers what the bell had as the person looked away', () => {

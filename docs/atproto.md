@@ -1041,29 +1041,31 @@ Signed out, in the browser, as before: `simcluster:theme`, `simcluster:palette` 
 
 Signed in, also in a personal space in the person's own account, `at:space/<their DID>/net.simcluster.settings/self`. It holds one record, collection `net.simcluster.preferences`, key `self`:
 
-| Field                    | What it holds                                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `presence`               | `shown` or `hidden`                                                                                          |
-| `presenceUntil`          | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
-| `status`                 | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
-| `theme`                  | `system`, `light` or `dark`                                                                                  |
-| `palette`                | the id of one of the eight palettes                                                                          |
-| `blueskyClient`          | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
-| `mutes`                  | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
-| `notificationsSeen`      | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |
-| `announcementsDismissed` | the announcements they have dismissed, by address ([docs/notifications.md](notifications.md#dismissing-one)) |
-| `roomsLooked`            | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))         |
-| `roomNews`               | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))           |
-| `tour`                   | how far round the tour they are, and whether it is out ([below](#the-tour))                                  |
-| `awaySummary`            | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back))      |
-| `awayAfter`              | after how long away it is offered: `8h` or `24h`                                                             |
-| `updatedAt`              | when it was last written                                                                                     |
+| Field                    | What it holds                                                                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `presence`               | `shown` or `hidden`                                                                                                                                       |
+| `presenceUntil`          | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                                                               |
+| `status`                 | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                                                                    |
+| `theme`                  | `system`, `light` or `dark`                                                                                                                               |
+| `palette`                | the id of one of the eight palettes                                                                                                                       |
+| `blueskyClient`          | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                                                                   |
+| `mutes`                  | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide                                              |
+| `notificationsSeen`      | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))                                                   |
+| `announcementsDismissed` | the announcements they have dismissed, by address ([docs/notifications.md](notifications.md#dismissing-one))                                              |
+| `roomsLooked`            | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))                                                      |
+| `roomNews`               | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))                                                        |
+| `tour`                   | how far round the tour they are, and whether it is out ([below](#the-tour))                                                                               |
+| `awaySummary`            | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back))                                                   |
+| `awayAfter`              | after how long away it is offered: `8h` or `24h`                                                                                                          |
+| `roomMessages`           | true when they asked for everything in a room by Bluesky message, so their browsers say when they are here ([docs/push.md](push.md#everything-in-a-room)) |
+| `roomPushes`             | the same, for notifications on one of their devices                                                                                                       |
+| `updatedAt`              | when it was last written                                                                                                                                  |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
 A personal space can be read by its owner and by the apps they let in, and by no one else ([Spaces data](https://atproto.com/guides/spaces-data)). Their host keeps it like the rest of their data and can read it: it is private, not encrypted. Every request goes to the person's own server with their session (`src/lib/atproto/settings-space.ts`), so the site never needs a space credential for it.
 
-Nothing is written for someone who doesn't change anything, with three exceptions: opening the notifications saves how far they have been read, looking in a room saves when (see [What is new in each room](#what-is-new-in-each-room)), and for a member, going into a room or doing a thing on the tour's list for the first time saves how far round the tour they are (see [The tour](#the-tour)). The space is made the first time something is saved, so for most members it will be made the first time they look in a room. The other save nobody pressed for is described below: choices made in this browser before signing in.
+Nothing is written for someone who doesn't change anything, with four exceptions: opening the notifications saves how far they have been read, looking in a room saves when (see [What is new in each room](#what-is-new-in-each-room)), and for a member, going into a room or doing a thing on the tour's list for the first time saves how far round the tour they are (see [The tour](#the-tour)). The fourth is `roomPushes`, saved again on a visit from a device that asked for everything in a room when another device has cleared it. The space is made the first time something is saved, so for most members it will be made the first time they look in a room. The other save nobody pressed for is described below: choices made in this browser before signing in.
 
 ### Keeping devices in step
 
@@ -1073,6 +1075,7 @@ Nothing is written for someone who doesn't change anything, with three exception
 - **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", how and when the summary of time away is offered, or Hidden (with its time, if it has one and it hasn't run out), how far the notifications were read here when that is further than the account has, any room looked at here later than the account says, anything on the tour ticked off here that the account doesn't have, and any announcement dismissed here that it doesn't have. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
 - **A time to be hidden until** is taken away the same way when someone chooses Always or shows themselves again: a save sends `presenceUntil: null`, and another device that reads a record without it drops its own.
 - **A status** is only ever taken from the account, never added to it from the browser, since it isn't kept in the browser. Clearing it saves `status: null`, and another device that reads a record without it clears its own.
+- **`roomMessages` and `roomPushes`** are only ever taken from the account too, and cleared the same way. Neither is a setting anyone sees: they follow the ticks under Notifications.
 - **The app for Bluesky links** is the other setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
 - **Saving.** A change holds on the page at once and goes to the account 600 milliseconds later, so a run of presses is one write. Each save reads the record first and changes only the fields changed here. Fields it doesn't know are kept, so an older tab won't drop a setting a later version adds.
 - **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen`, `roomsLooked`, `tour` and `announcementsDismissed` are the exceptions: a save keeps whichever time is later, the record's or this browser's (for `roomsLooked`, room by room), for `tour` every room and thing ticked off in either, and for `announcementsDismissed` every announcement dismissed in either, so none of them moves back.

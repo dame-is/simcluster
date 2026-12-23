@@ -395,6 +395,7 @@ describe('how and when the summary of time away is offered', () => {
 		expect(prefsOf({ awaySummary: 8 })).toEqual({});
 		expect(prefsOf({ awayAfter: '24h' })).toEqual({ awayAfter: '24h' });
 		expect(prefsOf({ awayAfter: '1h' })).toEqual({});
+		expect(prefsOf({ roomMessages: true, roomPushes: 'yes' })).toEqual({ roomMessages: true });
 	});
 
 	it('is set over what was there, and left as it is by a change to something else', () => {

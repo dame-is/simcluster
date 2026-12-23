@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
 import { groupNotes } from '#lib/notifications/group.ts';
-import { relayItems, type Written } from './relay.ts';
+import { newsRoom, relayItems, type Written } from './relay.ts';
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -107,6 +107,55 @@ describe('who a write in the rooms tells', () => {
 				path: `/polls?poll=${encodeURIComponent(`${CY}/p1`)}`
 			}
 		]);
+	});
+
+	it('tells whoever’s answer or reply is answered in Icebreakers, as the bell does', () => {
+		const answers = [{ id: `${BO}/today`, prompt: 'p1', text: 'Tea', by: by(BO), at: now - 9000 }];
+		const theirs = {
+			id: `${CY}/3lbcdefghij2a`,
+			answer: `${BO}/today`,
+			body: 'coffee',
+			parent: null,
+			by: by(CY),
+			at: now - 5000
+		};
+		const reply: Written = {
+			kind: 'answer-reply',
+			id: `${ADA}/3lbcdefghij2b`,
+			answer: `${BO}/today`,
+			body: 'both',
+			parent: theirs.id
+		};
+		const known = { answers, answerReplies: [theirs] } as unknown as Partial<Db>;
+		const told = relayItems(reply, db(known), members, ADA);
+		expect(told.map((i) => [i.to, i.why, i.room])).toEqual([
+			[CY, 'reply', 'icebreakers'],
+			[BO, 'answer-reply', 'icebreakers']
+		]);
+		const { kind: _, ...written } = reply;
+		const after = db({
+			...known,
+			answerReplies: [theirs, { ...written, by: by(ADA), at: now - 1000 }]
+		} as unknown as Partial<Db>);
+		for (const item of told) {
+			const bell = groupNotes(after, item.to, { now }).filter((n) => n.who[0]?.id === ADA);
+			expect(bell.map((n) => n.href)).toEqual([item.path]);
+		}
+		// A mention comes first, and an answer that has gone tells nobody.
+		const named = relayItems({ ...reply, body: 'hm @bo.bsky.social' }, db(known), members, ADA);
+		expect(named.map((i) => [i.to, i.why])).toEqual([
+			[BO, 'mention'],
+			[CY, 'reply']
+		]);
+		expect(relayItems(reply, db(), members, ADA)).toEqual([]);
+	});
+
+	it('knows which room anything is new in', () => {
+		const score: Written = { kind: 'other', id: `${ADA}/s1`, room: 'arcade' };
+		expect(newsRoom(score)).toBe('arcade');
+		expect(relayItems(score, db(), members, ADA)).toEqual([]);
+		const comment: Written = { kind: 'comment', id: `${ADA}/c1`, poll: 'x', body: 'y' };
+		expect(newsRoom(comment)).toBe('polls');
 	});
 
 	it('agrees with the bell about a line: each person told is told the same there', () => {

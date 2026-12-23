@@ -9,9 +9,11 @@
 import {
 	MOST_BODY,
 	MOST_TITLE,
+	NEWS_ROOMS,
 	RELAY_REASONS,
 	RELAY_ROOMS,
 	SITE,
+	type NewsRoom,
 	type PushMessage,
 	type RelayReason,
 	type RelayRoom
@@ -180,7 +182,8 @@ export type RelayRow = { ref: string; to: string; why: string; room: string; pat
 const ROOM_WORDS: Record<RelayRoom, string> = {
 	chat: 'the chat',
 	forum: 'the forum',
-	polls: 'a poll'
+	polls: 'a poll',
+	icebreakers: 'Icebreakers'
 };
 
 /**
@@ -203,6 +206,7 @@ export function relayMessage(
 		mention: `mentioned you in ${room}`,
 		reply: `replied to you in ${room}`,
 		'thread-reply': 'replied to your thread',
+		'answer-reply': 'replied to your answer',
 		comment: 'commented on your poll'
 	};
 	return {
@@ -212,4 +216,38 @@ export function relayMessage(
 		tag: row.room === 'chat' ? 'rooms:chat' : `rooms:${row.ref}`,
 		at: now
 	};
+}
+
+// ── Everything in a room ──
+
+const NEWS_WORDS: Record<NewsRoom, string> = {
+	chat: 'the chat',
+	polls: 'the polls',
+	icebreakers: 'Icebreakers',
+	whiteboard: 'the whiteboard',
+	arcade: 'the arcade',
+	photos: 'Photos',
+	rainshare: 'Rainshare'
+};
+
+const AND = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+/**
+ * "New in the chat and the polls", and where to go for it: the room, or Home,
+ * which says what is new in each, when there are several. Null for no room
+ * the site has news from. How much there is isn't said: only members whose
+ * sign-in lets the site say so are counted, so a number could be wrong.
+ */
+export function newIn(rooms: readonly unknown[]): { words: string; path: string } | null {
+	const known = NEWS_ROOMS.filter((room) => rooms.includes(room));
+	if (!known.length) return null;
+	return {
+		words: `New in ${AND.format(known.map((room) => NEWS_WORDS[room]))}`,
+		path: known.length === 1 ? `/${known[0]}` : '/'
+	};
+}
+
+export function newsPush(rooms: readonly unknown[], now = Date.now()): PushMessage | null {
+	const fresh = newIn(rooms);
+	return fresh && { title: fresh.words, url: fresh.path, tag: 'rooms:news', at: now };
 }

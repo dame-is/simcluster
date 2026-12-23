@@ -51,6 +51,7 @@ import type {
 	TypingMode
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import type { NewsRoom } from '#lib/push/config.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
@@ -116,9 +117,10 @@ export type SharedRoomsOptions = OpeningOptions & {
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
-	 * Told of each line and comment once the member's server has kept it, so
-	 * the people it mentions or answers can be sent a push
-	 * (src/lib/push/relay.ts). Never told of a write that was refused.
+	 * Told of each new thing once the member's server has kept it, so the
+	 * people it mentions or answers, and whoever asked for everything in its
+	 * room, can be told (src/lib/push/relay.ts). Never told of a write that
+	 * was refused, nor of votes, reactions and changes.
 	 */
 	written?: (written: Written) => void;
 	/**
@@ -132,6 +134,11 @@ type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
 /** A record of this member's, or of the group's, not yet read back: it has no CID until it is. */
 const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
+
+/** What to say was written, for something about nobody. */
+const other =
+	(room: NewsRoom) =>
+	(id: string): Written => ({ kind: 'other', id, room });
 
 /** Whether two records say the same, or neither is there. */
 const sameRecord = (a: Copied | null, b: Copied | null) =>
@@ -795,15 +802,21 @@ export class SharedRooms {
 	}
 
 	addScore(game: GameId, value: number, mode?: TypingMode) {
-		return this.#fire(make.score(game, value, Date.now(), mode));
+		return this.#fire(make.score(game, value, Date.now(), mode), false, other('arcade'));
 	}
 
 	answer(prompt: string, text: string) {
-		return this.#fire(make.answer(prompt, text), true);
+		return this.#fire(make.answer(prompt, text), true, other('icebreakers'));
 	}
 
 	replyToAnswer(answer: string, body: string, parent: string | null = null) {
-		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
+		return this.#fire(make.answerReply(answer, body, Date.now(), parent), false, (id) => ({
+			kind: 'answer-reply',
+			id,
+			answer,
+			body,
+			parent
+		}));
 	}
 
 	addQuestion(text: string) {
@@ -823,7 +836,11 @@ export class SharedRooms {
 		closes: number | null,
 		method: PollMethod
 	) {
-		return this.#fire(make.poll(question, options, results, closes, Date.now(), method));
+		return this.#fire(
+			make.poll(question, options, results, closes, Date.now(), method),
+			false,
+			other('polls')
+		);
 	}
 
 	/**
@@ -872,7 +889,7 @@ export class SharedRooms {
 	/* ── The whiteboard ── */
 
 	draw(strokes: readonly Stroke[]) {
-		return this.#fire(make.drawing(strokes));
+		return this.#fire(make.drawing(strokes), false, other('whiteboard'));
 	}
 
 	/**
@@ -900,7 +917,7 @@ export class SharedRooms {
 	}
 
 	addNote(text: string, x: number, y: number, color: NoteColor) {
-		return this.#fire(make.note(text, x, y, color));
+		return this.#fire(make.note(text, x, y, color), false, other('whiteboard'));
 	}
 
 	/** Move or change one of this member's notes. False when it is not one of theirs, or not here. */

@@ -89,6 +89,16 @@ type Main = {
 	 * After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours.
 	 */
 	awayAfter?: '8h' | '24h' | l.UnknownString;
+
+	/**
+	 * True: this person asked for Bluesky messages about everything in one or more rooms, so a browser they use the site in says when they are here, and what they could have seen there isn't sent. Missing: they haven't.
+	 */
+	roomMessages?: boolean;
+
+	/**
+	 * The same, for notifications on one of their devices.
+	 */
+	roomPushes?: boolean;
 	updatedAt: l.DatetimeString;
 };
 
@@ -149,6 +159,8 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		awayAfter: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h'] }>({ maxLength: 32 })
 		),
+		roomMessages: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),
+		roomPushes: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

@@ -527,6 +527,26 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	it('passes on each new thing with its room once it is kept, and no vote', async () => {
+		const written: unknown[] = [];
+		const rooms = await open({ written: (what) => void written.push(what) });
+		rooms.addScore('circle', 90);
+		const answer = rooms.answer('p1', 'tea');
+		await vi.advanceTimersByTimeAsync(0);
+		const poll = rooms.startPoll('Tea?', ['yes', 'no'], 'everyone', null, 'single');
+		await vi.advanceTimersByTimeAsync(0);
+		rooms.vote(poll!, [0]);
+		rooms.replyToAnswer(answer!, 'or coffee', null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(written).toMatchObject([
+			{ kind: 'other', room: 'arcade' },
+			{ kind: 'other', room: 'icebreakers' },
+			{ kind: 'other', room: 'polls' },
+			{ kind: 'answer-reply', answer, body: 'or coffee', parent: null }
+		]);
+		rooms.close();
+	});
+
 	it('lists everyone who has written but the member and the group, the same list until someone new does', async () => {
 		seed(BO, make.message('from bo', Date.now() - 2000));
 		seed(ADA, make.message('from ada', Date.now() - 1000));

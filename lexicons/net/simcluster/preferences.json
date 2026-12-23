@@ -99,6 +99,14 @@
 						"knownValues": ["8h", "24h"],
 						"description": "After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours."
 					},
+					"roomMessages": {
+						"type": "boolean",
+						"description": "True: this person asked for Bluesky messages about everything in one or more rooms, so a browser they use the site in says when they are here, and what they could have seen there isn't sent. Missing: they haven't."
+					},
+					"roomPushes": {
+						"type": "boolean",
+						"description": "The same, for notifications on one of their devices."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"

@@ -8,12 +8,19 @@
  * links stop at the room.
  */
 
-import { RELAY_REASONS, SITE, type RelayReason } from '../push/names.ts';
-import { clip, sitePath } from '../push/messages.ts';
+import {
+	NOTICE_KINDS,
+	RELAY_REASONS,
+	SITE,
+	wanted,
+	type NoticeKind,
+	type RelayReason
+} from '../push/names.ts';
+import { clip, newIn, sitePath } from '../push/messages.ts';
 
 /** What someone can be messaged about: the site's `MESSAGE_KINDS` in src/lib/dm/dm.ts. */
-export const MESSAGE_KINDS = ['rooms', 'announcements'] as const;
-export type MessageKind = (typeof MESSAGE_KINDS)[number];
+export const MESSAGE_KINDS = NOTICE_KINDS;
+export type MessageKind = NoticeKind;
 
 /** A message as chat.bsky.convo.sendMessage takes it: words, and which of them are links, by their bytes. */
 export type ChatMessage = {
@@ -24,10 +31,11 @@ export type ChatMessage = {
 	}[];
 };
 
-/** News from the queue (dm_take in consumer/sql/006_dm.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
+/** News from the queue (dm_take in consumer/sql/007_notice_kinds.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
 export type News =
 	| { kind: 'rooms'; why?: unknown; room?: unknown; path?: unknown }
-	| { kind: 'announcements'; text?: unknown; link?: unknown };
+	| { kind: 'announcements'; text?: unknown; link?: unknown }
+	| { kind: 'news'; rooms?: unknown };
 
 /** The most a message says before it leaves the rest to the site. Bluesky takes 1,000 characters. */
 const MOST = 850;
@@ -55,7 +63,7 @@ const link = (uri: string): Piece => ({ text: uri.replace(/^https?:\/\//, ''), u
 
 /** The room something happened in, as a link that says nothing of whose it was. */
 export function roomLink(room: unknown, path: unknown): string {
-	if (room === 'polls') return `${SITE}/polls`;
+	if (room === 'polls' || room === 'icebreakers') return `${SITE}/${room}`;
 	if (room !== 'chat' && room !== 'forum') return `${SITE}/notifications`;
 	const query = typeof path === 'string' ? path.split('#')[0].split('?')[1] : undefined;
 	const channel = new URLSearchParams(query).get('channel');
@@ -64,7 +72,14 @@ export function roomLink(room: unknown, path: unknown): string {
 
 function said(why: RelayReason, room: unknown, times: number): string {
 	const more = times > 1 ? ` ${times} times` : '';
-	const where = room === 'polls' ? 'in a poll' : room === 'forum' ? 'in the forum' : 'in the chat';
+	const where =
+		room === 'polls'
+			? 'in a poll'
+			: room === 'icebreakers'
+				? 'in Icebreakers'
+				: room === 'forum'
+					? 'in the forum'
+					: 'in the chat';
 	switch (why) {
 		case 'call':
 			return `You were called to the chat${more}`;
@@ -74,6 +89,8 @@ function said(why: RelayReason, room: unknown, times: number): string {
 			return times > 1 ? `${times} replies to you ${where}` : `Someone replied to you ${where}`;
 		case 'thread-reply':
 			return times > 1 ? `${times} replies to your thread` : 'Someone replied to your thread';
+		case 'answer-reply':
+			return times > 1 ? `${times} replies to your answer` : 'Someone replied to your answer';
 		case 'comment':
 			return times > 1 ? `${times} comments on your poll` : 'Someone commented on your poll';
 	}
@@ -83,6 +100,7 @@ function said(why: RelayReason, room: unknown, times: number): string {
 export function newsMessage(items: readonly News[]): ChatMessage | null {
 	const counted = new Map<string, { why: RelayReason; room: unknown; uri: string; n: number }>();
 	const announced: Piece[][] = [];
+	const rooms: unknown[] = [];
 	for (const item of items) {
 		if (item.kind === 'announcements') {
 			const text = typeof item.text === 'string' ? clip(item.text, 500) : '';
@@ -97,6 +115,10 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 			]);
 			continue;
 		}
+		if (item.kind === 'news') {
+			if (Array.isArray(item.rooms)) rooms.push(...item.rooms);
+			continue;
+		}
 		const why = item.why as RelayReason;
 		if (!RELAY_REASONS.includes(why)) continue;
 		const uri = roomLink(item.room, item.path);
@@ -105,11 +127,13 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 		if (same) same.n++;
 		else counted.set(key, { why, room: item.room, uri, n: 1 });
 	}
+	const fresh = newIn(rooms);
 	const lines = [
 		...[...counted.values()]
 			.sort((a, b) => RELAY_REASONS.indexOf(a.why) - RELAY_REASONS.indexOf(b.why))
 			.map(({ why, room, uri, n }): Piece[] => [{ text: `${said(why, room, n)}: ` }, link(uri)]),
-		...announced
+		...announced,
+		...(fresh ? [[{ text: `${fresh.words}: ` }, link(SITE + fresh.path.replace(/^\/$/, ''))]] : [])
 	];
 	if (!lines.length) return null;
 	const pieces: Piece[] = [];
@@ -129,11 +153,18 @@ const SETTINGS = link(`${SITE}/settings/notifications`);
 
 /** The first message, which shows them that messages arrive. */
 export function welcome(kinds: readonly MessageKind[]): ChatMessage {
-	const what = !kinds.includes('rooms')
-		? 'for announcements on simcluster.net'
-		: `when someone mentions or replies to you on simcluster.net${kinds.includes('announcements') ? ', and for announcements' : ''}`;
+	const what = [
+		wanted(kinds, 'mention') && 'mentions',
+		wanted(kinds, 'reply') && 'replies',
+		wanted(kinds, 'comment') && 'comments on your polls',
+		kinds.includes('announcements') && 'announcements',
+		kinds.some((kind) => kind.startsWith('room:')) && 'what’s new in the rooms you picked'
+	].filter((words) => words !== false);
+	const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(what);
 	return put([
-		{ text: `You’ll get a message here ${what}.\n\nReply STOP to stop, or change what you get: ` },
+		{
+			text: `You’ll get messages here from simcluster.net: ${list}.\n\nReply STOP to stop, or change what you get: `
+		},
 		SETTINGS
 	]);
 }
