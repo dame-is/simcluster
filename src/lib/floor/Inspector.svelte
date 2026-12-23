@@ -22,6 +22,7 @@
 	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import NotYou from '#lib/ui/NotYou.svelte';
 	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -253,16 +254,7 @@
 		<a class="btn" data-kind="primary" data-size="small" href={resolve('/group')}>
 			{group.invites.length ? 'See your invitation' : 'How to join'}
 		</a>
-		<button
-			class="btn"
-			data-kind="quiet"
-			data-size="small"
-			type="button"
-			disabled={account.busy}
-			onclick={() => account.signOut()}
-		>
-			Not you? Sign out
-		</button>
+		<NotYou />
 	</div>
 {/if}
 
@@ -390,6 +382,7 @@
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 	}
 

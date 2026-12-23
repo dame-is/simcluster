@@ -447,6 +447,22 @@ describe('coming back from their server', () => {
 		expect(fake.goto).toHaveBeenLastCalledWith('/feed', { replaceState: true });
 	});
 
+	it('says where they stand after signing in with their scores asked for, and not after a trip for those alone', async () => {
+		fake.callbackParams = new URLSearchParams('state=x&code=y');
+		fake.initCallback.mockResolvedValue({ session: session(ME), state: '/group' });
+		sessionStorage.setItem('simcluster:asking-scores', '1');
+		const signedIn = await load(CALLBACK_PATH);
+		await signedIn.start();
+		expect(signedIn.arrived).toBe(true);
+
+		// Signed in already now, and back from allowing it on the Group page.
+		sessionStorage.setItem('simcluster:asking-scores', '1');
+		const back = await load(CALLBACK_PATH);
+		await back.start();
+		expect(back.status).toBe('in');
+		expect(back.arrived).toBe(false);
+	});
+
 	it('leaves whoever was signed in still signed in when a trip for more does not finish', async () => {
 		keep();
 		fake.callbackParams = new URLSearchParams('state=x&error=access_denied');

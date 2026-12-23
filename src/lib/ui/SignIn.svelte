@@ -9,7 +9,9 @@
 	} from '#lib/atproto/account.svelte.ts';
 	import { HOSTS } from '#lib/atproto/hosts.ts';
 	import { suggest, type Suggestion } from '#lib/atproto/typeahead.ts';
+	import { LABELER } from '#lib/atproto/config.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
+	import { loadDirectory, slugOf } from '#lib/directory/load.ts';
 	import { profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { fades } from './fades.ts';
@@ -19,6 +21,10 @@
 	 * server that will sign them in, with "Is this you?" before they are sent
 	 * there to give their password, so they know where they are going. Someone
 	 * without an account can make one at a host instead.
+	 *
+	 * Someone who isn't on the Directory's saved list has neither label, so they
+	 * are offered one thing more: to be shown how close they are once they are in
+	 * (src/lib/closeness/Newcomer.svelte).
 	 */
 	let {
 		line = 'Sign in with your Bluesky or Atmosphere handle to come in.',
@@ -30,6 +36,9 @@
 		framed?: boolean;
 	} = $props();
 
+	/** How long the saved list may hold them up. After that they are offered what someone who isn't on it is. */
+	const LIST_MS = 1500;
+
 	type Step = 'handle' | 'finding' | 'found' | 'create';
 
 	const uid = $props.id();
@@ -37,6 +46,8 @@
 	let text = $state('');
 	let problem = $state<string | null>(null);
 	let found = $state<Found | null>(null);
+	/** Whether the account found isn't on the saved list, as far as is known by then. */
+	let newcomer = $state(false);
 
 	let options = $state<Suggestion[]>([]);
 	let active = $state(-1);
@@ -80,7 +91,13 @@
 	 * What it may also do on Bluesky, each a box they can untick. `word` is how
 	 * the folded section names it; `on` and `off` are said under the box.
 	 */
-	const BLUESKY: { id: Choice; word: string; text: string; on: string; off: string }[] = [
+	const BLUESKY: {
+		id: Exclude<Choice, 'scores'>;
+		word: string;
+		text: string;
+		on: string;
+		off: string;
+	}[] = [
 		{
 			id: 'react',
 			word: 'liking',
@@ -191,10 +208,17 @@
 		problem = null;
 		account.error = null;
 		step = 'finding';
+		// Read while the account is looked up, so there is rarely a wait for it after.
+		loadDirectory().catch(() => {});
 		try {
 			const got = await account.find(handle);
+			const slug = await Promise.race([
+				slugOf(got.did),
+				new Promise<null>((done) => setTimeout(done, LIST_MS, null))
+			]);
 			if (step !== 'finding') return;
 			found = got;
+			newcomer = slug === null;
 			wantProfiles([got.did]);
 			step = 'found';
 			await tick();
@@ -217,19 +241,20 @@
 	}
 
 	/**
-	 * Which Bluesky parts to ask for as well. Each is on unless they turned
+	 * Which parts to ask for as well. Each is on unless they turned
 	 * it off last time in this browser; whatever is left off can still be
 	 * allowed later, the first time it is wanted.
 	 */
 	const REMEMBER: Record<Choice, string> = {
 		post: 'simcluster:ask-posting',
 		react: 'simcluster:ask-reacting',
-		follow: 'simcluster:ask-following'
+		follow: 'simcluster:ask-following',
+		scores: 'simcluster:ask-scores'
 	};
 	let chosen = $state(readChosen());
 
 	function readChosen(): Record<Choice, boolean> {
-		const read = { post: true, react: true, follow: true };
+		const read = { post: true, react: true, follow: true, scores: true };
 		try {
 			for (const id of Object.keys(read) as Choice[]) {
 				read[id] = localStorage.getItem(REMEMBER[id]) !== '0';
@@ -258,7 +283,10 @@
 		} catch {
 			// Asked again next time, then.
 		}
-		void account.signIn(found.handle ?? found.did, { ...chosen });
+		void account.signIn(found.handle ?? found.did, {
+			...chosen,
+			scores: newcomer && chosen.scores
+		});
 	}
 </script>
 
@@ -438,6 +466,19 @@
 					{/each}
 				</ul>
 			</details>
+			{#if newcomer}
+				<div class="fold lone">
+					<label class="perm" data-optional>
+						<input type="checkbox" bind:checked={chosen.scores} aria-describedby="{uid}-scores" />
+						<span class="perm-text fold-name">Show me how close I am to the simcluster</span>
+					</label>
+					<p id="{uid}-scores" class="perm-note small muted">
+						{chosen.scores
+							? `Asks @${LABELER.handle}, which gives out the simcluster labels, for your own score. Only you see it.`
+							: 'Left off, the Group page offers to show you later.'}
+					</p>
+				</div>
+			{/if}
 			<p class="small muted">{found.host} shows you this again before you agree.</p>
 		</fieldset>
 		<button
@@ -593,6 +634,10 @@
 						Bluesky which people you follow also follow someone
 					</li>
 					<li>Post and reply on Bluesky for you, and edit or delete your posts</li>
+					<li>
+						Ask the labeler behind the simcluster labels how close you are to one, for you alone to
+						see
+					</li>
 					<li>
 						Publish which app you open Bluesky links in, as a public record other apps can read, if
 						you ask it to in Settings
@@ -841,6 +886,11 @@
 
 	.fold summary:hover {
 		background: var(--surface-subtle);
+	}
+
+	/* One box on its own, with nothing to unfold. */
+	.lone {
+		padding: 4px 12px;
 	}
 
 	.fold-head {

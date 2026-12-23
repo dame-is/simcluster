@@ -7,6 +7,7 @@
 	import { GROUP_NAME, INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
+	import NotYou from './NotYou.svelte';
 	import SignIn from './SignIn.svelte';
 	import Wip from './Wip.svelte';
 
@@ -60,7 +61,7 @@
 		if (policy === 'invite')
 			return {
 				title,
-				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from how deep an account sits in the web of mutual follows.`,
+				text: `${hi} The private rooms are for people in the ${INVITED_TIERS.join(' or ')}, and that comes from how deep an account sits in the web of mutual follows.`,
 				action: 'How to join'
 			};
 		return {
@@ -120,15 +121,7 @@
 					{:else}
 						<a class="btn" data-kind="primary" href={resolve('/group')}>{outsider.action}</a>
 					{/if}
-					<button
-						class="btn"
-						data-kind="quiet"
-						type="button"
-						disabled={account.busy}
-						onclick={() => account.signOut()}
-					>
-						Not you? Sign out
-					</button>
+					<NotYou />
 				</div>
 				{#if group.error}<p class="small error" role="alert">{group.error}</p>{/if}
 			{:else if gate.kind === 'unknown'}
@@ -236,6 +229,7 @@
 	.row {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 		margin-top: 4px;
 	}

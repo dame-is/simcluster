@@ -27,6 +27,8 @@ import {
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
+	SCORE_SCOPES,
+	SCORES_METHOD,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE
 } from './config.ts';
@@ -46,6 +48,7 @@ import {
 	grantsReacting,
 	grantsReadingLabelPrefs,
 	grantsReadingMutes,
+	grantsReadingScores,
 	grantsRpc,
 	grantsSpace
 } from './scope.ts';
@@ -197,6 +200,26 @@ describe('the permission to read someone’s choices about content warnings', ()
 		expect(grantsReadingLabelPrefs(`rpc:${LABEL_PREFS_METHOD}?aud=did:web:elsewhere.example`)).toBe(
 			false
 		);
+	});
+});
+
+describe('the permission to ask the labeler for someone’s own scores', () => {
+	const aud = encodeURIComponent('did:plc:oz2totnf4oo4sj3n7yxvot57#atproto_labeler');
+
+	it('is one read at the labeler, not its list of everyone’s, and nothing that writes', () => {
+		expect(SCORE_SCOPES).toEqual([`rpc:ooo.ver.mods.temp.getScores?aud=${aud}`]);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		for (const scope of SCORE_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
+		for (const scope of [SCOPE, POST_SCOPE, FOLLOW_SCOPES.join(' '), REACT_SCOPES.join(' ')])
+			expect(scope).not.toContain(SCORES_METHOD);
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsReadingScores([SCOPE, ...SCORE_SCOPES].join(' '))).toBe(true);
+		expect(grantsReadingScores([SCOPE, ...LABEL_PREFS_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingScores(`rpc:${SCORES_METHOD}?aud=did:web:elsewhere.example`)).toBe(false);
 	});
 });
 
