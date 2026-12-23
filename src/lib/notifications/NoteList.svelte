@@ -36,12 +36,13 @@
 	 * The notifications, newest first: announcements pinned at the top, then
 	 * everything else, narrowed to `filter` (./notes.ts). The bell's panel
 	 * shows the first few (`limit`); the Notifications page shows them all.
-	 * For someone signed in who has not allowed it, an offer to show their
-	 * Bluesky notifications as well: above the rest, so a long list doesn't
-	 * bury it, until it is put away. Put away, it leaves the panel and goes
-	 * to the foot of the page. Someone who has disconnected them
-	 * (./disconnected.svelte.ts) has as good as put it away. Narrowed to
-	 * Bluesky it is always above.
+	 * For someone whose sign-in is from before every one could read their
+	 * Bluesky notifications, an offer to show those as well: above the rest,
+	 * so a long list doesn't bury it, until it is put away. Put away, it
+	 * leaves the panel and goes to the foot of the page. Narrowed to Bluesky
+	 * it is always above. Someone who has disconnected them
+	 * (./disconnected.svelte.ts) has said no, so it is there for them only
+	 * with the list narrowed to Bluesky, where there is nothing else to see.
 	 *
 	 * Someone signed in can dismiss an announcement, which takes it out of
 	 * every list but the one of announcements. That one has no button for
@@ -91,9 +92,11 @@
 	const offer = $derived(
 		account.status === 'in' &&
 			(notifications.bluesky === 'ask' || notifications.bluesky === 'disconnected') &&
-			filter !== 'announcements'
+			filter !== 'announcements' &&
+			// Not until it is known that they haven't disconnected them, on this device or another.
+			(filter === 'bluesky' || (disconnected.known && !disconnected.yes))
 	);
-	const offerFirst = $derived(offer && (!(notNow || disconnected.yes) || filter === 'bluesky'));
+	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
 	const offerLast = $derived(offer && !offerFirst && !compact);
 	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
 	let box = $state<HTMLElement>();
@@ -117,8 +120,8 @@
 	}
 
 	/**
-	 * The offer goes once they are connected again, and moves up the page once they
-	 * have asked to be, button and all, so the focus moves to the list.
+	 * The offer goes once they are connected, button and all, so the focus moves to
+	 * the list.
 	 */
 	async function connect() {
 		notifications.connectBluesky();
@@ -137,8 +140,12 @@
 {#snippet blueskyOffer(first: boolean)}
 	<div class="offer">
 		<p class="small">
-			<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in the
-			cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
+			{#if disconnected.yes}
+				<strong>Disconnected.</strong> The site doesn’t read your Bluesky notifications, or list them.
+			{:else}
+				<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in
+				the cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
+			{/if}
 		</p>
 		<div class="row">
 			<button

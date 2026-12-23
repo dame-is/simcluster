@@ -372,6 +372,19 @@ export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
  */
 export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
+/**
+ * Showing the person's Bluesky notifications among the site's own
+ * (src/lib/notifications). It only reads: nothing is marked as seen on
+ * Bluesky, so the Bluesky app's own count is untouched.
+ *
+ * Every sign-in asks for this as well, and none needs it. A sign-in that has
+ * it shows them until the person disconnects them, under Settings, which is
+ * kept in their account. Someone who signed in before it was asked for can
+ * allow it there or from the notifications.
+ */
+export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
+export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
+
 /** What every sign-in asks for. */
 export const SIGN_IN_SCOPES: string[] = [
 	...SCOPES,
@@ -379,7 +392,8 @@ export const SIGN_IN_SCOPES: string[] = [
 	...SCORE_SCOPES,
 	...PUSH_SCOPES,
 	...MUTE_SCOPES,
-	...LABEL_PREFS_SCOPES
+	...LABEL_PREFS_SCOPES,
+	...NOTIFY_SCOPES
 ];
 export const SCOPE = SIGN_IN_SCOPES.join(' ');
 
@@ -459,14 +473,6 @@ export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [
 export const ANNOUNCE_SCOPES: string[] = [`repo:${ANNOUNCEMENT}?action=create&action=delete`];
 
 /**
- * Reading the person's Bluesky notifications, through their server. Asked for
- * by the Bluesky part of the notifications panel. It only reads: nothing is
- * marked as seen on Bluesky, so the Bluesky app's own count is untouched.
- */
-export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
-export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
-
-/**
  * Filing an issue on the site's repository on Tangled
  * (src/lib/forge/file.ts). Asked for the first time someone files one.
  *
@@ -505,7 +511,6 @@ export const ALL_SCOPE = [
 		...POST_SCOPES,
 		...DECLARE_SCOPES,
 		...ANNOUNCE_SCOPES,
-		...NOTIFY_SCOPES,
 		...OPTOUT_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),

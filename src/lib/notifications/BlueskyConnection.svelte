@@ -1,23 +1,26 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { disconnected } from './disconnected.svelte.ts';
 	import { notifications } from './notifications.svelte.ts';
 
 	/**
 	 * Whether the person's Bluesky notifications show on the site, for the
 	 * Notifications page under Settings (docs/notifications.md): disconnecting
-	 * them, connecting them again, and taking back the permission to read them.
+	 * them, and connecting them again.
 	 *
-	 * Disconnecting stops the site at once, with nothing to do at their server.
-	 * The permission is part of their sign-in, so only signing in again without
-	 * it takes it back, and that is offered once they are disconnected.
+	 * Disconnecting stops the site at once, with nothing to do at their server,
+	 * and holds wherever they sign in (./disconnected.svelte.ts). The permission
+	 * stays, since every sign-in has it, and the card says so.
 	 */
 
 	const server = $derived(account.server ?? 'your server');
 	const is = $derived(notifications.bluesky);
-	/** Not yet known to be allowed: what this sign-in may do is still being read. */
-	const checking = $derived(is === 'loading' && account.notifying === 'unknown');
+	/** What this sign-in may do, or what their account says about this, is still being read. */
+	const checking = $derived(
+		is === 'loading' && (account.notifying === 'unknown' || !disconnected.known)
+	);
 </script>
 
 <p role="status">
@@ -39,10 +42,14 @@
 		only reads them.
 	{/if}
 </p>
-{#if disconnected.yes && disconnected.unkept}
+{#if is === 'disconnected'}
 	<p class="small muted">
-		This browser couldn’t keep that, so they’ll show again the next time you open the site. To stop
-		them for good, take the permission back.
+		Signing in always asks to read them. While they’re disconnected, the site doesn’t.
+	</p>
+{/if}
+{#if disconnected.yes && disconnected.unkept && !settings.inAccount}
+	<p class="small muted">
+		This browser couldn’t keep that, so they’ll show again the next time you open the site.
 	</p>
 {/if}
 {#if disconnected.yes && push.state === 'on' && push.kinds.includes('bluesky')}
@@ -69,23 +76,6 @@
 		{is === 'ask' ? `Allow at ${server}` : is === 'disconnected' ? 'Connect again' : 'Disconnect'}
 	</button>
 </div>
-{#if is === 'disconnected' && account.notifying === 'yes'}
-	<p class="small muted">
-		Your sign-in still has the permission to read them. To take that back too, sign in again without
-		it at {server}. Whatever else you’ve allowed stays.
-	</p>
-	<div class="row">
-		<button
-			class="btn"
-			data-size="small"
-			type="button"
-			disabled={account.busy}
-			onclick={() => account.disallowNotifying()}
-		>
-			Take the permission back
-		</button>
-	</div>
-{/if}
 {#if account.error}<p class="small" role="alert">{account.error}</p>{/if}
 
 <style>

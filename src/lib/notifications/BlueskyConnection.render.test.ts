@@ -1,6 +1,7 @@
 import { render } from 'svelte/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { account, type Posting } from '#lib/atproto/account.svelte.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
 import BlueskyConnection from './BlueskyConnection.svelte';
 import { disconnected } from './disconnected.svelte.ts';
 import { notifications, type BlueskyStatus } from './notifications.svelte.ts';
@@ -35,6 +36,7 @@ afterEach(() => {
 	full = false;
 	drawn('off', 'unknown');
 	notifications.blueskyError = null;
+	settings.sync = 'local';
 });
 
 describe('the card for Bluesky notifications', () => {
@@ -67,24 +69,25 @@ describe('the card for Bluesky notifications', () => {
 		expect(buttons).toEqual([{ says: 'Disconnect', disabled: false }]);
 	});
 
-	it('offers to take the permission back once disconnected, only where the sign-in has it', () => {
-		expect(drawn('disconnected', 'yes', true).says).toEqual([
-			'Connect again',
-			'Take the permission back'
-		]);
-		expect(drawn('disconnected', 'unknown', true).says).toEqual(['Connect again']);
+	it('offers to connect them again once disconnected, and says the sign-in could still read them', () => {
+		const { body, says } = drawn('disconnected', 'yes', true);
+		expect(says).toEqual(['Connect again']);
+		expect(body).toContain('Signing in always asks to read them.');
+		expect(drawn('live', 'yes').body).not.toContain('Signing in always asks');
 	});
 
-	it('says so when the browser would not keep it', () => {
+	it('says so when neither the browser nor the account would keep it', () => {
 		expect(drawn('disconnected', 'yes', true).body).not.toContain('couldn’t keep that');
 		full = true;
 		expect(drawn('disconnected', 'yes', true).body).toContain('couldn’t keep that');
+		settings.sync = 'synced';
+		expect(drawn('disconnected', 'yes', true).body).not.toContain('couldn’t keep that');
 	});
 
-	it('says the permission is gone to someone who has taken it back, and not to someone who never gave it', () => {
-		const back = drawn('ask', 'no', true);
-		expect(back.body).toContain('Disconnected, and your sign-in doesn’t have the permission');
-		expect(back.says).toEqual(['Allow at your server']);
+	it('says so to someone disconnected whose sign-in can’t read them, and not to someone who isn’t', () => {
+		const off = drawn('ask', 'no', true);
+		expect(off.body).toContain('Disconnected, and your sign-in doesn’t have the permission');
+		expect(off.says).toEqual(['Allow at your server']);
 		const never = drawn('ask', 'no');
 		expect(never.body).not.toContain('Disconnected');
 		expect(never.says).toEqual(['Allow at your server']);

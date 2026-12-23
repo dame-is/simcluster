@@ -11,8 +11,8 @@
  * - The rooms' notifications are worked out from what the rooms already
  *   read (./group.ts).
  * - Bluesky's are asked of Bluesky's AppView through the person's own
- *   server, once they have allowed it (account.notifying, ./bluesky.ts),
- *   unless they have disconnected them since (./disconnected.svelte.ts).
+ *   server, if their sign-in lets the site (account.notifying, ./bluesky.ts),
+ *   unless they have disconnected them (./disconnected.svelte.ts).
  * - What happened while a member was away is one, for a member who chose
  *   to have it here rather than as a card (src/lib/away).
  *
@@ -70,6 +70,8 @@ const BLUESKY_MS = 60_000;
 /** And how often each is in a tab that is out of view, for the count in its title and its notices (./tell.svelte.ts). */
 const ANNOUNCE_BEHIND_MS = 15 * 60_000;
 const BLUESKY_BEHIND_MS = 5 * 60_000;
+/** How long their account is given to say whether they are disconnected, in a browser that hasn't heard. */
+const SETTLE_MS = 10_000;
 /** How many pages of Bluesky notifications are read the first time, at most. */
 const FIRST_PAGES = 4;
 /** How many Bluesky notifications are kept at once. */
@@ -222,13 +224,14 @@ class Notifications {
 		void this.#announce();
 		$effect.root(() => {
 			// Bluesky, for whoever is signed in and allows it, unless they have disconnected it,
-			// here or in another tab.
+			// here, in another tab or on another device.
 			$effect(() => {
 				const did = account.session?.did ?? null;
 				const allows = account.notifying;
 				disconnected.use(did);
 				if (allows === 'yes') untrack(() => disconnected.allowed());
 				void disconnected.yes;
+				void disconnected.known;
 				untrack(() => this.#keepBluesky(did, allows));
 			});
 			// The list moves on while it is being looked at, which one in a tab out of view isn't.
@@ -401,7 +404,7 @@ class Notifications {
 
 	/* ── Bluesky ── */
 
-	/** Stop reading and showing them, at once. The sign-in may still read them until that is taken back (account.disallowNotifying). */
+	/** Stop reading and showing them, at once and wherever they sign in. */
 	disconnectBluesky() {
 		disconnected.set(true);
 	}
@@ -452,6 +455,11 @@ class Notifications {
 			return;
 		}
 		this.bluesky = 'loading';
+		if (!disconnected.known) {
+			// Their account says, once it is read. One that doesn't answer isn't waited for all visit.
+			this.#blueskyTimer = setTimeout(() => disconnected.settle(false), SETTLE_MS);
+			return;
+		}
 		// Until the scope is read the answer is unknown: wait a moment before trying, so a
 		// sign-in without it does not ask, then wait for the server to say no.
 		const wait = allows === 'unknown' ? 1500 : 0;
@@ -474,7 +482,8 @@ class Notifications {
 	async #pollBluesky(did: string, first: boolean) {
 		clearTimeout(this.#blueskyTimer);
 		const session = account.session;
-		if (!session || session.did !== did || did !== this.#blueskyFor || disconnected.yes) return;
+		if (!session || session.did !== did || did !== this.#blueskyFor) return;
+		if (disconnected.yes || !disconnected.known) return;
 		if (account.notifying === 'no') {
 			this.bluesky = 'ask';
 			return;

@@ -271,14 +271,16 @@
 				{:else if notifications.bluesky === 'ask'}
 					Not allowed for this sign-in yet.
 				{:else if notifications.bluesky === 'disconnected'}
-					You’ve disconnected them in this browser.
+					You’ve disconnected them, so the site isn’t reading them.
 				{:else if notifications.bluesky === 'error'}
 					{notifications.blueskyError ?? 'Bluesky did not answer just now.'} It will be tried again.
 				{:else if !signedIn}
 					Sign in to see these.
 				{/if}
-				The site only reads them. It never marks anything as read on Bluesky, and its permission wouldn’t
-				let it. What you’ve already seen in your Bluesky app doesn’t show as new here.
+				{#if notifications.bluesky !== 'disconnected'}
+					The site only reads them. It never marks anything as read on Bluesky, and its permission
+					wouldn’t let it. What you’ve already seen in your Bluesky app doesn’t show as new here.
+				{/if}
 				{#if signedIn}
 					Connect or disconnect them in
 					<a href="{resolve('/settings/notifications')}#bluesky">Settings</a>.

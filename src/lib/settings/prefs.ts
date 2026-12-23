@@ -27,6 +27,12 @@ export type Presence = 'shown' | 'hidden';
  */
 export type Mutes = 'hide' | 'show';
 
+/**
+ * Whether the person's Bluesky notifications are read and shown among the
+ * site's (src/lib/notifications). Not chosen: shown.
+ */
+export type BlueskyNotifications = 'show' | 'hide';
+
 export type Prefs = {
 	presence?: Presence;
 	/**
@@ -58,6 +64,7 @@ export type Prefs = {
 	 * the address of each record. It only grows: two are put together.
 	 */
 	announcementsDismissed?: string[];
+	blueskyNotifications?: BlueskyNotifications;
 	/** When the person last looked in each room (src/lib/news). It only moves forward too. */
 	roomsLooked?: Looks;
 	/**
@@ -94,6 +101,7 @@ export const PREF_KEYS = [
 	'blueskyClient',
 	'notificationsSeen',
 	'announcementsDismissed',
+	'blueskyNotifications',
 	'roomsLooked',
 	'roomNews',
 	'tour',
@@ -106,7 +114,7 @@ export const PREF_KEYS = [
 export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
-const isMutes = (v: unknown): v is Mutes => v === 'hide' || v === 'show';
+const isHideOrShow = (v: unknown): v is 'hide' | 'show' => v === 'hide' || v === 'show';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 const isDate = (v: unknown): v is string =>
@@ -144,7 +152,8 @@ export function prefsOf(value: unknown): Prefs {
 	if (roomNews) out.roomNews = roomNews;
 	const tour = tourOf(v.tour);
 	if (tour) out.tour = tour;
-	if (isMutes(v.mutes)) out.mutes = v.mutes;
+	if (isHideOrShow(v.mutes)) out.mutes = v.mutes;
+	if (isHideOrShow(v.blueskyNotifications)) out.blueskyNotifications = v.blueskyNotifications;
 	if (isAwayWay(v.awaySummary)) out.awaySummary = v.awaySummary;
 	if (isAwayAfter(v.awayAfter)) out.awayAfter = v.awayAfter;
 	if (v.roomMessages === true) out.roomMessages = true;

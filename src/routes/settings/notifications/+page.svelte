@@ -18,8 +18,9 @@
 	 * (src/lib/notifications), messages on Bluesky (src/lib/dm,
 	 * docs/messages.md), and how to put the site on a phone's home screen,
 	 * which an iPhone needs before it can be sent anything. Each device chooses
-	 * for itself, but for the messages, which are the person's and kept by the
-	 * consumer. None of this goes to the person's account.
+	 * for itself, but for two that hold wherever the person signs in: the
+	 * messages, kept by the consumer, and whether their Bluesky notifications
+	 * show, kept in their account.
 	 */
 </script>
 
