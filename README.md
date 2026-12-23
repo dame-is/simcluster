@@ -14,7 +14,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | -------------- | ---------------------------------------------------------------------------- | ------- |
 | Chat           | A channel for every room, with replies, reactions and mentions               | Members |
 | redth.at       | The group's community on [redth.at](https://redth.at)                        | Members |
-| Arcade         | Six small games with scoreboards                                             | Members |
+| Arcade         | Six small games with scoreboards, and one made elsewhere                     | Members |
 | Icebreakers    | One question a day                                                           | Members |
 | Polls          | Questions put to the group, with votes and comments                          | Members |
 | Whiteboard     | A shared board for drawing and sticky notes                                  | Members |

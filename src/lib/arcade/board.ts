@@ -114,8 +114,23 @@ export const GAME_IDS = Object.keys(GAMES) as GameId[];
 /** How far back "the last seven days" reaches, in milliseconds. */
 export const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-const beats = (game: GameId, a: number, b: number) =>
-	GAMES[game].better === 'higher' ? a > b : a < b;
+/**
+ * Each player's best among `scores`, best first; ties go to whoever got
+ * there first. Every board counts this way, the ones for games made
+ * elsewhere too (./elsewhere.ts).
+ */
+export function bests<T extends { value: number; at: number; by: Author }>(
+	scores: Iterable<T>,
+	better: 'higher' | 'lower'
+): T[] {
+	const beats = (a: T, b: T) => (better === 'higher' ? a.value > b.value : a.value < b.value);
+	const best = new Map<string, T>();
+	for (const score of scores) {
+		const held = best.get(score.by.id);
+		if (!held || beats(score, held)) best.set(score.by.id, score);
+	}
+	return [...best.values()].sort((a, b) => (beats(a, b) ? -1 : beats(b, a) ? 1 : a.at - b.at));
+}
 
 /**
  * Each player's best at a game, best first; ties go to whoever got there
@@ -131,17 +146,10 @@ export function leaderboard(
 	mode?: TypingMode
 ): Score[] {
 	const way = mode ?? GAMES[game].ranked;
-	const best = new Map<string, Score>();
-	for (const score of scores) {
-		if (score.game !== game || score.at < since || (way && score.mode !== way)) continue;
-		const held = best.get(score.by.id);
-		if (!held || beats(game, score.value, held.value)) best.set(score.by.id, score);
-	}
-	return [...best.values()]
-		.sort((a, b) =>
-			beats(game, a.value, b.value) ? -1 : beats(game, b.value, a.value) ? 1 : a.at - b.at
-		)
-		.slice(0, limit);
+	const counted = scores.filter(
+		(score) => score.game === game && score.at >= since && (!way || score.mode === way)
+	);
+	return bests(counted, GAMES[game].better).slice(0, limit);
 }
 
 /** One player's best at a game, counted as a board counts it. */

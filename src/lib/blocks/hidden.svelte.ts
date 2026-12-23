@@ -114,7 +114,7 @@ class Hidden {
 	/** Counts sign-ins, so a read for someone signed in before lands nowhere. */
 	#gen = 0;
 	#session: OAuthSession | null = null;
-	/** Everyone who has written in the rooms, but the member. */
+	/** Everyone who has written in the rooms, but the member, and whoever `watch` was given. */
 	#watched = new SvelteSet<string>();
 
 	/** Accounts the member blocks directly; null until read. */
@@ -178,11 +178,7 @@ class Hidden {
 		if (!session || !did) return;
 		const gen = this.#gen;
 
-		for (const writer of writers) {
-			if (writer === did || this.#watched.has(writer)) continue;
-			this.#watched.add(writer);
-			if (this.#begun) this.#meet(writer);
-		}
+		this.watch(writers);
 		if (mutes !== this.#wantMutes) {
 			this.#wantMutes = mutes;
 			if (!mutes) this.mutes = 'off';
@@ -191,6 +187,21 @@ class Hidden {
 		if (this.#timer === undefined) {
 			this.#timer = setInterval(() => this.#tick(), TICK_MS);
 			void this.#begin(did, gen);
+		}
+	}
+
+	/**
+	 * Keep an eye on these accounts too, for the member `keep` was told of:
+	 * people a room shows who may not have written in the rooms, as on a
+	 * board for a game made elsewhere (src/lib/arcade/elsewhere.svelte.ts).
+	 */
+	watch(people: readonly string[]) {
+		const me = this.#for;
+		if (!me) return;
+		for (const did of people) {
+			if (did === me || this.#watched.has(did)) continue;
+			this.#watched.add(did);
+			if (this.#begun) this.#meet(did);
 		}
 	}
 

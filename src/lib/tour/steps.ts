@@ -81,7 +81,7 @@ export const TASKS: readonly Task[] = [
 		id: 'score',
 		name: 'Finish a game in the arcade',
 		did: 'Finished a game in the arcade',
-		how: 'Any of the six. Your best goes on that game’s scoreboard.',
+		how: 'Any of the six made here. Your best goes on that game’s scoreboard.',
 		room: 'arcade',
 		path: '/arcade'
 	},

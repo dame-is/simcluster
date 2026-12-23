@@ -1,6 +1,7 @@
 /** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
 
 import { GAME_IDS, standings } from '#lib/arcade/board.ts';
+import { ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { promptOfDay } from './prompts.ts';
 import { isOpen } from './polls.ts';
@@ -29,7 +30,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			const place = me ? table.findIndex((row) => row.by.id === me.id) : -1;
 			const last = db.scores.reduce((latest, s) => Math.max(latest, s.at), 0);
 			return [
-				count(GAME_IDS.length, 'game'),
+				count(GAME_IDS.length + ELSEWHERE_IDS.length, 'game'),
 				...(table.length ? [`Top of the standings: ${table[0].by.name}`] : []),
 				...(place >= 0 ? [`You: ${ordinal(place + 1)} of ${table.length}`] : []),
 				...(last ? [`Last score ${timeAgo(last, now)}`] : [])
