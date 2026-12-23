@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
-	import { LINES, radiusOf, SIZE, type Band, type Point } from './rings.ts';
+	import type { Picture } from './picture.svelte.ts';
+	import { LINES, radiusOf, SIZE, type Band } from './rings.ts';
 
 	/**
 	 * How close the signed-in person is to the simcluster, as a picture: the
@@ -14,22 +15,15 @@
 	 *
 	 * So the way in is the score, and the way round is where on the Map the
 	 * people they are mutuals with are. No dot is named. The picture is for
-	 * the eye only: Closeness.svelte says the same in words.
+	 * the eye only: what shows it says the same in words.
 	 */
 	let {
 		distance,
-		side,
-		dots,
-		arrived
+		picture
 	}: {
 		/** How far from the middle they are (distanceOf in ./rings.ts). */
 		distance: number;
-		/** Which way from the middle, as an angle; null when it isn't known. */
-		side: number | null;
-		/** The crowd: none while the map is read, and when it can't be. */
-		dots: readonly (Point & { solid: boolean; color: string })[];
-		/** Whether the side has been looked for, so the disc can come in. */
-		arrived: boolean;
+		picture: Picture;
 	} = $props();
 
 	/** How big the disc is, in the picture's own units, and the room it keeps from a line. */
@@ -45,7 +39,7 @@
 
 	let width = $state(0);
 
-	const angle = $derived(side ?? ANYWHERE);
+	const angle = $derived(picture.side ?? ANYWHERE);
 	const r = $derived(radiusOf(distance, BANDS));
 	/** Where the disc sets out from as it comes in: the edge of the picture. */
 	const away = $derived(SIZE / 2 - r);
@@ -56,7 +50,7 @@
 	<svg viewBox="{-SIZE / 2} {-SIZE / 2} {SIZE} {SIZE}">
 		<circle class="line" r={LINES[1]} />
 		<circle class="line inner" r={LINES[0]} />
-		{#each dots as dot, i (i)}
+		{#each picture.dots as dot, i (i)}
 			<circle
 				class={['dot', { solid: dot.solid }]}
 				cx={dot.x}
@@ -68,7 +62,7 @@
 		<text y={-LINES[0]}>simcluster</text>
 		<text y={-LINES[1]}>simfriends</text>
 	</svg>
-	{#if arrived && width}
+	{#if picture.arrived && width}
 		<span
 			class="you"
 			style:left="{50 + percent(r * Math.cos(angle))}%"

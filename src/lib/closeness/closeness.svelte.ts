@@ -1,6 +1,7 @@
 /**
  * The signed-in person's own scores from the labeler, for closeness.ts to
- * read and Closeness.svelte to show on the Group page.
+ * read, and for Closeness.svelte (the Group page) and Newcomer.svelte (the
+ * screen after signing in) to show.
  *
  * They are asked for through the person's own server, signed as them, and
  * only once they have allowed it there (SCORE_SCOPES in
@@ -13,6 +14,7 @@ import { account } from '#lib/atproto/account.svelte.ts';
 import { LABELER_AUDIENCE, SCORES_METHOD } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import { closenessFrom, type Closeness } from './closeness.ts';
+import { distanceOf } from './rings.ts';
 
 const TIMEOUT_MS = 15_000;
 /** How long to wait for what the sign-in was granted to be read, while it isn't known (src/lib/labels does the same). */
@@ -29,6 +31,12 @@ class Scores {
 	#session: OAuthSession | null = null;
 	/** Counts who is signed in and whether it is allowed, so an answer for someone before lands nowhere. */
 	#gen = 0;
+
+	/** Whether there is a place to draw them in, or may be once the answer is in. */
+	get placing() {
+		if (account.readingScores === 'no' || this.status === 'error') return false;
+		return !this.closeness || distanceOf(this.closeness) !== null;
+	}
 
 	/** Ask for whoever is signed in, when `allowed`. Called when either changes, and asks once for each. */
 	keep(session: OAuthSession | null, allowed: boolean) {

@@ -2,7 +2,7 @@
  * How far an account is from the simcluster and simfriends labels, from the
  * labeler's own answer (`ooo.ver.mods.temp.getScores`): reading that answer,
  * and what is said about it. closeness.svelte.ts asks for it, rings.ts turns
- * it into a picture, and Closeness.svelte shows both on the Group page. Pure,
+ * it into a picture, and Closeness.svelte and Newcomer.svelte show both. Pure,
  * so it can be tested.
  *
  * Each label has a score from -1 to 1, and 0 is its line: at 0 or above the
@@ -11,6 +11,7 @@
  * with no score in it.
  */
 
+import { longDate } from '#lib/directory/load.ts';
 import type { Tier } from '#lib/directory/members.ts';
 
 /** The labeler's value for each label. It has others, for neighbourhoods, which are left alone here. */
@@ -71,6 +72,15 @@ export function standingLine({ scores }: Closeness): string | null {
 	if (isOver(outer)) return 'You’re inside the simfriends line. The next one in is simcluster.';
 	return 'You’re outside both lines. The first one in is simfriends.';
 }
+
+/**
+ * For someone over a line who isn't on the saved list that invitations go by:
+ * why nothing has come of it. Null for anyone under both lines.
+ */
+export const lateLine = ({ scores }: Closeness, saved: string): string | null =>
+	Object.values(scores).some(isOver)
+		? `Invitations go by a list saved on ${longDate(saved)}, and you weren’t on it then.`
+		: null;
 
 /** A score as it is written, with its sign: "+0.12", "−0.30", "0.00". */
 export function written(score: number): string {

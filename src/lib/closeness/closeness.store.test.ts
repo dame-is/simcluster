@@ -132,4 +132,26 @@ describe('the store of someone’s own scores', () => {
 		expect(asked).toHaveLength(3);
 		expect(fake.account.refused).toBe(0);
 	});
+
+	it('has a place to draw while the answer may bring one, and not once it can’t', async () => {
+		const about = (scores: Record<string, number>) => ({
+			snapshot: '2026-12-22',
+			accounts: { [ME]: scores }
+		});
+		expect(scores.placing).toBe(true);
+		scores.keep(sessionFor(ME, [{ body: about({ 'simcluster-friends': -0.4 }) }]).session, true);
+		await settle();
+		expect(scores.placing).toBe(true);
+		// No score for them.
+		scores.keep(sessionFor(ME, [{ body: about({}) }]).session, true);
+		await settle();
+		expect(scores.status).toBe('read');
+		expect(scores.placing).toBe(false);
+		scores.keep(sessionFor(ME, [{ body: {}, status: 503 }]).session, true);
+		await settle();
+		expect(scores.placing).toBe(false);
+		scores.keep(null, false);
+		fake.account.readingScores = 'no';
+		expect(scores.placing).toBe(false);
+	});
 });

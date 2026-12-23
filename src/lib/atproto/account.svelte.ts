@@ -249,10 +249,10 @@ export type Posting = 'unknown' | 'yes' | 'no';
 const allowed = (granted: boolean, asked: boolean): Posting =>
 	granted ? 'yes' : asked ? 'unknown' : 'no';
 
-/** The Bluesky parts the sign-in screen offers, each a box the person can untick. */
-export type Choice = 'post' | 'react' | 'follow';
+/** What the sign-in screen offers on top, each a box the person can untick: the Bluesky parts, and how close they are. */
+export type Choice = 'post' | 'react' | 'follow' | 'scores';
 export type Choices = Partial<Record<Choice, boolean>>;
-const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
+const CHOICES: readonly Choice[] = ['post', 'react', 'follow', 'scores'];
 
 /** An account found from a handle, before signing in: who it is, and where they will sign in. */
 export type Found = {
@@ -451,7 +451,9 @@ class Account {
 			} else {
 				this.#use(result.session, SCOPE, asked);
 				await this.#pickUpGroup(client, result.session.did);
-				this.arrived = true;
+				// Someone signed in already who went for their scores has been told where they
+				// stand, and is back on the page that shows them.
+				this.arrived = !(asked.scores && kept?.did === result.session.did);
 			}
 			await goto(backTo(result.state), { replaceState: true });
 		} catch (e) {
@@ -763,7 +765,7 @@ class Account {
 
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
-	 * a DID, or their server's address, asking for the Bluesky parts in
+	 * a DID, or their server's address, asking for what is in
 	 * `choices` as well as SCOPES. The page comes back to /oauth/callback, then
 	 * to where they were.
 	 */

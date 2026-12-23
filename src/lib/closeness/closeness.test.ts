@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closenessFrom, isOver, rowsOf, standingLine, written } from './closeness.ts';
+import { closenessFrom, isOver, lateLine, rowsOf, standingLine, written } from './closeness.ts';
 
 const ME = 'did:plc:me';
 
@@ -85,5 +85,16 @@ describe('what is said of the scores', () => {
 			'0.00',
 			'0.00'
 		]);
+	});
+
+	it('says why nothing came of it to someone over a line who wasn’t on the saved list', () => {
+		const at = (simcluster: number, simfriends: number) =>
+			lateLine({ snapshot: '2026-12-22', scores: { simcluster, simfriends } }, '2026-12-19');
+		expect(at(-0.2, 0)).toBe(
+			'Invitations go by a list saved on December 19, 2026, and you weren’t on it then.'
+		);
+		expect(at(0.3, 0.8)).not.toBeNull();
+		expect(at(-0.2, -0.01)).toBeNull();
+		expect(lateLine({ snapshot: '2026-12-22', scores: {} }, '2026-12-19')).toBeNull();
 	});
 });

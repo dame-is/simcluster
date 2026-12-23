@@ -2,22 +2,23 @@
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { LABELER } from '#lib/atproto/config.ts';
 	import ClientLink from '#lib/clients/ClientLink.svelte';
-	import { loadGround, type Ground } from '#lib/directory/ground.ts';
-	import { communityColor, loadDirectory, longDate } from '#lib/directory/load.ts';
-	import type { Directory } from '#lib/directory/members.ts';
-	import { relations } from '#lib/relations/relations.svelte.ts';
+	import { longDate } from '#lib/directory/load.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { rowsOf, standingLine, written } from './closeness.ts';
+	import { lateLine, rowsOf, standingLine, written } from './closeness.ts';
 	import { scores } from './closeness.svelte.ts';
-	import { CROWD, distanceOf, seatsOf, sideOf } from './rings.ts';
+	import { pictureFor } from './picture.svelte.ts';
+	import { distanceOf } from './rings.ts';
 	import Rings from './Rings.svelte';
 
 	/**
 	 * How close the signed-in person is to the simcluster, by the labeler's
 	 * own scores: a card on the Group page (src/routes/group), which is where
 	 * someone who isn't invited is told that invitations follow the labels.
+	 * Someone without a label has the picture right after signing in too
+	 * (./Newcomer.svelte), and this is where it is to be found again.
 	 *
 	 * Nobody is shown a score they didn't ask for. Until they allow it, the
 	 * card says what it would show and has a button that asks at their server.
@@ -35,67 +36,12 @@
 	const rows = $derived(closeness ? rowsOf(closeness) : []);
 	const distance = $derived(closeness ? distanceOf(closeness) : null);
 
-	/** The Map's accounts, for the crowd in the picture: undefined while they are read, null when they can't be. */
-	let map = $state.raw<{ directory: Directory; ground: Ground } | null>();
-	$effect(() => {
-		if (distance === null || untrack(() => map)) return;
-		Promise.all([loadDirectory(), loadGround()]).then(
-			([directory, ground]) => (map = ground && { directory, ground }),
-			() => (map = null)
-		);
-	});
-
-	const members = $derived(map?.directory.members ?? []);
-	const seats = $derived(
-		map
-			? seatsOf(
-					members.map(({ index, tier }) => ({
-						x: map!.ground.x[index],
-						y: map!.ground.y[index],
-						band: tier === 'simcluster' ? 0 : 1
-					})),
-					CROWD
-				)
-			: []
-	);
-	/** The person's own place in the saved list, or -1. */
-	const own = $derived(members.findIndex((member) => member.did === account.did));
-	const dots = $derived(
-		members.flatMap(({ index, tier, community }) =>
-			index === own
-				? []
-				: [
-						{
-							...seats[index],
-							solid: tier === 'simcluster',
-							color: communityColor(map!.directory, community)
-						}
-					]
-		)
-	);
-
-	/*
-	 * Which side they are on. Someone on the Map has a place there. For
-	 * anyone else it is where the people they are mutuals with are, or with no
-	 * mutuals there, those they follow or are followed by: read from Bluesky
-	 * signed out, as the Directory reads it.
-	 */
-	$effect(() => {
-		if (map && own < 0) relations.want(members.map((member) => member.did));
-	});
-	const standing = $derived(own < 0 ? members.map(({ did }) => relations.get(did)) : []);
-	const mutual = $derived(
-		sideOf(seats.filter((_, i) => standing[i]?.following && standing[i]?.followedBy))
-	);
-	const side = $derived(
-		own >= 0
-			? sideOf([seats[own]])
-			: (mutual ??
-					sideOf(seats.filter((_, i) => standing[i]?.following || standing[i]?.followedBy)))
-	);
-	const arrived = $derived(
-		map !== undefined &&
-			standing.every((relation, i) => relation || relations.failed(members[i].did))
+	const picture = pictureFor(() => distance);
+	/** For someone over a line who isn't in the group and wasn't on the list its invitations go by. */
+	const late = $derived(
+		closeness && picture.saved && !picture.listed && group.standing && !group.standing.member
+			? lateLine(closeness, picture.saved.on)
+			: null
 	);
 </script>
 
@@ -151,7 +97,7 @@
 
 				{#if closeness}
 					<div class="where" data-alone={distance === null || undefined}>
-						{#if distance !== null}<Rings {distance} {side} {dots} {arrived} />{/if}
+						{#if distance !== null}<Rings {distance} {picture} />{/if}
 						<div class="stack">
 							{#if rows.length}
 								<p class="says">{standingLine(closeness)}</p>
@@ -168,15 +114,14 @@
 										</div>
 									{/each}
 								</dl>
-								{#if map && distance !== null}
+								{#if late}<p class="small">{late}</p>{/if}
+								{#if picture.saved && distance !== null}
 									<p class="small muted">
-										The dots are the {members.length} accounts that had a label on
-										{longDate(map.directory.gathered)}, on the sides and in the colours they have on
-										the <a href={resolve('/map')}>Map</a>.
-										{#if own < 0 && arrived && side !== null}
-											You’re on the side your {mutual === null
-												? 'follows and followers'
-												: 'mutuals'} there lean to.
+										The dots are the {picture.saved.count} accounts that had a label on
+										{longDate(picture.saved.on)}, on the sides and in the colours they have on the
+										<a href={resolve('/map')}>Map</a>.
+										{#if picture.leaning}
+											You’re on the side your {picture.leaning} there lean to.
 										{/if}
 									</p>
 								{/if}

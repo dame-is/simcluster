@@ -12,6 +12,8 @@
 		worthTelling
 	} from '#lib/atproto/arrival.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { scores } from '#lib/closeness/closeness.svelte.ts';
+	import Newcomer from '#lib/closeness/Newcomer.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
@@ -31,7 +33,9 @@
 	/**
 	 * Where someone stands with the group, told once: as they come back from
 	 * signing in, and when an invitation waits for someone already signed in.
-	 * Which screen, and when, is src/lib/atproto/arrival.ts.
+	 * Which screen, and when, is src/lib/atproto/arrival.ts. Someone with
+	 * neither label is shown how close they are to one
+	 * (src/lib/closeness/Newcomer.svelte).
 	 *
 	 * Someone who has just joined, wherever they joined from, is not told in a
 	 * box. The box opens out to fill the window and their badge is handed to
@@ -114,6 +118,9 @@
 	const firstInvited = $derived(
 		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);
+
+	/** Someone with neither label, in a group whose invitations follow them: they are shown how close they are. */
+	const newcomer = $derived(told?.kind === 'outsider' && told.policy === 'invite' && !firstInvited);
 
 	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
 	$effect(() => {
@@ -248,13 +255,16 @@
 		/>
 	{:else if told}
 		<div class="body" data-kind={told.kind} {@attach fades}>
-			<div class="faces" aria-hidden="true">
-				{#if account.did}
-					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
-				{/if}
-				<span class="tie"></span>
-				<span class="mark"><Logo /></span>
-			</div>
+			<!-- The picture of how close they are has their face in it already. -->
+			{#if !(newcomer && scores.placing)}
+				<div class="faces" aria-hidden="true">
+					{#if account.did}
+						<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
+					{/if}
+					<span class="tie"></span>
+					<span class="mark"><Logo /></span>
+				</div>
+			{/if}
 
 			{#if told.kind === 'invited'}
 				<h2 id="{uid}-title" class="display">You’re invited</h2>
@@ -323,14 +333,9 @@
 					<p class="small muted">
 						Until then, {openRooms} are open to everyone.
 					</p>
-				{:else if told.policy === 'invite'}
+				{:else if newcomer}
 					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
-					<p>
-						Invites go to accounts labelled {tiers}. The labels come from how deep an account sits
-						in the web of mutual follows, so there’s no number of followers to reach. Follow people,
-						chat with them, and you might pick one up along the way.
-					</p>
-					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
+					<Newcomer />
 				{:else if told.policy === 'open'}
 					<h2 id="{uid}-title" class="display">Come on in</h2>
 					<p>Anyone can join {groupName}, and you’ll be in straight away.</p>
@@ -369,6 +374,8 @@
 							>
 								See your card
 							</a>
+						{:else if newcomer && account.readingScores === 'no'}
+							<a class="btn" href={resolve('/group')} onclick={close}>See how close you are</a>
 						{:else}
 							<a class="btn" href="{resolve('/about')}#joining" onclick={close}> How it works </a>
 						{/if}
