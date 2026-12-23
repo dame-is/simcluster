@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { Photo } from './album.ts';
-	import type { Picture, PhotoSpace } from './space.svelte.ts';
+	import type { Picture, PictureSource } from '#lib/atproto/pictures.svelte.ts';
+	import type { SpacePicture } from '#lib/atproto/pictures.ts';
 
 	/**
-	 * One photo from the group's pool. The picture is fetched from its
-	 * author's server only once it comes near the screen (`lazy`), and kept
-	 * while this is on screen (./space.svelte.ts). Until then, or if it can't
-	 * be fetched, the box keeps the photo's shape and says so.
+	 * One picture from one of the group's spaces: a photo in the pool, or a
+	 * picture with a line of chat. It is fetched from its author's server only
+	 * once it comes near the screen (`lazy`), and kept while this is on screen
+	 * (src/lib/atproto/pictures.svelte.ts). Until then, or if it can't be
+	 * fetched, the box keeps the picture's shape and says so.
 	 */
 	let {
 		space,
@@ -15,8 +16,9 @@
 		fit = 'cover',
 		lazy = true
 	}: {
-		space: PhotoSpace;
-		photo: Photo;
+		/** Where it is kept: the Photos room's pool, or the rooms. */
+		space: PictureSource;
+		photo: SpacePicture;
 		/** `cover` fills the box (a cover, a grid); `contain` shows all of it (the viewer). */
 		fit?: 'cover' | 'contain';
 		lazy?: boolean;

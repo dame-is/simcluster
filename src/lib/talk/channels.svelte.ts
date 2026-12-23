@@ -1,7 +1,8 @@
 /**
  * The rooms' channels in this tab (./channels.ts): whether the chat over a
  * room is open, which channel is on the screen, what is half written in
- * each and the line it replies to, and how far each has been read.
+ * each, the line it replies to and the pictures chosen to go with it
+ * (./tray.svelte.ts), and how far each has been read.
  *
  * What has been read is kept in this browser, as the time of the last line
  * seen in each channel. A channel never opened here counts from the first
@@ -15,6 +16,7 @@ import { store } from '#lib/data/store.svelte.ts';
 import { roomById } from '#lib/rooms.ts';
 import { anyWords, keepsWords } from '#lib/update/stake.ts';
 import { channelForPath, MAIN, unseenIn, type ChannelId } from './channels.ts';
+import { Tray } from './tray.svelte.ts';
 
 const KEY = 'simcluster:channels';
 
@@ -42,6 +44,8 @@ class Talk {
 	#drafts = new Map<ChannelId, string>();
 	/** The line being replied to in each channel, by id, for as long. */
 	#replies = new Map<ChannelId, string>();
+	/** The pictures chosen to go with what is half written in each channel, for as long. */
+	#trays = new Map<ChannelId, Tray>();
 
 	constructor() {
 		if (typeof window === 'undefined') return;
@@ -105,9 +109,18 @@ class Talk {
 		else this.#replies.delete(channel);
 	}
 
+	/** The pictures chosen for the line being written in a channel: the same tray each time it is asked for. */
+	tray(channel: ChannelId): Tray {
+		let tray = this.#trays.get(channel);
+		if (!tray) this.#trays.set(channel, (tray = new Tray()));
+		return tray;
+	}
+
 	forget() {
 		this.#drafts.clear();
 		this.#replies.clear();
+		for (const tray of this.#trays.values()) tray.clear();
+		this.#trays.clear();
 	}
 
 	seenAt(channel: ChannelId): number {

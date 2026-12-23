@@ -263,8 +263,8 @@ export const NEEDED_SPACES: { type: string; collections: string[] }[] = [
  *   not look the lexicon up to know what it is granting.
  * - Making any space needs `manage=create`, which the settings space has.
  *   With no `authority` it means their own spaces only.
- * - `blob:image/*` is for the pictures in a redth.at post or comment, and in
- *   an album.
+ * - `blob:image/*` is for the pictures in a redth.at post or comment, in an
+ *   album, and with a line of chat.
  *
  * The optional permissions below are never in it. Liking, following and
  * posting have a box on the sign-in screen; the rest, and any left unticked,
