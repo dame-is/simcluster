@@ -24,6 +24,7 @@ import {
 	ANNOUNCEMENT,
 	announcementMessage,
 	declared,
+	type Announcement,
 	eventMessage,
 	freshAnnouncements,
 	postUri,
@@ -65,6 +66,8 @@ export type PushOptions = {
 	vapid: VapidKeys | null;
 	subject: string;
 	announcers: readonly string[];
+	/** Told of each new announcement as it is sent, for Bluesky messages (../dm/clock.ts). */
+	announced?: (due: readonly Announcement[]) => Promise<unknown>;
 	plc: string;
 	appview: string;
 	get?: FetchJson;
@@ -201,7 +204,7 @@ export class PushClock {
 			);
 			const made = await Promise.all(
 				waiting.map(async ({ endpoint, proof, updated_at }) => {
-					const checked = await this.#check(proof, REGISTER_METHOD, now);
+					const checked = await this.check(proof, REGISTER_METHOD, now);
 					if (!('unasked' in checked)) return { endpoint, proof, ...checked };
 					// Left where it is for the next round, though not for ever.
 					if (now - Date.parse(updated_at) < PROOF_WAIT_MS) return null;
@@ -264,6 +267,9 @@ export class PushClock {
 				);
 				const due = fresh.filter((a) => claimed.has(`announcement:${a.uri}`));
 				if (!due.length) continue;
+				await this.#options.announced?.(due).catch((e) => {
+					this.#log.warn(`push: announcements not passed on: ${(e as Error)?.message ?? e}`);
+				});
 				const subs = await this.#store.selectAll<Subscription>(
 					'push_subscriptions?select=endpoint,p256dh,auth&kinds=cs.{announcements}'
 				);
@@ -288,7 +294,7 @@ export class PushClock {
 			const stale = waiting.length - fresh.length;
 			// All at once, so that one server slow to answer doesn't hold up the rest.
 			const proofs = [...new Set(fresh.map((r) => r.proof))];
-			const checks = await Promise.all(proofs.map((p) => this.#check(p, RELAY_METHOD, now)));
+			const checks = await Promise.all(proofs.map((p) => this.check(p, RELAY_METHOD, now)));
 			let n = 0;
 			let refused = 0;
 			let told = 0;
@@ -352,7 +358,7 @@ export class PushClock {
 	 * Whose a proof is. When that takes longer than a round waits it counts as
 	 * not asked for yet, and the answer is there for a later round.
 	 */
-	async #check(token: string, method: string, now: number): Promise<Checked> {
+	async check(token: string, method: string, now: number): Promise<Checked> {
 		for (const [key, kept] of this.#proofs) if (kept.until <= now) this.#proofs.delete(key);
 		const key = `${method} ${token}`;
 		const kept = this.#proofs.get(key);

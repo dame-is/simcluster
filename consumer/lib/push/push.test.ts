@@ -870,6 +870,30 @@ describe('the push clock', () => {
 		expect(posted).toHaveLength(0);
 	});
 
+	it('hands each new announcement on once, for Bluesky messages, and sends it whatever becomes of that', async () => {
+		const store = fakeStore();
+		store.subs = [
+			{ endpoint: 'https://web.push.apple.com/one', p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg' }
+		];
+		const announced = vi.fn(async () => {
+			throw new Error('down');
+		});
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			announced,
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: pushFetch
+		});
+		expect(await clock.announcements(now)).toBe(1);
+		await clock.announcements(now + 60_000);
+		expect(announced).toHaveBeenCalledOnce();
+		expect(announced).toHaveBeenCalledWith([expect.objectContaining({ text: 'Hello all' })]);
+	});
+
 	it('writes to Apple’s devices in the form they show by themselves, and to the rest as before', async () => {
 		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
 		const store = fakeStore();

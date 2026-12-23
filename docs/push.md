@@ -2,6 +2,8 @@
 
 The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Notifications page in Settings (`/settings/notifications`). Written December 2026. It is live, and little of it has been watched on a real phone: see [What was and wasn't tried](#what-was-and-wasnt-tried).
 
+Someone can also be told by direct message on Bluesky, which has a page of its own ([messages.md](messages.md)).
+
 ## In short
 
 - **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
@@ -236,7 +238,7 @@ src/service-worker/index.ts          caching, showing pushes, opening them
 
 ## Taking it out
 
-To remove it from the database, drop what 004 made:
+To remove it from the database, take messages on Bluesky out first if they are in ([messages.md](messages.md#taking-it-out)), then drop what 004 made:
 
 ```sql
 drop function simcluster.push_relay_claim(text, jsonb), simcluster.push_relays_take(integer),

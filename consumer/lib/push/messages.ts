@@ -37,7 +37,7 @@ export function clip(text: string, most: number): string {
 }
 
 /** Whether a push can open this: a path on the site, with no doubled slash and no backslash before any ? or #. */
-const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
+export const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
 
 /**
  * A push in the declarative form of the Push API's draft, which iPhones and
