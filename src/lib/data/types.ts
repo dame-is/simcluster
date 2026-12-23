@@ -23,9 +23,34 @@ export type Me = Author;
 export type Veil = 'block' | 'mute';
 
 /**
+ * A picture with a line of chat. The picture itself is kept by whoever
+ * posted it, where only the group's members can fetch it, so it is named by
+ * whose it is and its CID, and shown from memory once fetched
+ * (src/lib/atproto/pictures.svelte.ts).
+ */
+export type LinePicture = {
+	/** Whose it is: the line's writer. */
+	repo: string;
+	/** The picture itself: its CID, which the rooms hand it back by, and its type. */
+	blob: string;
+	mime: string;
+	/** What it shows, in words; empty when its writer gave none. */
+	alt: string;
+	width: number;
+	height: number;
+};
+
+/** The most pictures a line of chat can carry. */
+export const LINE_PICTURES = 4;
+
+/**
  * `parent` is the line it replies to, in the same channel. One that is no
  * longer kept (deleted, taken down, or older than the lines kept) is still
  * named, so the reply can say what it answered.
+ *
+ * `pictures` go with the line, and a line can be pictures alone, with `text`
+ * empty. `warnings` are the content warnings its writer put on them
+ * (src/lib/labels). Both are left out of a line that has none.
  */
 export type Message = {
 	id: string;
@@ -34,6 +59,8 @@ export type Message = {
 	at: number;
 	channel: ChannelId;
 	parent?: string;
+	pictures?: LinePicture[];
+	warnings?: string[];
 	veil?: Veil;
 };
 

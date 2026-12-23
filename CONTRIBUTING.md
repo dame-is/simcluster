@@ -67,8 +67,9 @@ src/
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to
-                        a line, links and @mentions in what people write, emoji reactions and their picker, calls
-                        (@@handle), links to places on the site and the # list that writes them, and pins
+                        a line, the pictures that go with one, links and @mentions in what people write, emoji
+                        reactions and their picker, calls (@@handle), links to places on the site and the # list
+                        that writes them, and pins
     moderation/         the "…" menu on what members write, the report form, the back room's queue
     map/                the graph explorer
     directory/          the list built from the graph, the summary and small map at its top, the cards
@@ -80,7 +81,8 @@ src/
     redthat/            the redth.at community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
-                        the records an album is written as, and the album form and viewer
+                        the records an album is written as, the album form, and the viewer, which the chat's
+                        pictures open in too
     forge/              the Tangled room: reading the repository, and filing an issue (docs/tangled.md)
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration

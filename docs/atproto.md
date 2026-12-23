@@ -111,7 +111,7 @@ Each of these is shown to the person by their own server before they agree. What
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for all of the group's spaces, `GROUP_SPACES`: `space:*?authority=did:plc:abqp36iodrdpajuied3h3spq&collection=*`. It covers the rooms, the Rainshare board, the redth.at community, the photo pool and whatever space the group adds next, for reading and for the person's own records. [One permission for the group's spaces](#one-permission-for-the-groups-spaces) has why.
 - One `space:` permission for their own settings space: `space:net.simcluster.settings?skey=self&manage=create&collection=net.simcluster.preferences`. With no `authority` it means a space of their own, `manage=create` lets the site make it the first time something is saved, and the one collection is named so their server does not need to look up the site's lexicons to grant it. See [Settings](#settings).
-- `blob:image/*`, for the pictures in a redth.at post or comment and in an album, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
+- `blob:image/*`, for the pictures in a redth.at post or comment, in an album and with a line of chat, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
 
 Every sign-in also asks for two things it can do without. With `SCOPES` they make up `SIGN_IN_SCOPES`.
 
@@ -274,21 +274,21 @@ Two things about the host that this relies on, read in the reference group host'
 
 The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
-| Collection   | Key             | What it holds                                                                                                                                           |
-| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own. `parent` is the URI of a line it replies to.     |
-| `thread`     | TID             | A forum thread. No longer written.                                                                                                                      |
-| `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
-| `experiment` | TID             | A project in the Lab. No longer used.                                                                                                                   |
-| `vote`       | TID             | With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer, which `subject` names. Without one, an upvote in the Lab.                  |
-| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute (`mode` says how it was played), else in ms.    |
-| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
-| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
-| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                   |
-| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.                                     |
-| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                                                                |
-| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                                                             |
-| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                                                    |
+| Collection   | Key             | What it holds                                                                                                                                                                                                                                  |
+| ------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own. `parent` is the URI of a line it replies to. `images` is up to four pictures that go with it, and `labels` any content warning on them. |
+| `thread`     | TID             | A forum thread. No longer written.                                                                                                                                                                                                             |
+| `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers.                                                                                        |
+| `experiment` | TID             | A project in the Lab. No longer used.                                                                                                                                                                                                          |
+| `vote`       | TID             | With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer, which `subject` names. Without one, an upvote in the Lab.                                                                                                         |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute (`mode` says how it was played), else in ms.                                                                                           |
+| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                                                                                                             |
+| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                                                                                                                     |
+| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                                                                                                          |
+| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.                                                                                                                            |
+| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                                                                                                                                                       |
+| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                                                                                                                                                    |
+| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                                                                                                                                           |
 
 The space type `net.simcluster.rooms` lists all thirteen.
 
@@ -434,7 +434,7 @@ A block made here, from an account's page in the Directory, holds at once (`rela
 
 ### Content warnings
 
-Pictures can carry a content warning, and the Feed, Photos and redth.at treat one the same way. The warnings are atproto's self-labels, `com.atproto.label.defs#selfLabels` in a record's `labels`, with the four values Bluesky's composer offers: `sexual`, `nudity`, `porn` and `graphic-media`. Bluesky's posts and Grain's galleries have that field in their lexicons. redth.at's `post` and `comment` don't (read on 21 December 2026). A record may hold a field its lexicon doesn't name, so the site writes the same one there, on posts and comments with pictures only, and reads it back. redth.at can't be expected to cover those pictures until it reads the field, and the form says so. In the redth.at space the group's own labels count too: one of the four that the group puts on a post or comment covers its pictures like the author's.
+Pictures can carry a content warning, and the Feed, Photos, redth.at and the chat treat one the same way. The warnings are atproto's self-labels, `com.atproto.label.defs#selfLabels` in a record's `labels`, with the four values Bluesky's composer offers: `sexual`, `nudity`, `porn` and `graphic-media`. Bluesky's posts and Grain's galleries have that field in their lexicons. redth.at's `post` and `comment` don't (read on 21 December 2026). A record may hold a field its lexicon doesn't name, so the site writes the same one there, on posts and comments with pictures only, and reads it back. redth.at can't be expected to cover those pictures until it reads the field, and the form says so. In the redth.at space the group's own labels count too: one of the four that the group puts on a post or comment covers its pictures like the author's. A line of chat has the field in its own lexicon ([Pictures in the chat](#pictures-in-the-chat)).
 
 `src/lib/labels/labels.ts` has the rules (pure, with tests). They follow `moderatePost` in Bluesky's own code (`@atproto/api` 0.34.2, read in December 2026):
 
@@ -445,11 +445,11 @@ Pictures can carry a content warning, and the Feed, Photos and redth.at treat on
 | Not known: the site hasn't been let in            | Covered, with a Show button                                              | Covered, with a Show button |
 | Signed out                                        | Covered. Only `graphic-media` has a Show button                          | Covered, no Show button     |
 
-What someone posted themselves is never left out for them, and they can always uncover it. A list that is short because of this says how many it left out and links to Settings. Covered pictures are not fetched until Show is pressed. A self-label the site doesn't know covers an album or a redth.at post as well, since whoever wrote it meant something by it; in the Feed, where labels also come from moderation services, only the four count.
+What someone posted themselves is never left out for them, and they can always uncover it. A list that is short because of this says how many it left out and links to Settings. Covered pictures are not fetched until Show is pressed. A self-label the site doesn't know covers an album, a redth.at post or a line's pictures as well, since whoever wrote it meant something by it; in the Feed, where labels also come from moderation services, only the four count. The chat leaves no line out of its log: where a list would leave something out, a line keeps its words and its pictures stay covered, with no Show button if adult content is off.
 
 The choices are private, so `choices.svelte.ts` reads them as the person, through their own server, once they have allowed it. `getPreferences` answers with all of someone's Bluesky settings, since there is no way to ask for less. `choicesFrom` takes whether adult content is on and the choice for each of the four, and the rest is dropped. They are held while the page is open, never written to the browser or to the settings space, and read again when the page is looked at after more than 30 seconds away. The site can't change them: Settings links to Bluesky for that. A choice made for one moderation service alone is not read.
 
-Not tried: a real account. The rules and the reading have unit tests, the latter against a stand-in server, and the covers, the lists, the form and the Settings card were looked at in Chromium in light and dark, wide and phone-sized, with the choices stood in for. How a server's own screen words the permission hasn't been seen, nor whether redth.at takes a record with the extra field without complaint.
+Not tried: a real account. The rules and the reading have unit tests, the latter against a stand-in server, and the covers, the lists, the form and the Settings card were looked at in Chromium in light and dark, wide and phone-sized, with the choices stood in for. In the chat, on 23 December 2026, only the cover for someone whose choices aren't known was looked at, with its Show button. How a server's own screen words the permission hasn't been seen, nor whether redth.at takes a record with the extra field without complaint.
 
 ### Statuses
 
@@ -531,6 +531,41 @@ Each line has a Reply arrow among its tools, beside React. Pressing it puts the 
 When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a line in another channel, the line itself, or anything but a chat line is dropped, and the line is shown without it. A `parent` that names a line the rooms don't have is kept, and the small line says "Line not found" (deleted, or hidden by the group). A line older than the 400 the channel keeps is looked up in the rooms, as an old pinned line is, and named without the link up, since the log doesn't hold it. A line from someone hidden from the member is named only as hidden, in the same words as its stub.
 
 Adding the field changed no collection, so the sign-in asks for nothing new. Older versions of the site, and other apps reading the records, show a reply as an ordinary line.
+
+### Pictures in the chat
+
+A line in any room's chat can have up to four pictures with it, and can be pictures alone. They are chosen with the button beside the box, pasted into the box, or dropped onto the chat. Each waits in a tray over the box (`src/lib/talk/PictureTray.svelte` and `tray.svelte.ts`) until the line is sent. There a picture can be given a description, after pressing ALT, or taken out, and the pictures together can be given a content warning ([Content warnings](#content-warnings)). The tray stays with its channel, as what is half written does, until the line is sent or the member signs out.
+
+A picture is made ready as it is chosen, the way a Bluesky post's is (`src/lib/bluesky/images.ts`): drawn again, which leaves behind whatever the file carried besides the picture, such as where it was taken, and made at most 2000 pixels on its longer side and under 1,000,000 bytes. Nothing is uploaded until the line is sent. Then the box empties, the tray says the pictures are being sent, each is uploaded to the member's own server with `com.atproto.repo.uploadBlob`, and the line is written naming them (`sayWith` in `src/lib/atproto/rooms.svelte.ts`). If a picture won't upload, nothing is written: the pictures stay in the tray with the reason, and the words go back into the box, ahead of anything typed since. If the server takes the pictures and refuses the line, its words come back as any refused line's do and its pictures go back into the tray.
+
+The `message` record has two optional fields for this. `images` holds up to four pictures, each with the blob (`image`, of any `image/*` type, up to 2,000,000 bytes), its size in pixels (`aspectRatio`, so that room is kept for it before it is fetched) and what it shows (`alt`). `labels` holds the content warning. No collection was added and the sign-in already asked for `blob:image/*`, so nobody is sent back to sign in. Someone whose sign-in is older than that permission is told to sign out and in again when their server refuses the upload.
+
+`labels` is declared `unknown` in the lexicon, not as a reference to `com.atproto.label.defs#selfLabels`. `npm run lexicons` builds from the site's own lexicons, and it couldn't follow a reference to one that isn't among them. The site writes an object of that type all the same (`selfLabels` in `src/lib/labels/labels.ts`) and reads nothing else from the field (`warningsOf`), so it holds what a Bluesky post's `labels` does.
+
+When the rooms are read (`picturesOf` in `src/lib/atproto/records.ts`), a line's pictures are first held to the lexicon like the rest of the record, so a line with five, or with one that isn't a picture, is left out whole. Then a picture whose blob has no CID that reads as one is dropped, a width or height over 100,000 is cut to that, and a warning on a line with no pictures is ignored. The size a blob says it is comes from whoever wrote the record, so it is not trusted for anything.
+
+A picture in the rooms is a blob that only members may read, as a photo in the pool is ([Reading, and the pictures](#reading-and-the-pictures)), and it is fetched the same way: from its writer's own server with `getBlob` and the space's credential, when it comes within half a screen of view, checked against its CID and shown from memory. The holding is shared (`Pictures` in `src/lib/atproto/pictures.svelte.ts`): three fetched at once, 40 kept after they go off screen. Nothing is asked of Bluesky or of any server but the writer's, so who is in the group is given away no more than by reading their lines. A member's own pictures are shown from the copies they just sent.
+
+In the log (`src/lib/talk/LinePictures.svelte`) one picture is a print: the picture on a border of paper, turned a little, less than a degree either way. It is cropped to a shape between half as wide as it is tall and 2.4 times as wide, and drawn up to 300 pixels across and 240 down in the Chat room, 220 and 170 in the chat over a room (`src/lib/talk/pictures.ts`). Several are a pile, as the Photos room draws an album in its list (`pileFor` in `src/lib/photos/stack.ts`): the first on top, up to two more under it with their edges showing, and how many there are on its corner. How far each turns comes from the line's id, so a line looks the same each time. Pointing at a print or a pile, or moving to it with the keyboard, lifts the top print and fans out the ones under it; with less motion asked for, only the shadow changes. The rules for the prints are written out again in the chat's own component, since the Photos room's are in its page.
+
+Pictures with a content warning are covered as the member has chosen on Bluesky and aren't fetched until they press Show. Their writer always can.
+
+Pressing a print or a pile opens the pictures in the viewer the Photos room uses (`src/lib/photos/Viewer.svelte`), a modal dialog: one picture at a time with its description, the arrow keys or the buttons to step through, and Escape, Close or a press on the dark to put it away. From the chat it opens out of the print. The picture starts exactly over its print and grows to full size in about a third of a second while the dark comes up behind it, and on closing it shrinks back onto the print as the dark goes (`src/lib/photos/flight.ts` has the sums, pure, with tests). The print is empty for as long as its picture is out of it. A pile's top print stands for all of its pictures: one that isn't the first goes back to the pile and fades as it lands. If the print has scrolled out of the log's window meanwhile, or less motion is asked for, the viewer fades in and out as any dialog on the site does. The flight uses the browser's Web Animations API. The Photos room's own viewer is the same component without the flight, since its photos are told nothing of where they stand on the page.
+
+Where only the start of a line is shown (a pin, what a reply answers, a notification, a report in the back room), a line with no words reads "A picture" or "3 pictures" (`lineGist` in `src/lib/talk/pictures.ts`).
+
+A member's own lines have Delete in the "…" menu, which asks first and then deletes the record. This came with the pictures, so that one sent by mistake can be taken back. The pictures stop showing, since nothing names them any more; whether the member's server then clears the files away is the server's to decide. A reply to a deleted line says "Line not found", as it does for one the group has hidden.
+
+Blocks and mutes cover a line's pictures with its words: the stub stands in for both, and the pictures of a line hidden by a block aren't in the page's memory or fetched. Reporting and hiding work on the line, as before, and take the pictures with it. The group has no way to put a content warning on someone else's line.
+
+An older version of the site, still open in someone's tab, shows a line with pictures as its words alone, and a line that is only pictures as an empty line, until the tab is reloaded. Another app reading the records would do the same.
+
+Tried on 23 December 2026 in Chromium, with the member, the rooms and the pictures stood in for: choosing, pasting and dropping pictures, describing one, a full tray, sending with and without words, an upload that fails, the prints and piles in the log, the cover and its Show button, the viewer's flight out and back (measured: the picture starts and ends on its print), stepping through a pile, closing mid-flight, the keyboard, deleting a line, in a wide window, as an iPhone 13 and in the chat over a room, in light and dark, and with less motion asked for. Not tried:
+
+- Any of it with a real account or the real rooms: whether members' servers take the upload under this sign-in, keep a blob that only a record in a space names, and hand it back through `getBlob` with the space's credential. The Photos room and redth.at rest on the same things, and those haven't been seen either.
+- Safari, Firefox, or a real phone. The flight in particular has been seen in Chromium only.
+- Real photographs, and how a busy channel with many pictures does on a slow connection.
+- The Photos room after its viewer and its pictures' holder were changed for this. They pass the type checks and the holder has tests, but the room can't be opened without a member's account.
 
 ### Calls to a channel
 
@@ -927,7 +962,7 @@ An opened album starts with a line saying it is an album and how many photos it 
 
 `src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, eight at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
 
-A picture in the pool is a blob that only members may read, so it can't be shown by address the way a public picture is. `Picture.svelte` asks for one when it comes within half a screen of view; the space fetches it from the author's server with `getBlob` and the space's credential, checks it against its CID, and shows it from memory. Three are fetched at once, and 40 are kept after they go off screen so that going back to an album doesn't fetch them again. One that couldn't be fetched is asked for again the next time the album or photo is opened. Only the usual types of picture are shown (`src/lib/atproto/pictures.ts`). Pictures a member has just uploaded are shown from their own copy.
+A picture in the pool is a blob that only members may read, so it can't be shown by address the way a public picture is. `Picture.svelte` asks for one when it comes within half a screen of view; the space fetches it from the author's server with `getBlob` and the space's credential, checks it against its CID, and shows it from memory. Three are fetched at once, and 40 are kept after they go off screen so that going back to an album doesn't fetch them again. One that couldn't be fetched is asked for again the next time the album or photo is opened. Only the usual types of picture are shown (`src/lib/atproto/pictures.ts`). Pictures a member has just uploaded are shown from their own copy. The fetching and the keeping are `Pictures` in `src/lib/atproto/pictures.svelte.ts`, which the rooms use as well, for the pictures in the chat ([Pictures in the chat](#pictures-in-the-chat)).
 
 ### The permission
 
@@ -1359,6 +1394,7 @@ src/lib/atproto/
   faces.ts                       where a member's server is, and their name and picture from its profile (pure, tested)
   faces.svelte.ts                reading members' faces from their own servers, a few at a time
   pictures.ts                    which types of picture from a member's repo are shown (pure, tested)
+  pictures.svelte.ts             fetching a space's pictures and keeping them in memory, for Photos and the chat (tested)
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
 src/lib/closeness/
   closeness.ts                   how close someone is to the two labels, from the labeler's answer (pure, tested)
@@ -1382,6 +1418,10 @@ src/lib/talk/                    shared by the chat and the other rooms people w
   channels.ts                    each room's channel: reading a line's, linking to one, counting what is new (pure, tested)
   channels.svelte.ts             whether the chat over a room is open, the channel on the screen, drafts, what was read
   Channel.svelte                 one channel: its log, its pins and its box
+  pictures.ts                    a line's pictures: how big a print is, how a line of pictures alone is named (pure, tested)
+  tray.svelte.ts                 the pictures chosen for the line being written, and sending them (tested)
+  PictureTray.svelte             the tray over the box: describing a picture, taking it out, a content warning
+  LinePictures.svelte            a line's pictures in the log: a print, or a pile of them
   ChannelList.svelte             every channel, for the Chat room: a list, or a strip on a phone
   ChannelPanel.svelte            a room's channel, open over the room
   richtext.ts                    words as text, links and mentions of members, and calls in the chat (pure, tested)
@@ -1434,7 +1474,8 @@ src/lib/photos/
   photos.svelte.ts               opening it for a member, closing it on signing out
   Picture.svelte                 one picture, fetched when it comes near the screen
   AlbumForm.svelte               the form for sharing an album, or adding to one
-  Viewer.svelte                  a photo at full size, with the next and previous
+  flight.ts                      the way from a print to full size and back (pure, tested)
+  Viewer.svelte                  pictures at full size, with the next and previous; the chat's open out of their prints
 src/routes/photos/               the Photos room
 src/lib/bluesky/
   richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)

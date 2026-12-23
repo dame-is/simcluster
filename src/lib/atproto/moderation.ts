@@ -13,6 +13,7 @@ import { obj } from '#lib/data/json.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { channelHref, channelName, channelOf, MAIN } from '#lib/talk/channels.ts';
+import { lineGist } from '#lib/talk/pictures.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import type { Standing } from './group.svelte.ts';
 import { idOf, parseUri } from './addresses.ts';
@@ -275,7 +276,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 			return {
 				...base,
 				what: `A line in ${channelName(channel)}`,
-				says: cut(valid.value.text),
+				says: cut(lineGist({ text: valid.value.text, pictures: valid.value.images })),
 				href: channelHref(channel)
 			};
 		}

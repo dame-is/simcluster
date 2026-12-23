@@ -410,6 +410,124 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	describe('a line with pictures', () => {
+		const CID = 'bafkreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a';
+		const upload = vi.mocked(session.fetchHandler);
+		const picture = (alt = '') => ({
+			blob: new Blob(['abc'], { type: 'image/jpeg' }),
+			width: 40,
+			height: 30,
+			alt
+		});
+		/** The member's server takes an upload and hands back its blob, as JSON has one. */
+		const taken = () =>
+			new Response(
+				JSON.stringify({
+					blob: { $type: 'blob', ref: { $link: CID }, mimeType: 'image/jpeg', size: 3 }
+				})
+			);
+		const refused = (error: string, status: number) =>
+			new Response(JSON.stringify({ error, message: error }), { status });
+
+		beforeEach(() => {
+			upload.mockReset();
+			upload.mockImplementation(async () => taken());
+		});
+
+		it('uploads each picture to the member’s server, then says the line with them', async () => {
+			const rooms = await open();
+			const said = await rooms.sayWith(
+				'look',
+				'polls',
+				null,
+				[picture('a heron'), picture()],
+				['nudity']
+			);
+			expect(said).toHaveProperty('id');
+			expect(upload.mock.calls.map(([path]) => path)).toEqual([
+				'/xrpc/com.atproto.repo.uploadBlob',
+				'/xrpc/com.atproto.repo.uploadBlob'
+			]);
+			expect(rooms.db.messages).toMatchObject([
+				{
+					text: 'look',
+					channel: 'polls',
+					pictures: [
+						{ repo: ME, blob: CID, mime: 'image/jpeg', alt: 'a heron', width: 40, height: 30 },
+						{ repo: ME, blob: CID, alt: '' }
+					],
+					warnings: ['nudity']
+				}
+			]);
+			expect(writes()).toEqual([
+				{ op: 'create', collection: COLLECTIONS.message, rkey: expect.any(String) }
+			]);
+			rooms.close();
+		});
+
+		it('shows the member their own pictures from memory, without fetching them back', async () => {
+			const rooms = await open();
+			await rooms.sayWith('', 'chat', null, [picture()], []);
+			const held = rooms.pictures.hold(ME, CID, 'image/jpeg');
+			expect(held.url).toMatch(/^blob:/);
+			expect(held.loading).toBe(false);
+			rooms.close();
+		});
+
+		it('writes nothing when a picture does not upload, and says why', async () => {
+			const rooms = await open();
+			upload.mockImplementationOnce(async () => refused('InvalidRequest', 500));
+			expect(await rooms.sayWith('look', 'chat', null, [picture()], [])).toEqual({
+				problem: 'A picture didn’t upload. Try again in a moment.'
+			});
+			upload.mockImplementationOnce(async () => refused('ScopeMissingError', 403));
+			const unscoped = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			expect(unscoped).toMatchObject({ problem: expect.stringContaining('Sign out and in again') });
+			upload.mockImplementationOnce(async () => refused('PayloadTooLarge', 413));
+			const large = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			expect(large).toMatchObject({ problem: expect.stringContaining('too large') });
+			expect(rooms.db.messages).toEqual([]);
+			expect(writes()).toEqual([]);
+			rooms.close();
+		});
+
+		it('tells whoever sent it when the line itself is refused, and hands back no words for pictures alone', async () => {
+			const rooms = await open();
+			fake.state.refuseWrites = true;
+			const back = vi.fn();
+			const said = await rooms.sayWith('', 'chat', null, [picture()], [], back);
+			expect(said).toHaveProperty('id');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(back).toHaveBeenCalledTimes(1);
+			expect(rooms.db.messages).toEqual([]);
+			expect(rooms.takeRefused('chat')).toMatchObject([{ text: '', channel: 'chat' }]);
+			rooms.close();
+		});
+
+		it('says nothing once the rooms have closed while the pictures were uploading', async () => {
+			const rooms = await open();
+			let pass: (answer: Response) => void = () => {};
+			upload.mockImplementationOnce(() => new Promise<Response>((done) => (pass = done)));
+			const saying = rooms.sayWith('look', 'chat', null, [picture()], []);
+			rooms.close();
+			pass(taken());
+			expect(await saying).toEqual({ problem: 'The rooms have closed.' });
+			expect(writes()).toEqual([]);
+		});
+
+		it('takes back a line of the member’s own', async () => {
+			const rooms = await open();
+			const said = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			await vi.advanceTimersByTimeAsync(0);
+			const rkey = 'id' in said ? said.id.slice(said.id.lastIndexOf('/') + 1) : '';
+			rooms.removeLine(rkey);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(rooms.db.messages).toEqual([]);
+			expect(writes().map((w) => w.op)).toEqual(['create', 'delete']);
+			rooms.close();
+		});
+	});
+
 	it('says where the member is once live, under one key', async () => {
 		const rooms = await open();
 		rooms.show(true);

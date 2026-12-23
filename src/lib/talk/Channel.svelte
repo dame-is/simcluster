@@ -12,9 +12,10 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence, type Place } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { Author, Message, Veil } from '#lib/data/types.ts';
+	import { LINE_PICTURES, type Author, type Message, type Veil } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
+	import Viewer, { type Standing } from '#lib/photos/Viewer.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -35,8 +36,11 @@
 	import { talk } from './channels.svelte.ts';
 	import { land, landing } from './landing.svelte.ts';
 	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
+	import LinePictures from './LinePictures.svelte';
 	import MentionField from './MentionField.svelte';
 	import type { Mentionable } from './mentions.ts';
+	import { lineGist } from './pictures.ts';
+	import PictureTray from './PictureTray.svelte';
 	import PinIcon from './PinIcon.svelte';
 	import { pinLine, pinnedUntil } from './pins.ts';
 	import ReactButton from './ReactButton.svelte';
@@ -62,6 +66,13 @@
 	 * Any line can be replied to, from the arrow among its tools. The reply
 	 * goes at the foot like any other line, under a small line saying whose
 	 * line it answers and how that starts.
+	 *
+	 * A line can carry up to four pictures, chosen from the button beside the
+	 * box, pasted into it or dropped on the chat (./PictureTray.svelte). They
+	 * show under its words as a print, or as a pile of them
+	 * (./LinePictures.svelte), and a press opens them larger, out of their
+	 * place in the log and back into it (src/lib/photos/Viewer.svelte). A
+	 * member can delete a line of their own, from its menu.
 	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
@@ -93,6 +104,11 @@
 	/** The line the box is replying to, by id, or null for a line of its own. */
 	let replyTo = $state<string | null>(untrack(() => talk.replyingTo(channel)));
 	$effect(() => talk.keepReply(channel, replyTo));
+
+	/** The pictures chosen to go with the line being written (./tray.svelte.ts). */
+	const tray = untrack(() => talk.tray(channel));
+	/** Whether a file is being dragged over the chat, to drop on it. */
+	let dragging = $state(false);
 
 	/** What the chat calls someone: their handle (src/lib/atproto/names.svelte.ts). */
 	const who = (author: Author) => handleName(author.id);
@@ -229,7 +245,8 @@
 		return {
 			id,
 			by: { id: repo, name: gone ? '' : nameOfDid(repo) },
-			text: gone ? '' : valid.value.text,
+			// Read only for how it starts, so a line of pictures alone says how many it is.
+			text: gone ? '' : lineGist({ text: valid.value.text, pictures: valid.value.images }),
 			at: Number.isFinite(at) ? at : 0,
 			channel: lineChannel,
 			...(sight ? { veil: sight } : {})
@@ -297,11 +314,110 @@
 		void tick().then(() => goTo(id));
 	});
 
+	/** Whether the pictures in the tray go with the next line: some are chosen, and not already on their way. */
+	const withPictures = $derived(tray.chosen.length > 0 && !tray.sending);
+	const canSend = $derived(
+		lineOverBy(draft) <= 0 && !tray.reading && (withPictures || !!draft.trim())
+	);
+	/** Whether the tray can take no more just now: it is full, or what it holds is on its way. */
+	const picturesFull = $derived(tray.sending || tray.chosen.length + tray.reading >= LINE_PICTURES);
+
 	function send(event?: SubmitEvent) {
 		event?.preventDefault();
+		if (!canSend) return;
+		if (withPictures) return sendPictures();
 		if (!store.say(draft, channel, replyTo)) return;
 		draft = '';
 		replyTo = null;
+	}
+
+	/**
+	 * Send what is in the box with the pictures in the tray. The box is free
+	 * again at once. The pictures stay in the tray, greyed, while they upload,
+	 * and go from it when the line is written.
+	 */
+	function sendPictures() {
+		const [text, parent] = [draft, replyTo];
+		void tray.send({ text, parent }, (pictures, warnings, refused) =>
+			store.sayWith(text, channel, parent, pictures, warnings, refused)
+		);
+		draft = '';
+		replyTo = null;
+	}
+
+	// Pictures that didn't upload stay in the tray, which says why. The words they were to go with
+	// come back into the box, ahead of anything typed since, and so does the line they replied to.
+	$effect(() => {
+		const unsent = tray.unsent;
+		if (!unsent) return;
+		untrack(() => {
+			tray.unsent = null;
+			draft = [unsent.text, draft].filter((part) => part.trim()).join('\n');
+			replyTo ??= unsent.parent;
+		});
+	});
+
+	/* ── Choosing pictures: from the button, pasted into the box, or dropped on the chat ── */
+
+	const pictureFiles = (files: FileList | undefined | null) =>
+		[...(files ?? [])].filter((file) => file.type.startsWith('image/'));
+
+	function choose(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = [...(input.files ?? [])];
+		input.value = '';
+		void tray.add(files);
+	}
+
+	function onpaste(event: ClipboardEvent) {
+		const files = pictureFiles(event.clipboardData?.files);
+		if (!files.length) return;
+		event.preventDefault();
+		void tray.add(files);
+	}
+
+	const hasFiles = (event: DragEvent) =>
+		!!store.me && !!event.dataTransfer?.types.includes('Files');
+
+	function ondragover(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+		dragging = true;
+	}
+
+	function ondrop(event: DragEvent) {
+		dragging = false;
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		void tray.add(pictureFiles(event.dataTransfer?.files));
+	}
+
+	/* ── Looking at a line's pictures larger ── */
+
+	/** The line whose pictures are open in the viewer, by id, and which of them is looked at. */
+	let viewing = $state<string | null>(null);
+	let looking = $state<number | null>(null);
+	const viewed = $derived(viewing ? (byId.get(viewing)?.pictures ?? []) : []);
+
+	function look(id: string) {
+		viewing = id;
+		looking = 0;
+	}
+
+	/**
+	 * Where a picture of the line being looked at stands in the log, for the
+	 * viewer to open out of and go back into: its print, or the top of its
+	 * pile, which shows only the first. Nowhere, once the line has gone from
+	 * the log or been scrolled out of its window.
+	 */
+	function standing(index: number): Standing | null {
+		const line = viewing ? document.getElementById(lineAnchor(viewing)) : null;
+		const box = line?.querySelector<HTMLElement>('.print[data-depth="0"] .picture');
+		if (!box || !log) return null;
+		const [at, within] = [box.getBoundingClientRect(), log.getBoundingClientRect()];
+		if (at.bottom < within.top || at.top > within.bottom) return null;
+		return { box, same: index === 0 };
 	}
 
 	/** The refused lines put back in the box so far, so that the next goes in its order among them. */
@@ -464,12 +580,19 @@
 	});
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (a picture dragged over the chat can be dropped on it; the button beside the box is the way with keys) -->
 <section
 	class="channel"
 	data-compact={compact || undefined}
+	data-dragging={dragging || undefined}
 	aria-label={channel === MAIN ? 'Messages' : `Messages in ${where}`}
 	style:--room={room.color}
 	style:--on-room={room.on}
+	{ondragover}
+	ondragleave={(event) => {
+		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dragging = false;
+	}}
+	{ondrop}
 >
 	{@render head?.()}
 	{#if pinned.length}
@@ -487,13 +610,13 @@
 						{:else if inLog}
 							<button class="pin-go" type="button" onclick={() => goTo(message.id)}>
 								<span class="pin-who">{who(message.by)}</span>
-								<span class="pin-says">{snippet(message.text, 240)}</span>
+								<span class="pin-says">{snippet(lineGist(message), 240)}</span>
 								<span class="sr-only">. Go to the line</span>
 							</button>
 						{:else}
 							<span class="pin-go" title="Older than the lines the chat shows">
 								<span class="pin-who">{who(message.by)}</span>
-								<span class="pin-says">{snippet(message.text, 240)}</span>
+								<span class="pin-says">{snippet(lineGist(message), 240)}</span>
 							</span>
 						{/if}
 						<span class="pin-until small muted" title={pinLine(pin, clock.now)}>
@@ -571,7 +694,17 @@
 							<div class="said">
 								{#if lead}<Byline by={message.by} at={message.at} handle />{/if}
 								{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
-								<RichText text={message.text} summons />
+								{#if message.text || !message.pictures?.length}
+									<RichText text={message.text} summons />
+								{/if}
+								{#if message.pictures?.length && store.shared}
+									<LinePictures
+										{message}
+										space={store.shared.pictures}
+										{compact}
+										onopen={() => look(message.id)}
+									/>
+								{/if}
 								<Reactions
 									class="line-reactions"
 									on="message"
@@ -611,6 +744,9 @@
 										what="this line"
 										link={lineHref(message.id, channel)}
 										pinnable
+										remove={message.by.id === store.me?.id
+											? () => store.removeLine(message.id)
+											: undefined}
 									/>
 								</div>
 							{/if}
@@ -663,7 +799,7 @@
 							Replying to {sayVeiled(replying.veil, 'message').toLowerCase()}
 						{:else}
 							Replying to <strong>@{who(replying.message.by)}</strong>
-							<span class="replying-says">{snippet(replying.message.text, 140)}</span>
+							<span class="replying-says">{snippet(lineGist(replying.message), 140)}</span>
 						{/if}
 					</span>
 					<button
@@ -682,7 +818,35 @@
 					</button>
 				</div>
 			{/if}
-			<form onsubmit={send}>
+			<PictureTray id="{uid}-tray" {tray} />
+			<form onsubmit={send} {onpaste}>
+				<label
+					class="btn add"
+					for="{uid}-file"
+					title="Add pictures"
+					data-off={picturesFull || undefined}
+				>
+					<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+						<path
+							d="M2.5 3h11v10h-11zM2.5 11l3.5-3.5 2.5 2.5 1.5-1.5 3.5 3.5"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+							stroke-linejoin="round"
+						/>
+						<circle cx="10.6" cy="5.9" r="1" fill="currentColor" />
+					</svg>
+					<span class="sr-only">Add pictures: up to {LINE_PICTURES} go with a line</span>
+				</label>
+				<input
+					id="{uid}-file"
+					class="sr-only"
+					type="file"
+					accept="image/*"
+					multiple
+					disabled={picturesFull}
+					onchange={choose}
+				/>
 				<label class="sr-only" for="{uid}-draft">Message</label>
 				<MentionField
 					id="{uid}-draft"
@@ -701,23 +865,27 @@
 					bind:field
 					bind:value={draft}
 				/>
-				<button
-					class="btn"
-					data-kind="primary"
-					type="submit"
-					disabled={!draft.trim() || lineOverBy(draft) > 0}
-				>
-					Send
-				</button>
+				<button class="btn" data-kind="primary" type="submit" disabled={!canSend}>Send</button>
 			</form>
 			{#if !compact}
 				<p class="small muted keys">
 					Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to {where},
-					and # links to a room, a thread or a poll.{replying ? ' Escape stops replying.' : ''}
+					and # links to a room, a thread or a poll. Pictures can be pasted in or dropped here.{replying
+						? ' Escape stops replying.'
+						: ''}
 				</p>
 			{/if}
 		{/if}
 	</div>
+	{#if store.shared}
+		<Viewer
+			space={store.shared.pictures}
+			photos={viewed}
+			label="Picture"
+			from={standing}
+			bind:index={looking}
+		/>
+	{/if}
 </section>
 
 <!-- Over a reply: whose line it answers and how that starts, as a way up to it. -->
@@ -727,7 +895,7 @@
 			<span class="sr-only">In reply to</span>
 			<span class="answers-disc" aria-hidden="true"><Disc author={to.message.by} size={16} /></span>
 			<span class="answers-who">@{who(to.message.by)}</span>
-			<span class="answers-says">{snippet(to.message.text, 140)}</span>
+			<span class="answers-says">{snippet(lineGist(to.message), 140)}</span>
 			<span class="sr-only">. Go to the line</span>
 		</button>
 	{:else if to.kind === 'line' && !to.veil}
@@ -735,7 +903,7 @@
 			<span class="sr-only">In reply to</span>
 			<span class="answers-disc" aria-hidden="true"><Disc author={to.message.by} size={16} /></span>
 			<span class="answers-who">@{who(to.message.by)}</span>
-			<span class="answers-says">{snippet(to.message.text, 140)}</span>
+			<span class="answers-says">{snippet(lineGist(to.message), 140)}</span>
 		</span>
 	{:else}
 		<span class="answers" data-gone>
@@ -1214,6 +1382,31 @@
 		display: flex;
 		gap: 8px;
 		align-items: end;
+	}
+
+	/* Add pictures: a square beside the box, as tall as the box is with one line in it. */
+	.add {
+		flex: none;
+		width: 40px;
+		padding: 0;
+		color: var(--text-secondary);
+	}
+
+	.add[data-off] {
+		cursor: default;
+		opacity: 0.45;
+	}
+
+	/* The button reads as pressed by the keyboard when the hidden input after it has the focus. */
+	form:has(input[type='file']:focus-visible) .add {
+		outline: 2px solid var(--text-accent);
+		outline-offset: 2px;
+	}
+
+	/* A file held over the chat: the foot of it says where it will go. */
+	.channel[data-dragging] .compose {
+		outline: 2px dashed var(--text-accent);
+		outline-offset: -4px;
 	}
 
 	form > :global(.mention-field) {

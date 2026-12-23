@@ -212,7 +212,11 @@ export function screen(db: Db, look: (did: string) => Sight): Db {
 
 	return {
 		v: 1,
-		messages: some(db.messages.map((message) => veiled(message, { text: '' }))),
+		messages: some(
+			db.messages.map((message) =>
+				veiled(message, { text: '', pictures: undefined, warnings: undefined })
+			)
+		),
 		threads,
 		replies: some(
 			db.replies

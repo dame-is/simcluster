@@ -13,11 +13,11 @@ npm run dev     # http://127.0.0.1:5173
 
 Open the site at `127.0.0.1`, not `localhost`. Signing in works there only, as an atproto loopback client (`vite.config.ts`).
 
-Before you call a change done, run all three of these. On 22 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
+Before you call a change done, run all three of these. On 23 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 198 files and 2,642 tests, about 25 seconds
+npm test        # Vitest, 210 files and 2,784 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 

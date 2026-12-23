@@ -8,6 +8,11 @@
  * it is shown. What the group itself labels `!takedown` or `!hide` is left
  * out. docs/atproto.md has what each kind of record means.
  *
+ * A line of chat can carry pictures, and content warnings for them
+ * (src/lib/labels/labels.ts). Only what says where each picture is and what
+ * shape it has is read here; the picture itself is fetched when it is shown
+ * (./pictures.svelte.ts).
+ *
  * The Lab has closed. Its records (an `experiment` for each project, and a
  * `vote` without an emoji for each upvote) are still checked here, so that a
  * reported one can be described (./moderation.ts); the rooms show none.
@@ -16,7 +21,8 @@
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
-import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
+import { CHAT_LINES, LINE_PICTURES, TYPING_MODES } from '#lib/data/types.ts';
+import { selfLabels, warningsOf } from '#lib/labels/labels.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
@@ -28,6 +34,7 @@ import type {
 	Drawing,
 	GameId,
 	Ink,
+	LinePicture,
 	Message,
 	Note,
 	NoteColor,
@@ -231,6 +238,38 @@ export function nextChange(recs: readonly Rec[], now: number): number {
 	return next;
 }
 
+/** A picture as a line's record names it: the blob as its lexicon has one, its shape and what it shows. */
+type LexPicture = {
+	image: { ref?: unknown; mimeType: string };
+	alt?: string;
+	aspectRatio: { width: number; height: number };
+};
+
+/** The longest side a picture's shape may claim. Past this it is taken as this, so a made-up shape lays nothing out wildly. */
+const MOST_SIDE = 100_000;
+
+/**
+ * The pictures a line carries, as the chat shows them. The lexicon has
+ * already held each to being a picture of some kind with a shape; one whose
+ * blob has no CID that reads as one is left out.
+ */
+function picturesOf(images: readonly LexPicture[] | undefined, repo: string): LinePicture[] {
+	const out: LinePicture[] = [];
+	for (const { image, alt, aspectRatio } of (images ?? []).slice(0, LINE_PICTURES)) {
+		const blob = String(image.ref);
+		if (!/^b[a-z2-7]{20,}$/.test(blob)) continue;
+		out.push({
+			repo,
+			blob,
+			mime: image.mimeType,
+			alt: alt?.trim() ?? '',
+			width: Math.min(aspectRatio.width, MOST_SIDE),
+			height: Math.min(aspectRatio.height, MOST_SIDE)
+		});
+	}
+	return out;
+}
+
 /** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
 const resultsOf = (value: string | undefined): PollResults =>
 	value === 'everyone' ? 'everyone' : 'voters';
@@ -294,13 +333,18 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				// A reply names a line of chat; anything else it names, it replies to nothing.
 				const to = valid.value.parent ? parseUri(valid.value.parent) : null;
 				const parent = to?.collection === COLLECTIONS.message ? idOf(to.repo, to.rkey) : undefined;
+				// Warnings are about pictures, so a line with none carries none.
+				const pictures = picturesOf(valid.value.images, repo);
+				const warnings = pictures.length ? warningsOf(valid.value.labels) : [];
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
 					at: when(valid.value.createdAt, now),
 					channel,
-					...(parent && parent !== id ? { parent } : {})
+					...(parent && parent !== id ? { parent } : {}),
+					...(pictures.length ? { pictures } : {}),
+					...(warnings.length ? { warnings } : {})
 				});
 				break;
 			}
@@ -661,25 +705,43 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 	return check({ repo: '', collection, rkey, value: record }) ? { collection, rkey, record } : null;
 }
 
+/**
+ * A picture to go with a line, once it is on its writer's server: the blob as
+ * the server handed it back (in the form a record takes it), its size in
+ * pixels, and what it shows.
+ */
+export type PictureToSend = { blob: unknown; width: number; height: number; alt: string };
+
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
 	/**
 	 * A line of chat in a room's channel. The chat room's own channel is
 	 * named by naming none. `parent` is the id of the line it replies to.
+	 * `pictures` go with it, already uploaded, and `warnings` are the content
+	 * warnings on them, which a line with no pictures is written without.
 	 */
 	message: (
 		text: string,
 		now = Date.now(),
 		channel: ChannelId = MAIN,
-		parent: string | null = null
+		parent: string | null = null,
+		pictures: readonly PictureToSend[] = [],
+		warnings: readonly string[] = []
 	) => {
 		const above = parent === null ? null : uriOfId(COLLECTIONS.message, parent);
 		if (parent !== null && !above) return null;
+		const images = pictures.map(({ blob, width, height, alt }) => ({
+			image: blob,
+			...(alt.trim() ? { alt: alt.trim() } : {}),
+			aspectRatio: { width, height }
+		}));
 		return fit(COLLECTIONS.message, tid(now), {
 			$type: COLLECTIONS.message,
 			text,
 			...(channel === MAIN ? {} : { channel }),
 			...(above ? { parent: above } : {}),
+			...(images.length ? { images } : {}),
+			...(images.length && warnings.length ? { labels: selfLabels(warnings) } : {}),
 			createdAt: stamp(now)
 		});
 	},
