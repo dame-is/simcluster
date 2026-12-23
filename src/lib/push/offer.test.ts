@@ -6,7 +6,7 @@ import { decided, isNews, keepsOut, waysFor, type Stands } from './offer.ts';
 
 const fake = vi.hoisted(() => ({
 	path: '/',
-	account: { did: 'did:plc:me' as string | null, status: 'in' },
+	account: { did: 'did:plc:me' as string | null, status: 'in', pushing: 'yes' },
 	known: true,
 	group: {
 		confirmedAt: undefined as string | null | undefined,
@@ -35,7 +35,9 @@ const fake = vi.hoisted(() => ({
 	from: 'news.example.com' as string | null,
 	/** What the consumer answers, to a look and then to each ask. */
 	answers: [] as (unknown | null)[],
-	asked: [] as (readonly string[])[]
+	asked: [] as (readonly string[])[],
+	/** What was kept for after a trip to their server. */
+	held: [] as (readonly string[])[]
 }));
 
 vi.mock('$app/state', () => ({
@@ -67,6 +69,9 @@ vi.mock('#lib/dm/dm.svelte.ts', () => ({
 			await Promise.resolve();
 			this.from = did ? fake.from : null;
 			this.now = did ? (fake.answers.shift() ?? null) : null;
+		}
+		hold(kinds: readonly string[]) {
+			fake.held.push(kinds);
 		}
 		async choose(kinds: readonly string[]) {
 			fake.asked.push(kinds);
@@ -127,9 +132,11 @@ describe('offering notifications', () => {
 			choosing: false,
 			from: 'news.example.com',
 			answers: [nothing],
-			asked: []
+			asked: [],
+			held: []
 		});
 		fake.account.did = 'did:plc:me';
+		fake.account.pushing = 'yes';
 		fake.tour.record = {};
 		Object.assign(fake.push, { reach: 'yes', state: 'off', error: null });
 		Object.assign(fake.group, { confirmedAt: undefined, joined: null, reads: 0 });
@@ -183,7 +190,7 @@ describe('offering notifications', () => {
 		await offer.look('did:plc:me');
 		offer.up = true;
 		fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-		await offer.turnOn('bluesky', ['mentions']);
+		await offer.turnOn(['bluesky'], ['mentions']);
 		expect(fake.asked).toEqual([['mentions']]);
 		expect(offer.up).toBe(false);
 		expect(fake.tour.record.notices).toBeTruthy();
@@ -197,7 +204,7 @@ describe('offering notifications', () => {
 			{ kinds: ['mentions'], standing: 'follow' },
 			{ kinds: ['mentions'], standing: 'ok' }
 		];
-		await offer.turnOn('bluesky', ['mentions']);
+		await offer.turnOn(['bluesky'], ['mentions']);
 		expect(offer.up).toBe(true);
 		offer.settled();
 		expect(fake.tour.record.notices).toBeUndefined();
@@ -225,13 +232,98 @@ describe('offering notifications', () => {
 		vi.spyOn(fake.push, 'turnOn').mockImplementation(async () => {
 			fake.push.state = 'blocked';
 		});
-		await offer.turnOn('device', ['announcements']);
+		await offer.turnOn(['device'], ['announcements']);
 		expect(offer.up).toBe(true);
 		expect(offer.ways).toEqual(['bluesky']);
 		vi.spyOn(fake.push, 'turnOn').mockImplementation(async () => {
 			fake.push.state = 'on';
 		});
-		await offer.turnOn('device', ['announcements']);
+		await offer.turnOn(['device'], ['announcements']);
 		expect(offer.up).toBe(false);
+	});
+
+	describe('by both', () => {
+		const both = ['bluesky', 'device'] as const;
+		const answers = (state: string, error: string | null = null) =>
+			vi.spyOn(fake.push, 'turnOn').mockImplementation(async () => {
+				Object.assign(fake.push, { state, error });
+			});
+		const shown = async () => {
+			const offer = new Offer();
+			await offer.look('did:plc:me');
+			offer.up = true;
+			return offer;
+		};
+
+		it('turns both on from one press', async () => {
+			const offer = await shown();
+			const device = answers('on');
+			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
+			const turning = offer.turnOn(both, ['mentions']);
+			// Straight from the press, or the browser won't ask.
+			expect(device).toHaveBeenCalledWith(['mentions']);
+			expect(offer.ways).toEqual(both);
+			await turning;
+			expect(fake.asked).toEqual([['mentions']]);
+			expect(offer.up).toBe(false);
+		});
+
+		it('waits for them to follow the account with the device on already', async () => {
+			const offer = await shown();
+			answers('on');
+			fake.answers = [
+				{ kinds: ['mentions'], standing: 'follow' },
+				{ kinds: ['mentions'], standing: 'ok' }
+			];
+			await offer.turnOn(both, ['mentions']);
+			expect(offer.up).toBe(true);
+			await offer.again();
+			expect(offer.up).toBe(false);
+		});
+
+		it('takes no from the browser as an answer, and stays up for anything else', async () => {
+			const said = await shown();
+			answers('blocked');
+			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
+			await said.turnOn(both, ['mentions']);
+			expect(said.up).toBe(false);
+
+			fake.push.state = 'off';
+			fake.tour.record = {};
+			fake.answers = [nothing];
+			const failed = await shown();
+			answers('off', 'Try again.');
+			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
+			await failed.turnOn(both, ['mentions']);
+			expect(failed.up).toBe(true);
+			expect(failed.ways).toEqual(both);
+			expect(failed.some).toBe(true);
+		});
+
+		it('goes to their server once, with what both were asked for kept', async () => {
+			fake.account.pushing = 'no';
+			const offer = await shown();
+			answers('on');
+			await offer.turnOn(both, ['mentions']);
+			expect(fake.held).toEqual([['mentions']]);
+			// Turning on the device has sent them by now.
+			expect(fake.asked).toEqual([]);
+		});
+
+		it('goes for the messages when the device doesn’t need to', async () => {
+			fake.account.pushing = 'no';
+			const none = await shown();
+			answers('on');
+			await none.turnOn(both, ['announcements']);
+			expect(fake.asked).toEqual([['announcements']]);
+
+			fake.push.state = 'off';
+			fake.answers = [nothing];
+			const refused = await shown();
+			answers('blocked');
+			await refused.turnOn(both, ['mentions']);
+			expect(fake.asked.at(-1)).toEqual(['mentions']);
+			expect(refused.refused).toBe(true);
+		});
 	});
 });

@@ -16,7 +16,7 @@ import { group } from '#lib/atproto/group.svelte.ts';
 import { choosing, Messages } from '#lib/dm/dm.svelte.ts';
 import { guide } from '#lib/tour/guide.svelte.ts';
 import { tour } from '#lib/tour/tour.svelte.ts';
-import type { defaultKinds } from './config.ts';
+import { personal, type defaultKinds } from './config.ts';
 import { decided, isNews, keepsOut, waysFor, type Stands, type Way } from './offer.ts';
 import { push } from './push.svelte.ts';
 
@@ -30,6 +30,10 @@ export class Offer {
 	tried = $state(false);
 	/** Whether they are back from allowing it at their server, and what they chose is being turned on. */
 	#back = $state(false);
+	/** What they last asked to have them by. */
+	#picked = $state.raw<readonly Way[]>(['bluesky']);
+	/** What they could pick from when they pressed, until that is done, so one that comes on meanwhile stays in sight. */
+	#shown = $state.raw<Way[] | null>(null);
 	/** Whose messages have been looked at. */
 	#looked = $state<string | null>(null);
 	#turn = 0;
@@ -60,7 +64,17 @@ export class Offer {
 	}
 
 	get ways(): Way[] {
-		return waysFor(this.#stands);
+		return this.#shown ?? waysFor(this.#stands);
+	}
+
+	/** Whether they have some on already: one way worked, and the other hasn't yet. */
+	get some(): boolean {
+		return decided(this.#stands);
+	}
+
+	/** Whether they asked for this device and the browser's answer was no. */
+	get refused(): boolean {
+		return push.state === 'blocked' && this.#picked.includes('device');
 	}
 
 	/** Whether notifications came in after they joined. */
@@ -84,6 +98,7 @@ export class Offer {
 	async look(did: string | null) {
 		const turn = ++this.#turn;
 		this.#looked = null;
+		this.#picked = ['bluesky'];
 		this.#back = this.tried = !!did && choosing(did);
 		await Promise.all([
 			this.messages.start(did),
@@ -101,15 +116,28 @@ export class Offer {
 		if (!this.up && this.#known && decided(this.#stands)) tour.answerNotices();
 	}
 
-	/** Has to be called from the press itself: for this device, the browser asks permission. */
-	async turnOn(way: Way, kinds: readonly Offered[]) {
-		if (way === 'device') {
-			await push.turnOn(kinds);
-			if (push.state === 'on' && !push.error) this.close();
-			return;
+	/** One way or both. Has to be called from the press itself: for this device, the browser asks permission. */
+	async turnOn(ways: readonly Way[], kinds: readonly Offered[]) {
+		const [bluesky, device] = [ways.includes('bluesky'), ways.includes('device')];
+		this.#shown = this.ways;
+		this.#picked = ways;
+		if (bluesky) this.tried = true;
+		try {
+			if (bluesky && device && account.pushing === 'no') {
+				// Turning on the device sends them to their server for what is about them, and from
+				// there both are finished. With nothing about them, or no from the browser, it doesn't.
+				this.messages.hold(kinds);
+				await push.turnOn(kinds);
+				if (push.state !== 'on' || !kinds.some(personal)) await this.messages.choose(kinds);
+			} else {
+				await Promise.all([
+					device ? push.turnOn(kinds) : null,
+					bluesky ? this.messages.choose(kinds) : null
+				]);
+			}
+		} finally {
+			this.#shown = null;
 		}
-		this.tried = true;
-		await this.messages.choose(kinds);
 		this.#settle();
 	}
 
@@ -125,10 +153,12 @@ export class Offer {
 		tour.answerNotices();
 	}
 
-	/** Nothing in their way: it is done. */
+	/** Done, once nothing is in the way of what they asked for. A no to the browser is an answer, if they have messages. */
 	#settle() {
 		const now = this.messages.now;
-		if (now?.kinds.length && now.standing === 'ok' && !this.messages.error) this.close();
+		const bluesky = !!now?.kinds.length && now.standing === 'ok' && !this.messages.error;
+		const device = !push.error && (push.state === 'on' || bluesky);
+		if (this.#picked.every((way) => (way === 'bluesky' ? bluesky : device))) this.close();
 	}
 }
 

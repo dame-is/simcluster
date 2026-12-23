@@ -9,7 +9,7 @@ import type { Messaged } from '#lib/dm/dm.ts';
 import type { Reach } from './device.ts';
 import type { PushState } from './push.svelte.ts';
 
-/** A message on Bluesky, or a notification on the device they are using. */
+/** A message on Bluesky, or a notification on the device they are using. They can have both. */
 export type Way = 'bluesky' | 'device';
 
 export type Stands = {

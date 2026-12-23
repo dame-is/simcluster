@@ -12,7 +12,6 @@
 	import { summons } from '#lib/talk/summons.svelte.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
-	import Switch from '#lib/ui/Switch.svelte';
 	import { defaultKinds } from './config.ts';
 	import { offer } from './offer.svelte.ts';
 	import type { Way } from './offer.ts';
@@ -20,7 +19,8 @@
 
 	/**
 	 * The card that offers a member notifications, once: what they would be
-	 * told of, ticked already, one button to turn it on and one to say no.
+	 * told of, ticked already, how it reaches them (a Bluesky DM, this device, or
+	 * both), one button to turn it on and one to say no.
 	 * ./offer.svelte.ts has when, and does it. Everything finer is under
 	 * Settings. For someone who joined before there were any, it says they are new.
 	 *
@@ -39,17 +39,18 @@
 		announcements: 'Announcements',
 		'digest:weekly': 'A weekly digest of what you missed'
 	};
-	const WAYS: Record<Way, string> = { bluesky: 'Bluesky message', device: 'This device' };
+	const WAYS: Record<Way, string> = { bluesky: 'Bluesky DM', device: 'This device' };
 
 	let dialog = $state<HTMLDialogElement>();
 	let ticked = $state([...usual]);
-	let picked = $state<Way>('bluesky');
+	let picked = $state<Way[]>(['bluesky']);
 
 	const messages = $derived(offer.messages);
 	const ways = $derived(offer.ways);
-	const way = $derived(ways.includes(picked) ? picked : ways[0]);
+	/** What is ticked, or the only one there is, which has no tick. */
+	const chosen = $derived(ways.length > 1 ? ways.filter((w) => picked.includes(w)) : ways);
 	const busy = $derived(messages.busy || push.busy);
-	const error = $derived(way === 'device' ? push.error : messages.error);
+	const error = $derived((chosen.includes('device') && push.error) || messages.error);
 	/** Messages are on, and something of theirs on Bluesky stops one reaching them. */
 	const stuck = $derived(
 		offer.tried && !!messages.now?.kinds.length && messages.now.standing !== 'ok'
@@ -138,24 +139,28 @@
 				{/each}
 			</fieldset>
 			{#if ways.length > 1}
-				<Switch
-					options={ways.map((id) => ({ id, name: WAYS[id] }))}
-					value={way}
-					pick={(id) => (picked = id)}
-					label="How they reach you"
-					wide
-					disabled={busy}
-				/>
+				<fieldset class="ways" disabled={busy}>
+					<legend class="sr-only">How they reach you</legend>
+					{#each ways as id (id)}
+						<label>
+							<input type="checkbox" value={id} bind:group={picked} />
+							<span>{WAYS[id]}</span>
+						</label>
+					{/each}
+				</fieldset>
 			{/if}
+			<!-- About what they could pick, not what is ticked, so the card doesn't move under a tick. -->
 			<p class="small muted">
-				{#if way === 'bluesky' && messages.from}
-					Bluesky messages come from <Sender from={messages.from} />.
-				{:else if way === 'device'}
-					Your browser asks first.
-				{:else if push.state === 'blocked'}
+				{#if offer.refused}
 					Notifications from {SITE_NAME} are blocked in this browser’s settings.
 				{/if}
-				{#if way && account.pushing === 'no'}
+				{#if ways.includes('bluesky') && messages.from}
+					Bluesky DMs come from <Sender from={messages.from} />.
+				{/if}
+				{#if ways.includes('device')}
+					For this device, your browser asks first.
+				{/if}
+				{#if ways.length && account.pushing === 'no'}
 					You’ll be sent to {account.server ?? 'your server'} first, to allow it.
 				{/if}
 				Change these any time in Settings.
@@ -166,13 +171,13 @@
 					class="btn"
 					data-kind="primary"
 					type="button"
-					disabled={busy || !way || !ticked.length}
-					onclick={() => way && offer.turnOn(way, ticked)}
+					disabled={busy || !chosen.length || !ticked.length}
+					onclick={() => offer.turnOn(chosen, ticked)}
 				>
 					{busy ? 'Turning on…' : 'Turn on'}
 				</button>
 				<button class="btn" data-kind="quiet" type="button" onclick={() => offer.close()}>
-					No thanks
+					{offer.some && !busy ? 'Close' : 'No thanks'}
 				</button>
 			</div>
 		{/if}
@@ -234,6 +239,26 @@
 
 	input {
 		accent-color: var(--text-accent);
+	}
+
+	.ways {
+		grid-template-columns: 1fr 1fr;
+		gap: 8px;
+	}
+
+	.ways label {
+		align-items: center;
+		min-height: 44px;
+		padding: 0 12px;
+		font-weight: 600;
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-control);
+	}
+
+	.ways label:has(:checked) {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
 	}
 
 	.row {
