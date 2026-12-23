@@ -24,8 +24,8 @@
 		distance,
 		picture
 	}: {
-		/** How far from the middle they are (distanceOf in ./rings.ts). */
-		distance: number;
+		/** How far from the middle they are (distanceOf in ./rings.ts), or null to leave them out. */
+		distance: number | null;
 		picture: Picture;
 	} = $props();
 
@@ -43,12 +43,14 @@
 	let width = $state(0);
 
 	const angle = $derived(picture.side ?? ANYWHERE);
-	const r = $derived(radiusOf(distance, BANDS));
+	const r = $derived(radiusOf(distance ?? 0, BANDS));
+	/** Whether they are there to be seen. */
+	const here = $derived(distance !== null && picture.arrived);
 	/** Where the disc sets out from as it comes in: the edge of the picture. */
 	const away = $derived(SIZE / 2 - r);
 	/** The names stand at the top of the lines, or at the foot of them when the person is up there. */
-	const names = $derived(picture.arrived && nearTop(angle) ? 1 : -1);
-	const lock = $derived(distance > 2 ? besideOf(angle) : null);
+	const names = $derived(here && nearTop(angle) ? 1 : -1);
+	const lock = $derived(distance !== null && distance > 2 ? besideOf(angle) : null);
 	/** How big the padlock's badge is, in the picture's own units. */
 	const BADGE = 22;
 	const percent = (units: number) => (units / SIZE) * 100;
@@ -70,7 +72,7 @@
 		<text y={names * LINES[0]}>simcluster</text>
 		<text y={names * LINES[1]}>simfriends</text>
 	</svg>
-	{#if picture.arrived && width}
+	{#if here && width}
 		{#if lock !== null}
 			<span
 				class="lock"

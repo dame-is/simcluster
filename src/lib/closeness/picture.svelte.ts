@@ -13,12 +13,16 @@ import type { Directory } from '#lib/directory/members.ts';
 import { relations } from '#lib/relations/relations.svelte.ts';
 import { CROWD, seatsOf, sideOf } from './rings.ts';
 
-/** Called as a component is made, with how far from the middle the person is. Nothing is read while that is null. */
-export function pictureFor(distance: () => number | null) {
+/**
+ * Called as a component is made, with how far from the middle the person is:
+ * null for the crowd without them, and undefined for no picture yet, while
+ * nothing is read.
+ */
+export function pictureFor(distance: () => number | null | undefined) {
 	/** The Map's accounts: undefined while they are read, null when they can't be. */
 	let map = $state.raw<{ directory: Directory; ground: Ground } | null>();
 	$effect(() => {
-		if (distance() === null || untrack(() => map)) return;
+		if (distance() === undefined || untrack(() => map)) return;
 		Promise.all([loadDirectory(), loadGround()]).then(
 			([directory, ground]) => (map = ground && { directory, ground }),
 			() => (map = null)
@@ -60,7 +64,8 @@ export function pictureFor(distance: () => number | null) {
 	 * signed out, as the Directory reads it.
 	 */
 	$effect(() => {
-		if (map && own < 0) relations.want(members.map((member) => member.did));
+		if (map && own < 0 && typeof distance() === 'number')
+			relations.want(members.map((member) => member.did));
 	});
 	const standing = $derived(own < 0 ? members.map(({ did }) => relations.get(did)) : []);
 	const mutual = $derived(
@@ -78,6 +83,10 @@ export function pictureFor(distance: () => number | null) {
 		/** The crowd: none while the map is read, and when it can't be. */
 		get dots() {
 			return dots;
+		},
+		/** Whether they are in the saved list, and so had a label then: undefined until it is read. */
+		get listed() {
+			return map === undefined ? undefined : own >= 0;
 		},
 		/** Which way from the middle they are, as an angle; null when it isn't known. */
 		get side() {

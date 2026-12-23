@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALLBACK_PATH } from './client-metadata.ts';
-import { GROUP, SCOPE } from './config.ts';
+import { GROUP, POST_SCOPES, SCOPE, SCORE_SCOPES } from './config.ts';
 
 // Stand-ins for the OAuth library, the router and the profiles directory.
 const fake = vi.hoisted(() => {
@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => {
 		restore: vi.fn<(did: string) => Promise<unknown>>(),
 		callbackParams: null as URLSearchParams | null,
 		initCallback: vi.fn<() => Promise<unknown>>(),
+		signIn: vi.fn(async (_input: string, _options: { scope: string }) => {}),
 		goto: vi.fn(async (_to: string, _options?: unknown) => {})
 	};
 });
@@ -42,6 +43,7 @@ vi.mock('@atproto/oauth-client-browser', () => ({
 		restore = (did: string) => fake.restore(did);
 		readCallbackParams = () => fake.callbackParams;
 		initCallback = () => fake.initCallback();
+		signIn = (input: string, options: { scope: string }) => fake.signIn(input, options);
 		sessionGetter = {
 			getStored: async (did: string) => fake.stored.get(did),
 			delStored: async (did: string, cause: unknown) => {
@@ -434,6 +436,34 @@ describe('whose sign-in the browser keeps', () => {
 	});
 });
 
+describe('going to their server to sign in', () => {
+	const asked = () => fake.signIn.mock.lastCall![1].scope.split(' ');
+
+	it('asks for their own scores every time, whatever else is ticked, and with a new account', async () => {
+		const account = await load();
+		await account.signIn('me.test');
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+		expect(asked()).not.toEqual(expect.arrayContaining(POST_SCOPES));
+		await account.signIn('me.test', { post: true });
+		expect(asked()).toEqual(expect.arrayContaining([...SCORE_SCOPES, ...POST_SCOPES]));
+		await account.create('https://bsky.social');
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+	});
+
+	it('takes signing in again for signing in, and only the Group page’s button for a trip for scores', async () => {
+		keep();
+		fake.restore.mockImplementation(async (did) => session(did));
+		const account = await load();
+		await account.start();
+		await vi.waitFor(() => expect(account.readingScores).toBe('yes'));
+		await account.signInAgain();
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+		expect(sessionStorage.getItem('simcluster:asking-scores')).toBeNull();
+		await account.allowReadingScores();
+		expect(sessionStorage.getItem('simcluster:asking-scores')).toBe('1');
+	});
+});
+
 describe('coming back from their server', () => {
 	it('signs in whoever came back', async () => {
 		fake.callbackParams = new URLSearchParams('state=x&code=y');
@@ -447,10 +477,9 @@ describe('coming back from their server', () => {
 		expect(fake.goto).toHaveBeenLastCalledWith('/feed', { replaceState: true });
 	});
 
-	it('says where they stand after signing in with their scores asked for, and not after a trip for those alone', async () => {
+	it('says where they stand after signing in, and not after a trip for their scores alone', async () => {
 		fake.callbackParams = new URLSearchParams('state=x&code=y');
 		fake.initCallback.mockResolvedValue({ session: session(ME), state: '/group' });
-		sessionStorage.setItem('simcluster:asking-scores', '1');
 		const signedIn = await load(CALLBACK_PATH);
 		await signedIn.start();
 		expect(signedIn.arrived).toBe(true);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	besideOf,
 	distanceOf,
+	EDGE,
 	nearTop,
 	radiusOf,
 	seatsOf,
@@ -21,7 +22,7 @@ describe('how far from the middle someone is', () => {
 
 	it('runs from the middle to the edge as the scores fall', () => {
 		expect(far(1, 1)).toBe(0);
-		expect(far(-1, -1)).toBe(3);
+		expect(far(-1, -1)).toBe(EDGE);
 		const falling = [
 			far(0.6, 1),
 			far(0.1, 0.9),

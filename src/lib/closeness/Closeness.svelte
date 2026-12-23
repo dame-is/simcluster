@@ -8,8 +8,8 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { rowsOf, standingLine, written } from './closeness.ts';
 	import { scores } from './closeness.svelte.ts';
-	import { pictureFor } from './picture.svelte.ts';
-	import { distanceOf } from './rings.ts';
+	import { pictureFor, type Picture } from './picture.svelte.ts';
+	import { distanceOf, EDGE } from './rings.ts';
 	import Rings from './Rings.svelte';
 
 	/**
@@ -19,9 +19,9 @@
 	 * Someone without a label has the picture right after signing in too
 	 * (./Newcomer.svelte), and this is where it is to be found again.
 	 *
-	 * Nobody is shown a score they didn't ask for. Until they allow it, the
-	 * card says what it would show and has a button that asks at their server.
-	 * Then it is one picture, of how far in they are (./Rings.svelte), with
+	 * Every sign-in since 23 December 2026 asks to read the scores. For one from
+	 * before, the card says what it would show and has a button that asks at
+	 * their server. With it allowed it is one picture, of how far in they are (./Rings.svelte), with
 	 * the same said beside it in words, and the scores themselves under that.
 	 */
 
@@ -33,9 +33,16 @@
 
 	const closeness = $derived(scores.closeness);
 	const rows = $derived(closeness ? rowsOf(closeness) : []);
-	const distance = $derived(closeness ? distanceOf(closeness) : null);
-
-	const picture = pictureFor(() => distance);
+	const picture: Picture = pictureFor(() => distance);
+	/**
+	 * Someone the labeler has no score for is outside both lines, and goes at the
+	 * edge. Unless they are in the saved list, and so had a label: they are left out.
+	 */
+	const outside = $derived(!!closeness && !rows.length && picture.listed === false);
+	const distance = $derived(
+		closeness ? (distanceOf(closeness) ?? (outside ? EDGE : null)) : undefined
+	);
+	const ready = $derived(!!closeness && (rows.length > 0 || picture.listed !== undefined));
 </script>
 
 {#snippet labeler()}
@@ -70,7 +77,7 @@
 				</button>
 			</div>
 		{:else}
-			<Skeleton ready={!!closeness} label="Asking the labeler for your scores…">
+			<Skeleton {ready} label="Asking the labeler for your scores…">
 				{#snippet bones()}
 					<div class="where">
 						<i class="bone round" data-shape="disc"></i>
@@ -83,9 +90,9 @@
 					</div>
 				{/snippet}
 
-				{#if closeness}
-					<div class="where" data-alone={distance === null || undefined}>
-						{#if distance !== null}<Rings {distance} {picture} />{/if}
+				{#if closeness && distance !== undefined}
+					<div class="where">
+						<Rings {distance} {picture} />
 						<div class="stack">
 							{#if rows.length}
 								<p class="says">{standingLine(closeness)}</p>
@@ -104,9 +111,12 @@
 									)}. Only you see yours.
 								</p>
 							{:else}
-								<p>
-									{@render labeler()} has no score for you yet. You may be outside the part of the network
-									it looks at.
+								{#if outside}<p class="says">You’re outside both rings for now.</p>{/if}
+								<p class="small muted">
+									{@render labeler()} has no score for you yet{outside
+										? ', so you’re shown at the edge'
+										: ''}. Each dot is an account on the <a href={resolve('/map')}>Map</a>. Only you
+									see this.
 								</p>
 							{/if}
 						</div>
@@ -146,17 +156,10 @@
 		align-items: center;
 	}
 
-	.where[data-alone] {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
 	@media (max-width: 760px) {
 		.where {
 			grid-template-columns: minmax(0, 1fr);
-		}
-
-		/* The picture has room of its own over it, for someone right at the top. */
-		.where:not([data-alone]) {
+			/* The picture has room of its own over it, for someone right at the top. */
 			margin-top: -16px;
 		}
 	}

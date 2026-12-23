@@ -3,10 +3,11 @@
  * read, and for Closeness.svelte (the Group page) and Newcomer.svelte (the
  * screen after signing in) to show.
  *
- * They are asked for through the person's own server, signed as them, and
- * only once they have allowed it there (SCORE_SCOPES in
- * src/lib/atproto/config.ts). The question names nobody but them. The answer
- * is held for the visit and never kept in the browser or written anywhere.
+ * They are asked for through the person's own server, signed as them, with a
+ * permission every sign-in asks for (SCORE_SCOPES in
+ * src/lib/atproto/config.ts), and only when one of those two is on screen.
+ * The question names nobody but them. The answer is held for the visit and
+ * never kept in the browser or written anywhere.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -15,7 +16,6 @@ import { LABELER_AUDIENCE, SCORES_METHOD } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import type { Tier } from '#lib/directory/members.ts';
 import { closenessFrom, tierOf, type Closeness } from './closeness.ts';
-import { distanceOf } from './rings.ts';
 
 const TIMEOUT_MS = 15_000;
 /** How long to wait for what the sign-in was granted to be read, while it isn't known (src/lib/labels does the same). */
@@ -41,12 +41,6 @@ class Scores {
 	get tier(): Tier | null {
 		const theirs = !!this.closeness && this.#session?.did === account.did;
 		return theirs ? tierOf(this.closeness!) : null;
-	}
-
-	/** Whether there is a place to draw them in, or may be once the answer is in. */
-	get placing() {
-		if (account.readingScores === 'no' || this.status === 'error') return false;
-		return !this.closeness || distanceOf(this.closeness) !== null;
 	}
 
 	/** Ask for whoever is signed in, when `allowed`. Called when either changes, and asks once for each. */
