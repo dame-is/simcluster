@@ -22,7 +22,7 @@
 	 * The card that offers a member notifications, once: what they would be
 	 * told of, ticked already, one button to turn it on and one to say no.
 	 * ./offer.svelte.ts has when, and does it. Everything finer is under
-	 * Settings.
+	 * Settings. For someone who joined before there were any, it says they are new.
 	 *
 	 * It waits for the welcome (src/lib/ui/Arrival.svelte), and the tour that
 	 * would open after the welcome waits for it (src/lib/ui/Header.svelte). It
@@ -103,7 +103,7 @@
 	<div class="scroll" {@attach fades}>
 		<!-- svelte-ignore a11y_autofocus -->
 		<h2 id="{uid}-title" class="display" tabindex="-1" autofocus>
-			{stuck ? 'One more step' : 'Turn on notifications?'}
+			{stuck ? 'One more step' : offer.news ? 'New: notifications' : 'Turn on notifications?'}
 		</h2>
 		{#if stuck}
 			<p><InTheWay standing={messages.now?.standing} from={messages.from ?? SITE_NAME} /></p>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Messaged } from '#lib/dm/dm.ts';
-import { decided, keepsOut, waysFor, type Stands } from './offer.ts';
+import { decided, isNews, keepsOut, waysFor, type Stands } from './offer.ts';
 
 /** When a member is offered notifications, what they can choose from, and what each answer does. */
 
@@ -8,6 +8,16 @@ const fake = vi.hoisted(() => ({
 	path: '/',
 	account: { did: 'did:plc:me' as string | null, status: 'in' },
 	known: true,
+	group: {
+		confirmedAt: undefined as string | null | undefined,
+		/** What their own server answers, and how often it was asked. */
+		joined: null as string | null,
+		reads: 0,
+		async loadConfirmedAt() {
+			this.reads++;
+			return (this.confirmedAt = this.joined);
+		}
+	},
 	tour: {
 		record: {} as { notices?: string },
 		answerNotices() {
@@ -36,6 +46,7 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('#lib/atproto/account.svelte.ts', () => ({ account: fake.account }));
+vi.mock('#lib/atproto/group.svelte.ts', () => ({ group: fake.group }));
 vi.mock('#lib/tour/guide.svelte.ts', () => ({
 	guide: {
 		get known() {
@@ -91,6 +102,13 @@ describe('what the card has to offer', () => {
 		expect(decided(stands({ now: { kinds: [], standing: 'stopped' } }))).toBe(true);
 	});
 
+	it('is news to whoever joined before it, and not when that isn’t known', () => {
+		expect(isNews('2026-12-20T09:00:00.000Z')).toBe(true);
+		expect(isNews('2026-12-24T09:00:00.000Z')).toBe(false);
+		expect(isNews(null)).toBe(false);
+		expect(isNews(undefined)).toBe(false);
+	});
+
 	it('keeps out of signing in, a game, and the settings themselves', () => {
 		for (const path of ['/oauth/callback', '/arcade/snake', '/settings/notifications']) {
 			expect(keepsOut(path), path).toBe(true);
@@ -114,6 +132,7 @@ describe('offering notifications', () => {
 		fake.account.did = 'did:plc:me';
 		fake.tour.record = {};
 		Object.assign(fake.push, { reach: 'yes', state: 'off', error: null });
+		Object.assign(fake.group, { confirmedAt: undefined, joined: null, reads: 0 });
 	});
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -130,6 +149,17 @@ describe('offering notifications', () => {
 		expect(fake.tour.record.notices).toBeTruthy();
 		expect(offer.first).toBe(false);
 		expect(fake.asked).toEqual([]);
+	});
+
+	it('knows by the time it comes up whether it is news to them, and reads that once', async () => {
+		fake.group.joined = '2026-12-20T09:00:00.000Z';
+		const offer = new Offer();
+		await offer.look('did:plc:me');
+		expect(offer.due).toBe(true);
+		expect(offer.news).toBe(true);
+		await offer.look('did:plc:me');
+		await offer.look(null);
+		expect(fake.group.reads).toBe(1);
 	});
 
 	it('is not made to someone who isn’t a member, or whose settings haven’t been read', async () => {

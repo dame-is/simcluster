@@ -4,18 +4,20 @@
  * and anyone else the next time they are here. This has whether it is time,
  * and does what they choose; ./Offer.svelte is the card.
  *
- * It asks how their Bluesky messages stand only while they haven't answered.
+ * It asks how their Bluesky messages stand, and when they joined, only while
+ * they haven't answered.
  * Their answer is kept with how far they have got with the tour, in their
  * account, so no other device of theirs asks again.
  */
 
 import { page } from '$app/state';
 import { account } from '#lib/atproto/account.svelte.ts';
+import { group } from '#lib/atproto/group.svelte.ts';
 import { choosing, Messages } from '#lib/dm/dm.svelte.ts';
 import { guide } from '#lib/tour/guide.svelte.ts';
 import { tour } from '#lib/tour/tour.svelte.ts';
 import type { defaultKinds } from './config.ts';
-import { decided, keepsOut, waysFor, type Stands, type Way } from './offer.ts';
+import { decided, isNews, keepsOut, waysFor, type Stands, type Way } from './offer.ts';
 import { push } from './push.svelte.ts';
 
 type Offered = ReturnType<typeof defaultKinds>[number];
@@ -61,6 +63,11 @@ export class Offer {
 		return waysFor(this.#stands);
 	}
 
+	/** Whether notifications came in after they joined. */
+	get news(): boolean {
+		return isNews(group.confirmedAt);
+	}
+
 	/** Whether the card has something to offer now, and only waits its turn. */
 	get due(): boolean {
 		if (!this.who) return false;
@@ -78,7 +85,11 @@ export class Offer {
 		const turn = ++this.#turn;
 		this.#looked = null;
 		this.#back = this.tried = !!did && choosing(did);
-		await this.messages.start(did);
+		await Promise.all([
+			this.messages.start(did),
+			// Arrival may have read it already (src/lib/ui/Arrival.svelte).
+			did && group.confirmedAt === undefined ? group.loadConfirmedAt() : null
+		]);
 		if (turn !== this.#turn) return;
 		this.#looked = did;
 		this.#back = false;

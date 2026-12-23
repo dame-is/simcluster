@@ -1,7 +1,7 @@
 /**
  * The card that offers a member notifications (./Offer.svelte): which ways
- * they could have them, whether they have some already, and where on the site
- * it keeps out of the way. Pure, so it can be tested; ./offer.svelte.ts knows
+ * they could have them, whether they have some already, whether it is news to
+ * them, and where on the site it keeps out of the way. Pure, so it can be tested; ./offer.svelte.ts knows
  * how things stand.
  */
 
@@ -37,6 +37,17 @@ export function waysFor({ from, now, reach, state }: Stands): Way[] {
 /** Whether they have some already, or have said STOP to them: either way they have made up their mind. */
 export const decided = ({ now, state }: Stands): boolean =>
 	state === 'on' || !!now?.kinds.length || now?.standing === 'stopped';
+
+/** When the card came in. Whoever joined before then knew the site without it. */
+export const OFFERED_SINCE = '2026-12-24T00:00:00Z';
+
+/**
+ * Whether notifications are new since they joined, so the card says that
+ * rather than asking out of nowhere. Not when it couldn't be read when they
+ * joined.
+ */
+export const isNews = (joined: string | null | undefined): boolean =>
+	!!joined && Date.parse(joined) < Date.parse(OFFERED_SINCE);
 
 /** Where it doesn't come up: signing in, in the middle of a game, and where the choices themselves are. */
 export const keepsOut = (path: string): boolean =>
