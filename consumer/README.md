@@ -26,6 +26,7 @@ consumer/
     002_status_where.sql for a schema made before 20 December 2026: see Setting it up, step 1
     003_crossings.sql    Crossings, the game on the Map: optional, see docs/crossings.md
     004_push.sql         push notifications: optional, see docs/push.md
+    005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -45,6 +46,8 @@ consumer/
 Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL editor (or with the Supabase MCP's `apply_migration`). It runs in one transaction and creates everything under `simcluster`: it touches no other schema. It is not written to run twice; to start again, `drop schema simcluster cascade` first, which deletes everything the consumer has stored.
 
 A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so a unit test reads the files for them instead.
+
+A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` too. It changes one function, the pulse, so that its `fresh` is false when the stream, or a lane of it, has stopped and not only when the consumer has.
 
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
@@ -105,7 +108,7 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 
 ## Keeping it running
 
-**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than about ten minutes old, the consumer is running and its stream isn't bringing anything: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
+**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than an hour old, the consumer is running and at least one of its lanes isn't bringing anything, and the pulse's `fresh` is false: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
 
 **Updating.** A push to `main` that touches the consumer goes live by itself: see Deploying. Without that set up, `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
 

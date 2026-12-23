@@ -297,6 +297,38 @@ select pg_temp.eq((select collections from simcluster.coverage order by since de
 	array['app.bsky.*', 'fm.teal.*'], 'a changed list is logged');
 select pg_temp.eq((select version from simcluster.status), 'test', 'report still writes the status');
 
+-- ——— Whether the pulse is fresh ———
+
+create function pg_temp.fresh() returns boolean language sql as $$
+	select (simcluster.pulse(30, 0) ->> 'fresh')::boolean
+$$;
+-- In a transaction rolled back at the end, so the checks after see what was there before.
+begin;
+delete from simcluster.events where at > now() - interval '10 minutes';
+update simcluster.status set heartbeat_at = now(), seen_us = (extract(epoch from now()) * 1000000)::bigint;
+select pg_temp.eq(pg_temp.fresh(), false, 'a heartbeat with nothing from the stream is stale');
+insert into simcluster.events (at, actor, collection, rkey, op, kind, source) values
+	(now() - interval '1 minute', 'did:plc:alice', 'app.bsky.feed.post', 'fresh1', 'create', 'post', 'reconcile');
+select pg_temp.eq(pg_temp.fresh(), false, 'a record the daily read found says nothing of the stream');
+insert into simcluster.events (at, actor, collection, rkey, op, kind, source) values
+	(now() - interval '6 minutes', 'did:plc:alice', 'app.bsky.feed.post', 'fresh2', 'create', 'post', 'live');
+select pg_temp.eq(pg_temp.fresh(), false, 'a record from six minutes ago is too old');
+insert into simcluster.events (at, actor, collection, rkey, op, kind, source) values
+	(now() - interval '4 minutes', 'did:plc:alice', 'app.bsky.feed.post', 'fresh3', 'create', 'post', 'live');
+select pg_temp.eq(pg_temp.fresh(), true, 'a heartbeat and a record from the stream are fresh');
+update simcluster.status set seen_us = (extract(epoch from now() - interval '50 minutes') * 1000000)::bigint;
+select pg_temp.eq(pg_temp.fresh(), true, 'a lane quiet for fifty minutes is still fresh');
+update simcluster.status set seen_us = (extract(epoch from now() - interval '61 minutes') * 1000000)::bigint;
+select pg_temp.eq(pg_temp.fresh(), false, 'a lane more than an hour behind is stale, though others bring records');
+update simcluster.status set seen_us = null;
+select pg_temp.eq(pg_temp.fresh(), false, 'a stream that has seen nothing yet is stale');
+update simcluster.status set seen_us = (extract(epoch from now()) * 1000000)::bigint;
+update simcluster.status set heartbeat_at = now() - interval '4 minutes';
+select pg_temp.eq(pg_temp.fresh(), false, 'an old heartbeat is stale, whatever came before it');
+update simcluster.status set heartbeat_at = null;
+select pg_temp.eq(pg_temp.fresh(), false, 'no heartbeat yet is stale');
+rollback;
+
 -- ——— Who may do what ———
 
 set role anon;

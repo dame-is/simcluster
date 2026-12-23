@@ -97,7 +97,7 @@
 		</p>
 		{#if stale}
 			<p class="nx-hint nx-stale">
-				Stale: the database hasn’t heard from its stream for more than three minutes, so this count
+				Stale: the database hasn’t heard from its stream for a few minutes or more, so this count
 				may be lower than it should be.
 			</p>
 		{/if}
