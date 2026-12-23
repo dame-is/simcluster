@@ -318,8 +318,28 @@ export const SCORE_SCOPES: string[] = [
 	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
 ];
 
+/**
+ * Push notifications (src/lib/push, docs/push.md): short-lived tokens from
+ * their server for the push service, for two things only. One shows that a
+ * device, or a request for Bluesky messages, is theirs; the other asks for
+ * the people a line of theirs mentions or answers to be told.
+ *
+ * Every sign-in asks for these too, and none needs them. The second is only
+ * any use when the person writing has allowed it, and it is the person they
+ * mention who misses out, so waiting for each writer to find the button
+ * under Settings meant that nobody was told.
+ */
+export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
+	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
+);
+
 /** What every sign-in asks for. */
-export const SIGN_IN_SCOPES: string[] = [...SCOPES, ...WHOLE_SCOPES, ...SCORE_SCOPES];
+export const SIGN_IN_SCOPES: string[] = [
+	...SCOPES,
+	...WHOLE_SCOPES,
+	...SCORE_SCOPES,
+	...PUSH_SCOPES
+];
 export const SCOPE = SIGN_IN_SCOPES.join(' ');
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
@@ -438,16 +458,6 @@ export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
 export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
 
 /**
- * Push notifications (src/lib/push, docs/push.md): short-lived tokens from
- * their server for the push service, for two things only. One shows that a
- * device is theirs; the other asks for the people a line of theirs mentions
- * or answers to be told. Asked for by Notifications, under Settings.
- */
-export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
-	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
-);
-
-/**
  * Filing an issue on the site's repository on Tangled
  * (src/lib/forge/file.ts). Asked for the first time someone files one.
  *
@@ -480,8 +490,7 @@ export const PHOTO_SCOPES: string[] = [GROUP_SPACES, 'blob:image/*'];
  */
 export const ALL_SCOPE = [
 	...new Set([
-		...SCOPES,
-		...WHOLE_SCOPES,
+		...SIGN_IN_SCOPES,
 		...REACT_SCOPES,
 		...FOLLOW_SCOPES,
 		...POST_SCOPES,
@@ -489,12 +498,10 @@ export const ALL_SCOPE = [
 		...ANNOUNCE_SCOPES,
 		...NOTIFY_SCOPES,
 		...OPTOUT_SCOPES,
-		...PUSH_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
 		...MUTE_SCOPES,
 		...LABEL_PREFS_SCOPES,
-		...SCORE_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

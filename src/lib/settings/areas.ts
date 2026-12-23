@@ -45,7 +45,7 @@ export const AREAS = [
 		path: '/settings/notifications',
 		name: 'Notifications',
 		title: 'Notification settings',
-		about: 'What reaches this device while the site is closed.',
+		about: 'What reaches you when you’re not looking at the site.',
 		members: false
 	},
 	{

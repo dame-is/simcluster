@@ -283,19 +283,24 @@ describe('the Crossings opt-out permission', () => {
 });
 
 describe('the push permission', () => {
-	it('is in the client metadata, and never in signing in', () => {
+	it('is asked for at every sign-in, and is in the client metadata', () => {
 		const all = ALL_SCOPE.split(' ');
-		for (const scope of PUSH_SCOPES) expect(all).toContain(scope);
-		expect(SCOPE).not.toContain(REGISTER_METHOD);
-		expect(POST_SCOPE).not.toContain(REGISTER_METHOD);
+		for (const scope of PUSH_SCOPES) {
+			expect(all).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+		}
+		expect(grantsPushing(SCOPE)).toBe(true);
 	});
 
-	it('is yes for what turning it on asks for, and no without it', () => {
-		expect(grantsPushing([SCOPE, ...PUSH_SCOPES].join(' '))).toBe(true);
-		expect(grantsPushing([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(false);
-		expect(grantsPushing(SCOPE)).toBe(false);
+	it('is one the site can do without, so a sign-in from before it is still good', () => {
+		for (const scope of PUSH_SCOPES) expect(SCOPES).not.toContain(scope);
+		expect(coversSignIn(SCOPES.join(' '))).toBe(true);
+		expect(grantsPushing(SCOPES.join(' '))).toBe(false);
+	});
+
+	it('takes both proofs, for this site’s push service only', () => {
 		expect(grantsPushing(`atproto rpc:${REGISTER_METHOD}?aud=did:web:example.com%23x`)).toBe(false);
-		// Both proofs: tying a device and relaying from the rooms.
+		// Both proofs: showing what is theirs, and relaying from the rooms.
 		expect(grantsPushing(`atproto ${PUSH_SCOPES[0]}`)).toBe(false);
 		expect(PUSH_SCOPES).toHaveLength(2);
 	});

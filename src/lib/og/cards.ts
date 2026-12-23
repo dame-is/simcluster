@@ -148,7 +148,7 @@ const AREA_LINES: Record<AreaId, string> = {
 	warnings:
 		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
 	notifications:
-		'What is sent to this device while the site is closed: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
+		'What reaches you when you’re not looking at the site: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
 	rooms:
 		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, what you’re told when you come back, and the tour.',
 	appearance:

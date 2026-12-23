@@ -18,6 +18,7 @@ consumer/
     backfill.ts      reading follows, blocks, the last week's records and Crossings opt-outs from each account's PDS
     crossings.ts     Crossings, the game on the Map: calls its clock every minute
     push/            push notifications: encrypting and sending, proofs, what each says (docs/push.md)
+    dm/              messages on Bluesky: the account's session, what each says, STOP (docs/messages.md)
     store.ts         Supabase's Data API (PostgREST), over fetch
     net.ts           DID documents, handles, listing a repo's records
     config.ts        settings, from the environment
@@ -27,9 +28,11 @@ consumer/
     003_crossings.sql    Crossings, the game on the Map: optional, see docs/crossings.md
     004_push.sql         push notifications: optional, see docs/push.md
     005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
+    006_dm.sql           messages on Bluesky: after 004, see docs/messages.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
+    test_dm.sql          checks for 006, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -52,6 +55,8 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
 `consumer/sql/004_push.sql` adds push notifications, and can also be run any time. They need VAPID keys as well: `docs/push.md`, "Setting it up", has the steps.
+
+`consumer/sql/006_dm.sql` adds messages on Bluesky, after 004. They need an account to send from: `docs/messages.md`, "Setting it up", has the steps.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -215,6 +220,14 @@ psql -q -d sc_push -f consumer/sql/roles.sql
 psql -q -v ON_ERROR_STOP=1 -d sc_push -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/test_push.sql
 ```
 
-It ends with `push: all checks passed`.
+It ends with `push: all checks passed`. Messages have theirs, on 001, 004 and 006:
+
+```sh
+dropdb --if-exists sc_dm; createdb sc_dm
+psql -q -d sc_dm -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_dm -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/test_dm.sql
+```
+
+It ends with `messages: all checks passed`.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

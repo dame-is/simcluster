@@ -67,14 +67,15 @@
 					: greeting
 	);
 
-	/** What signing in always asks for: taking part in the group and their own simcluster score, and nothing on Bluesky. */
+	/** What signing in always asks for: taking part in the group, their own simcluster score and notifications, and nothing on Bluesky. */
 	const NEEDED = [
 		'Read and write in the group’s spaces, as you: its rooms, Rainshare board, redth.at community and photos, and any it adds later',
 		'Upload pictures to your account, for the pictures in a redth.at post or an album',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
-		'Look up your own score for how close you are to the simcluster, and show it only to you'
+		'Look up your own score for how close you are to the simcluster, and show it only to you',
+		'Send notifications to your devices, and to the people you mention'
 	];
 
 	/**
