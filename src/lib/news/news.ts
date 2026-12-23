@@ -8,10 +8,11 @@
  *
  *   chat         lines
  *   polls        polls and comments on them
- *   arcade       scores
+ *   arcade       people with a new score, however many each has
  *   icebreakers  answers and replies to them, and the day's question once a
  *                new day has begun
- *   whiteboard   drawings, and notes put up, moved or changed
+ *   whiteboard   people who drew, or put up, moved or changed a note, however
+ *                much each did
  *   rainshare    asks, once the board has been opened this visit (it is
  *                read only from its own room, src/lib/rainshare/)
  *   photos       albums, once the photos have been opened this visit (they
@@ -20,6 +21,10 @@
  * The chat room holds every room's channel (src/lib/talk/channels.ts), so
  * its count is of lines in any of them. A line already read in its channel,
  * from the chat over a room or the chat room's list, is not counted again.
+ *
+ * The arcade and the whiteboard count people because one person at either
+ * leaves a run of things, a score for every go and a drawing for every few
+ * strokes, and counting each made two rooms look far busier than they were.
  *
  * Votes and reactions are not counted: they are small, and come in runs.
  * The other rooms read public data, and only on their own pages, so they
@@ -95,9 +100,13 @@ export const NEWSY: readonly RoomId[] = [
 	'photos'
 ];
 
+/** The rooms where all that one person added counts as one new thing. */
+export const ONE_EACH: readonly RoomId[] = ['arcade', 'whiteboard'];
+
 /**
  * How many new things each room holds for the member `me`, leaving out a
- * room with none. `seen`, if given, is the time of the last line read in each
+ * room with none. In the rooms of ONE_EACH that is how many people added
+ * something. `seen`, if given, is the time of the last line read in each
  * channel of chat, and a line no later than that is not new either.
  */
 export function newsOf(
@@ -115,11 +124,11 @@ export function newsOf(
 	for (const room of NEWSY) {
 		const since = lookedAt(room);
 		if (!(since > 0)) continue;
-		let count = 0;
-		for (const item of itemsIn(room, db, { asks, albums }, me)) {
+		const fresh = itemsIn(room, db, { asks, albums }, me).filter((item) => {
 			const after = item.channel && seen ? Math.max(since, seen(item.channel)) : since;
-			if (item.at > after && item.at <= now + AHEAD && item.by !== me) count++;
-		}
+			return item.at > after && item.at <= now + AHEAD && item.by !== me;
+		});
+		let count = ONE_EACH.includes(room) ? new Set(fresh.map((item) => item.by)).size : fresh.length;
 		// A new day brings a new question, whoever's it is.
 		if (room === 'icebreakers' && dayOf(now) > dayOf(since)) count++;
 		if (count) out[room] = count;

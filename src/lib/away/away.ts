@@ -20,7 +20,9 @@
  * It counts what the tiles on Home count (src/lib/news/news.ts), but from
  * when the member was last on the site rather than from when they last
  * looked in each room, so a room's count here can be smaller than its
- * tile's. How an open poll stands is not said, since the member may not have
+ * tile's. As there, all that one person did in the arcade or on the
+ * whiteboard counts as one thing, dated when they first did something, and
+ * the line on the room still says how much it came to. How an open poll stands is not said, since the member may not have
  * voted and the poll would not show them (src/lib/data/polls.ts). The
  * Rainshare board, the redth.at community and the photos are read only from
  * their own rooms, so they are not here.
@@ -32,7 +34,7 @@ import { isOpen } from '#lib/data/polls.ts';
 import { dayOf, promptOfDay } from '#lib/data/prompts.ts';
 import { count } from '#lib/data/text.ts';
 import { CHAT_LINES, type Author, type Db } from '#lib/data/types.ts';
-import { AHEAD, type Looks } from '#lib/news/news.ts';
+import { AHEAD, ONE_EACH, type Looks } from '#lib/news/news.ts';
 import { outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
 import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
@@ -149,9 +151,9 @@ export type Moment = { at: number; by: Author };
 
 export type RoomPart = {
 	room: RoomId;
-	/** How many things others added to the room: as many as there are moments. */
+	/** How many things others added to the room, as Home counts them: as many as there are moments. */
 	count: number;
-	/** Each of them, the earliest first. */
+	/** Each of them, the earliest first. In the arcade and on the whiteboard, each person's first. */
 	moments: Moment[];
 	/** Who added them, the busiest first. */
 	people: Author[];
@@ -195,6 +197,12 @@ function busiestFirst(moments: readonly Moment[]): Author[] {
 		.map(({ by }) => by);
 }
 
+/** Each person's first of `moments`, which come earliest first. */
+function firstOfEach(moments: readonly Moment[]): Moment[] {
+	const met = new Set<string>();
+	return moments.filter(({ by }) => !met.has(by.id) && met.add(by.id));
+}
+
 const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
 
 /**
@@ -232,12 +240,14 @@ export function summaryOf(
 	const parts: RoomPart[] = [];
 	const add = (room: RoomId, added: readonly Moment[], line: string, picks: Highlight[] = []) => {
 		if (!added.length && !picks.length) return;
-		const moments = added.map(({ at, by }) => ({ at, by })).sort((a, b) => a.at - b.at);
+		const all = added.map(({ at, by }) => ({ at, by })).sort((a, b) => a.at - b.at);
+		const moments = ONE_EACH.includes(room) ? firstOfEach(all) : all;
 		parts.push({
 			room,
 			count: moments.length,
 			moments,
-			people: busiestFirst(moments),
+			// By how much each did, even where it counts as one.
+			people: busiestFirst(all),
 			line,
 			picks: picks.slice(0, PICKS)
 		});
@@ -365,7 +375,7 @@ export function summaryOf(
 	}
 
 	// The site's own order, so each room is where it always is: busiest first would put a run of
-	// arcade scores above a poll with a dozen comments, since a count weighs every thing alike.
+	// chat lines above a poll with a dozen comments, since a count weighs every thing alike.
 	const order = (room: RoomId) => ROOMS.findIndex((r) => r.id === room);
 	const rooms = parts.sort((a, b) => order(a.room) - order(b.room));
 

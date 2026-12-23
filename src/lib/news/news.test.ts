@@ -18,6 +18,8 @@ import {
 
 const ME = 'did:plc:me';
 const ADA = { id: 'did:plc:ada', name: 'Ada' };
+const BO = { id: 'did:plc:bo', name: 'Bo' };
+const CY = { id: 'did:plc:cy', name: 'Cy' };
 const YOU = { id: ME, name: 'You' };
 
 /** Noon UTC on 20 December 2026. */
@@ -142,11 +144,41 @@ describe('newsOf', () => {
 				at: NOW - 5 * H,
 				moved: at
 			},
-			{ id: 'a/m', by: ADA, text: 'still', x: 0, y: 0, color: 'data-2', at: NOW - 5 * H, moved: 0 }
+			{ id: 'c/m', by: CY, text: 'still', x: 0, y: 0, color: 'data-2', at: NOW - 5 * H, moved: 0 }
 		];
-		db.drawings = [{ id: 'a/d', by: ADA, at, strokes: [] }];
+		db.drawings = [{ id: 'b/d', by: BO, at, strokes: [] }];
 		// The vote on the old poll is not news; the comment is.
 		expect(news(db)).toEqual({ polls: 1, whiteboard: 2 });
+	});
+
+	it('counts each person once in the arcade, however many games they finished', () => {
+		const db = empty();
+		db.scores = [
+			{ id: 'a/1', game: 'reaction', value: 250, by: ADA, at: NOW - H / 2 },
+			{ id: 'a/2', game: 'reaction', value: 240, by: ADA, at: NOW - H / 3 },
+			{ id: 'a/3', game: 'circle', value: 90, by: ADA, at: NOW - H / 4 },
+			{ id: 'b/1', game: 'circle', value: 80, by: BO, at: NOW - H / 4 },
+			{ id: 'c/1', game: 'circle', value: 70, by: CY, at: NOW - 2 * H },
+			{ id: 'me/1', game: 'circle', value: 60, by: YOU, at: NOW - H / 4 }
+		];
+		expect(news(db)).toEqual({ arcade: 2 });
+		// Looked at between Ada's games: the later ones are new, and still one.
+		expect(news(db, () => NOW - 0.4 * H)).toEqual({ arcade: 2 });
+	});
+
+	it('counts each person once on the whiteboard, their drawings and notes together', () => {
+		const db = empty();
+		const at = NOW - H / 2;
+		db.drawings = [
+			{ id: 'a/1', by: ADA, at, strokes: [] },
+			{ id: 'a/2', by: ADA, at: NOW - H / 3, strokes: [] },
+			{ id: 'b/1', by: BO, at, strokes: [] }
+		];
+		db.notes = [
+			{ id: 'a/n', by: ADA, text: 'hi', x: 0, y: 0, color: 'data-1', at, moved: at },
+			{ id: 'c/n', by: CY, text: 'hey', x: 0, y: 0, color: 'data-1', at, moved: at }
+		];
+		expect(news(db)).toEqual({ whiteboard: 3 });
 	});
 
 	it('counts a new day’s question in the icebreakers, and the answers and replies to it', () => {
