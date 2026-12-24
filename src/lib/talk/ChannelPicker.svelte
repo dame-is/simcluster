@@ -8,13 +8,14 @@
 	import { talk } from './channels.svelte.ts';
 
 	/**
-	 * The chat room's name on a phone, which is also the way from one channel
-	 * to another (RoomShell's `heading`, src/lib/ui/RoomShell.svelte). In
-	 * another room's channel it is that room's name with "Chat" in small over
-	 * it, since the name by itself would be the room's own page. Pressed, it
-	 * unrolls the list of channels (./ChannelList.svelte) under the name, with
-	 * the way to the channel's room at its foot. After the name is how many
-	 * lines are new in the other channels, which the list says one by one.
+	 * The way from one channel to another on a phone: a button beside the chat
+	 * room's name (RoomShell's `beside`, src/lib/ui/RoomShell.svelte), on the
+	 * one line with it. In the room's own channel it says "Channels"; in
+	 * another room's it names that room, in the room's colour, so the heading
+	 * reads "Chat, Directory". Pressed, it unrolls the list of channels
+	 * (./ChannelList.svelte) under the heading, with the way to the channel's
+	 * room at its foot. On its corner is how many lines are new in the other
+	 * channels, which the list says one by one.
 	 *
 	 * A wide window has the list beside the log instead (src/routes/chat).
 	 */
@@ -22,6 +23,7 @@
 
 	const id = $props.id();
 	const room = $derived(roomOf(current));
+	const other = $derived(current !== MAIN);
 	const fresh = $derived(
 		CHANNELS.reduce((sum, channel) => sum + (channel === current ? 0 : talk.unseen(channel)), 0)
 	);
@@ -29,24 +31,31 @@
 	const hide = () => sheet?.hidePopover();
 </script>
 
-<h1 class="display" style:--room={room.color} style:--on-room={room.on}>
-	<button class="picker" type="button" popovertarget="{id}-pop">
+<button
+	class="btn chip"
+	data-size="small"
+	data-other={other || undefined}
+	type="button"
+	popovertarget="{id}-pop"
+	style:--room={room.color}
+	style:--on-room={room.on}
+>
+	{#if other}
 		<i class="swatch" aria-hidden="true"></i>
-		<span class="names">
-			{#if current !== MAIN}<span class="over mono">{roomOf(MAIN).name}</span>{/if}
-			<span class="name">{room.short ?? room.name}</span>
-		</span>
-		<svg class="chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" />
-		</svg>
-		{#if fresh}
-			<span class="fresh mono" aria-hidden="true"><Roll value={fresh > 99 ? '99+' : fresh} /></span>
-		{/if}
-		<span class="sr-only">
-			. Choose a channel{fresh ? `: ${fresh} new in the others` : ''}
-		</span>
-	</button>
-</h1>
+		<span class="sr-only">Channel: </span>
+		<span class="name">{room.short ?? room.name}</span>
+		<span class="sr-only">. Choose another</span>
+	{:else}
+		<span class="name">Channels</span>
+	{/if}
+	<svg class="chevron" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+		<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" />
+	</svg>
+	{#if fresh}
+		<span class="fresh mono" aria-hidden="true"><Roll value={fresh > 99 ? '99+' : fresh} /></span>
+		<span class="sr-only">, {fresh} new in the others</span>
+	{/if}
+</button>
 
 <div id="{id}-pop" class="sheet" popover bind:this={sheet}>
 	<div class="head">
@@ -56,7 +65,7 @@
 	<div class="scroll" {@attach fades}>
 		<ChannelList {current} onpick={hide} />
 	</div>
-	{#if current !== MAIN}
+	{#if other}
 		<div class="foot">
 			<a class="go" href={resolve(room.path)} onclick={hide}>
 				Go to {room.name}
@@ -74,96 +83,65 @@
 </div>
 
 <style>
-	h1 {
+	/* A small button, as the Chat button in another room's heading is, that gives way to who is here when the line is full. */
+	.chip {
+		position: relative;
+		gap: 4px;
 		min-width: 0;
-		font-size: 1.6rem;
-		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		padding-inline: 8px;
 	}
 
-	/* The whole height of the bar the name stands in, to be easy to press. */
-	.picker {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		/* As wide as the heading and the margins past it. */
-		max-width: calc(100% + 16px);
-		min-height: 44px;
-		margin: 0 -8px;
-		padding: 0 8px;
-		font: inherit;
-		letter-spacing: inherit;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-		background: none;
-		border: 0;
-		border-radius: var(--radius-control);
-		transition: background var(--motion-quick) var(--ease-soft);
-	}
-
-	h1:has(+ .sheet:popover-open) .picker {
-		background: color-mix(in srgb, var(--room) 12%, transparent);
+	/* Another room's channel: lit in that room's colour, as the channel open is in the list. */
+	.chip[data-other] {
+		background: color-mix(in srgb, var(--room) 16%, var(--bg-elevated));
+		border-color: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
 	}
 
 	.swatch {
 		flex: none;
-		width: 16px;
-		height: 16px;
+		width: 12px;
+		height: 12px;
 		background: var(--room);
-		border-radius: min(4px, var(--radius-control));
-	}
-
-	.names {
-		display: grid;
-		min-width: 0;
-	}
-
-	.over {
-		font-size: calc(0.75rem * var(--mono-scale));
-		font-weight: 600;
-		line-height: 1.2;
-		color: var(--text-secondary);
-	}
-
-	/* Under it the name is smaller, so the two are no taller than one name is, and a long one has room. */
-	.over + .name {
-		font-size: 1.25rem;
-		line-height: 1.2;
+		border-radius: min(3px, var(--radius-control));
 	}
 
 	.name {
+		min-width: 0;
 		overflow: hidden;
+		/* The button's line is as tall as its letters, which would cut the tails off them. */
+		line-height: 1.3;
 		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.chevron {
 		flex: none;
-		margin-left: -4px;
+		margin-inline: -2px;
 		color: var(--text-secondary);
 		transition: rotate var(--motion-quick) var(--ease-soft);
 	}
 
-	h1:has(+ .sheet:popover-open) .chevron {
+	.chip:has(+ .sheet:popover-open) .chevron {
 		rotate: 180deg;
 	}
 
-	/* How many lines are new in the other channels: in ink, since they can be in any room's. */
+	/* How many lines are new in the other channels, on the button's corner: in ink, since they can be in any room's. */
 	.fresh {
-		flex: none;
-		min-width: 1.6em;
-		margin-left: -4px;
-		padding: 2px 6px;
-		font-size: calc(0.8rem * var(--mono-scale));
+		position: absolute;
+		top: -6px;
+		right: -8px;
+		min-width: 1.7em;
+		padding: 2px 5px;
+		font-size: calc(0.72rem * var(--mono-scale));
 		font-weight: 600;
-		line-height: 1.5;
+		line-height: 1.3;
 		text-align: center;
 		color: var(--bg-primary);
 		background: var(--text-primary);
 		border-radius: var(--radius-pill);
+		box-shadow: 0 0 0 2px var(--bg-primary);
 	}
 
-	/* It unrolls downward out of the name, as who is here does out of the discs beside it (src/lib/floor/HereNow.svelte). */
+	/* It unrolls downward under the heading, as who is here does out of the discs beside it (src/lib/floor/HereNow.svelte). */
 	.sheet {
 		position: fixed;
 		inset: calc(var(--room-top) + 6px) var(--dock-gap) auto;
@@ -252,18 +230,7 @@
 		color: var(--text-tertiary);
 	}
 
-	/* The smallest phones need the swatch's width for the name, which is in the same colour. */
-	@media (max-width: 374px) {
-		.swatch {
-			display: none;
-		}
-	}
-
 	@media (hover: hover) {
-		.picker:hover {
-			background: color-mix(in srgb, var(--room) 12%, transparent);
-		}
-
 		.go:hover {
 			background: var(--bg-secondary);
 		}

@@ -94,6 +94,7 @@
 		channel,
 		place,
 		compact = false,
+		hugs = false,
 		head
 	}: {
 		channel: ChannelId;
@@ -101,6 +102,8 @@
 		place: Place;
 		/** Drawn small, in the chat over a room. */
 		compact?: boolean;
+		/** No taller than what has been said, where what it is in lets it be short: the chat room on a phone. */
+		hugs?: boolean;
 		/** Anything to put at the top, over the pins and the log. */
 		head?: Snippet;
 	} = $props();
@@ -711,6 +714,7 @@
 <section
 	class="channel"
 	data-compact={compact || undefined}
+	data-hugs={hugs || undefined}
 	data-dragging={dragging || undefined}
 	aria-label={channel === MAIN ? 'Messages' : `Messages in ${where}`}
 	style:--room={room.color}
@@ -1063,6 +1067,15 @@
 		height: 100%;
 		min-height: 0;
 		overflow: hidden;
+	}
+
+	/* No taller than its lines, and as tall as it is let be once there are more of them than fit. */
+	.channel[data-hugs] {
+		height: auto;
+	}
+
+	.channel[data-hugs] .window {
+		flex: 0 1 auto;
 	}
 
 	.pins {

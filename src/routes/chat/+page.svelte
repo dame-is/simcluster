@@ -18,7 +18,7 @@
 	/**
 	 * The chat room: every room's channel (src/lib/talk/channels.ts), one at
 	 * a time, with the list of them to switch between: beside the log, or on a
-	 * phone opened from the room's name (src/lib/talk/ChannelPicker.svelte).
+	 * phone opened from a button by the room's name (src/lib/talk/ChannelPicker.svelte).
 	 * The log itself, with its pins and its box, is src/lib/talk/Channel.svelte.
 	 *
 	 * The channel open is in the address (`?channel=polls`), so it can be
@@ -42,7 +42,7 @@
 </script>
 
 <RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={6}>
-	{#snippet heading()}<ChannelPicker current={channel} />{/snippet}
+	{#snippet beside()}<ChannelPicker current={channel} />{/snippet}
 
 	{#snippet bones()}
 		<div class="chat">
@@ -72,7 +72,12 @@
 	<div class="chat">
 		<div class="card log">
 			{#key channel}
-				<Channel {channel} place="chat" head={other && !display.phone ? channelHead : undefined} />
+				<Channel
+					{channel}
+					place="chat"
+					head={other && !display.phone ? channelHead : undefined}
+					hugs={display.phone}
+				/>
 			{/key}
 		</div>
 
@@ -109,7 +114,7 @@
 	</div>
 </RoomShell>
 
-<!-- Over another room's channel in a wide window: whose it is, who is in that room, and the way there. A phone has these in what the room's name opens. -->
+<!-- Over another room's channel in a wide window: whose it is, who is in that room, and the way there. A phone has these in what the button by the room's name opens. -->
 {#snippet channelHead()}
 	{#if other}
 		<div class="channel-head">
@@ -263,9 +268,9 @@
 
 	@media (max-width: 760px) {
 		/*
-		 * The log alone, which has the window from the room's name down to the dock (RoomShell's
-		 * `fill`), with what is typed nearest the thumb. The channels are a press on the name, and
-		 * who is here a press on the discs beside it.
+		 * The log alone, in the window from the room's name down to the dock (RoomShell's `fill`),
+		 * with what is typed nearest the thumb. The channels are a press on the button by the name,
+		 * and who is here a press on the discs past it.
 		 */
 		.chat {
 			flex: 1;
@@ -275,10 +280,23 @@
 			min-height: 0;
 		}
 
+		/*
+		 * The card is no taller than what has been said (Channel's `hugs`), and stands on the foot
+		 * of that window: a quiet channel is a short card just over the dock, with the paper over
+		 * it, and a busy one has the whole height and scrolls.
+		 */
 		.log {
-			align-self: stretch;
+			display: flex;
+			flex-direction: column;
+			align-self: end;
 			height: auto;
+			max-height: 100%;
 			min-height: 0;
+		}
+
+		/* Its bones have the whole height, as the room's own channel most often does. */
+		.chat > .card.log:has(> .bone-lines) {
+			align-self: stretch;
 		}
 
 		/* A phone's keyboard has no Shift and Enter to explain. */
