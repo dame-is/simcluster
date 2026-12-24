@@ -42,7 +42,7 @@ import {
 	RELAY_METHOD,
 	type AboutItem,
 	type Kind,
-	type NewsRoom,
+	type News,
 	type RelayItem,
 	type ReportItem
 } from './config.ts';
@@ -55,7 +55,7 @@ import {
 	unregister,
 	type Standing
 } from './registry.ts';
-import { newsRoom, relayItems, reportItems, type Written } from './relay.ts';
+import { newsOf, relayItems, reportItems, type Written } from './relay.ts';
 
 const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 
@@ -481,14 +481,14 @@ export class Push {
 		const session = account.session;
 		if (!session) return;
 		const about = relayItems(written, db, group.members ?? [], session.did);
-		const news = { why: 'news', room: newsRoom(written) } as const;
+		const news = { why: 'news', ...newsOf(written) } as const;
 		await this.#relay(session.did, [...about, news], Date.now());
 	}
 
 	/** The same for a room with a space of its own, where nothing is about anyone (Rainshare, Photos). */
-	async relayNews(room: NewsRoom) {
+	async relayNews(news: News) {
 		const did = account.session?.did;
-		if (did) await this.#relay(did, [{ why: 'news', room }], Date.now());
+		if (did) await this.#relay(did, [{ why: 'news', ...news }], Date.now());
 	}
 
 	/**

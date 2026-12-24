@@ -291,7 +291,7 @@
 			space.dismiss();
 			return;
 		}
-		void push.relayNews('rainshare');
+		void push.relayNews({ room: 'rainshare', what: 'ask' });
 		reset(draft.kind);
 		onasked(id);
 	}

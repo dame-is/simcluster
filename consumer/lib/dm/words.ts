@@ -2,9 +2,9 @@
  * What the Bluesky messages say (docs/messages.md), and what a reply to one
  * means. Pure, so it can be tested.
  *
- * Bluesky can read direct messages. So one says what happened and where, and
- * never who it was or what they wrote: the rooms are members-only, and so is
- * who is in them. A link to a line in the chat holds its writer's DID, so
+ * Bluesky can read direct messages. So one says what happened, where and how
+ * many times, and never who it was or what they wrote: the rooms are
+ * members-only, and so is who is in them. A link to a line in the chat holds its writer's DID, so
  * links stop at the room.
  */
 
@@ -21,6 +21,7 @@ import {
 	BACK_ROOM,
 	clip,
 	digest,
+	inChannel,
 	newIn,
 	reported,
 	sitePath,
@@ -40,11 +41,11 @@ export type ChatMessage = {
 	}[];
 };
 
-/** News from the queue (dm_take in consumer/sql/007_notice_kinds.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
+/** News from the queue (dm_take in consumer/sql/010_news_counts.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
 export type News =
 	| { kind: 'rooms'; why?: unknown; room?: unknown; path?: unknown }
 	| { kind: 'announcements'; text?: unknown; link?: unknown }
-	/** Rooms with something new, or with `every` a digest. */
+	/** Rooms with something new and how much, or with `every` a digest. */
 	| ({ kind: 'news' } & Missed);
 
 /** The most a message says before it leaves the rest to the site. Bluesky takes 1,000 characters. */
@@ -71,16 +72,22 @@ function put(pieces: Piece[]): ChatMessage {
 
 const link = (uri: string): Piece => ({ text: uri.replace(/^https?:\/\//, ''), uri });
 
+/** The channel of the chat that a line's address names, or null for the chat's own. */
+function channelIn(path: unknown): string | null {
+	const query = typeof path === 'string' ? path.split('#')[0].split('?')[1] : undefined;
+	const channel = new URLSearchParams(query).get('channel');
+	return channel && /^[a-z0-9-]{1,32}$/.test(channel) ? channel : null;
+}
+
 /** The room something happened in, as a link that says nothing of whose it was. */
 export function roomLink(room: unknown, path: unknown): string {
 	if (room === 'polls' || room === 'icebreakers') return `${SITE}/${room}`;
 	if (room !== 'chat' && room !== 'forum') return `${SITE}/notifications`;
-	const query = typeof path === 'string' ? path.split('#')[0].split('?')[1] : undefined;
-	const channel = new URLSearchParams(query).get('channel');
-	return `${SITE}/chat${channel && /^[a-z0-9-]{1,32}$/.test(channel) ? `?channel=${channel}` : ''}`;
+	const channel = channelIn(path);
+	return `${SITE}/chat${channel ? `?channel=${channel}` : ''}`;
 }
 
-function said(why: RelayReason, room: unknown, times: number): string | null {
+function said(why: RelayReason, room: unknown, path: unknown, times: number): string | null {
 	const more = times > 1 ? ` ${times} times` : '';
 	const where =
 		room === 'polls'
@@ -89,10 +96,10 @@ function said(why: RelayReason, room: unknown, times: number): string | null {
 				? 'in Icebreakers'
 				: room === 'forum'
 					? 'in the forum'
-					: 'in the chat';
+					: `in ${inChannel(channelIn(path))}`;
 	switch (why) {
 		case 'call':
-			return `You were called to the chat${more}`;
+			return `You were called to ${inChannel(channelIn(path))}${more}`;
 		case 'mention':
 			return `You were mentioned${more} ${where}`;
 		case 'reply':
@@ -110,9 +117,13 @@ function said(why: RelayReason, room: unknown, times: number): string | null {
 
 /** One message with everything waiting for someone, or null when there is nothing in it to say. */
 export function newsMessage(items: readonly News[]): ChatMessage | null {
-	const counted = new Map<string, { why: RelayReason; room: unknown; uri: string; n: number }>();
+	const counted = new Map<
+		string,
+		{ why: RelayReason; room: unknown; path: unknown; uri: string; n: number }
+	>();
 	const announced: Piece[][] = [];
 	const rooms: unknown[] = [];
+	const counts: Record<string, number> = {};
 	const digests: Piece[][] = [];
 	for (const item of items) {
 		if (item.kind === 'announcements') {
@@ -138,25 +149,32 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 		}
 		if (item.kind === 'news') {
 			if (Array.isArray(item.rooms)) rooms.push(...item.rooms);
+			for (const [what, n] of Object.entries(item.about ?? {}))
+				if (typeof n === 'number') counts[what] = (counts[what] ?? 0) + n;
 			continue;
 		}
 		const why = item.why as RelayReason;
-		if (!RELAY_REASONS.includes(why) || !said(why, item.room, 1)) continue;
+		if (!RELAY_REASONS.includes(why) || !said(why, item.room, item.path, 1)) continue;
 		// Every report is read in one place, so it is counted by the room it was in.
 		const report = why === 'report';
 		const uri = report ? SITE + BACK_ROOM : roomLink(item.room, item.path);
 		const key = `${why} ${report ? item.room : uri}`;
 		const same = counted.get(key);
 		if (same) same.n++;
-		else counted.set(key, { why, room: item.room, uri, n: 1 });
+		else counted.set(key, { why, room: item.room, path: item.path, uri, n: 1 });
 	}
-	const fresh = newIn(rooms);
 	const lines = [
 		...[...counted.values()]
 			.sort((a, b) => RELAY_REASONS.indexOf(a.why) - RELAY_REASONS.indexOf(b.why))
-			.map(({ why, room, uri, n }): Piece[] => [{ text: `${said(why, room, n)}: ` }, link(uri)]),
+			.map(({ why, room, path, uri, n }): Piece[] => [
+				{ text: `${said(why, room, path, n)}: ` },
+				link(uri)
+			]),
 		...announced,
-		...(fresh ? [[{ text: `${fresh.words}: ` }, link(SITE + fresh.path.replace(/^\/$/, ''))]] : []),
+		...newIn(rooms, counts).map(({ words, path }): Piece[] => [
+			{ text: `${words}: ` },
+			link(SITE + path.replace(/^\/$/, ''))
+		]),
 		...digests
 	];
 	if (!lines.length) return null;

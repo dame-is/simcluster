@@ -8,12 +8,14 @@
 
 import {
 	MOST_BODY,
+	CHANNELS,
 	MOST_TITLE,
 	NEWS_ROOMS,
 	RELAY_REASONS,
 	RELAY_ROOMS,
 	REPORT_ROOMS,
 	SITE,
+	type NEWS_THINGS,
 	type NewsRoom,
 	type PushMessage,
 	type RelayReason,
@@ -266,27 +268,125 @@ const NEWS_WORDS: Record<NewsRoom, string> = {
 
 const AND = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
+/** How each thing is said, one and several, or without a number, and where it is when that doesn't say. */
+const THINGS: {
+	[R in keyof typeof NEWS_THINGS]: {
+		things: Record<(typeof NEWS_THINGS)[R][number], [one: string, more: string] | string>;
+		where: string;
+	};
+} = {
+	polls: {
+		things: { poll: ['poll', 'polls'], comment: ['comment on a poll', 'comments on polls'] },
+		where: ''
+	},
+	icebreakers: {
+		things: { answer: ['answer', 'answers'], reply: ['reply', 'replies'] },
+		where: ' in Icebreakers'
+	},
+	// Every few strokes are a drawing and every go is a score, so a number of either would say more
+	// than there is. Home counts these two rooms by person for the same reason (src/lib/news/news.ts).
+	whiteboard: {
+		things: { note: ['note', 'notes'], drawing: 'drawings' },
+		where: ' on the whiteboard'
+	},
+	arcade: { things: { score: 'scores' }, where: ' in the arcade' },
+	photos: { things: { album: ['album', 'albums'] }, where: ' in Photos' },
+	rainshare: { things: { ask: ['ask', 'asks'] }, where: ' on Rainshare' }
+};
+
+const count = (counts: unknown, key: string): number => {
+	const n = counts && typeof counts === 'object' ? (counts as Record<string, unknown>)[key] : 0;
+	return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+};
+
+/** The room's channel in a sentence, as the site has it (channelName in src/lib/talk/channels.ts). */
+export const inChannel = (channel: string | null): string =>
+	channel && channel !== 'chat' && Object.hasOwn(CHANNELS, channel)
+		? `the ${CHANNELS[channel]} chat`
+		: 'the chat';
+
+export type Fresh = { words: string; path: string };
+
+/** "6 new messages in the chat and 2 in the Polls chat": its own channel first, then the busiest. */
+function newLines(counts: unknown): Fresh | null {
+	const by = Object.keys(CHANNELS)
+		.map((channel) => ({ channel, n: count(counts, `chat:${channel}`) }))
+		.filter(({ n }) => n)
+		.sort((a, b) => Number(b.channel === 'chat') - Number(a.channel === 'chat') || b.n - a.n);
+	if (!by.length) return null;
+	const named = by.length > 3 ? by.slice(0, 2) : by;
+	const rest = by.slice(named.length);
+	const parts = named.map(
+		({ channel, n }, i) =>
+			`${n}${i ? '' : n === 1 ? ' new message' : ' new messages'} in ${inChannel(channel)}`
+	);
+	if (rest.length)
+		parts.push(`${rest.reduce((sum, { n }) => sum + n, 0)} in ${rest.length} other channels`);
+	const only = by.length === 1 && by[0].channel !== 'chat' ? `?channel=${by[0].channel}` : '';
+	return { words: AND.format(parts), path: `/chat${only}` };
+}
+
+/** "1 new poll and 3 new comments on polls", or null when what is new there wasn't said. */
+function newThings(room: NewsRoom, counts: unknown): Fresh | null {
+	if (room === 'chat') return newLines(counts);
+	const { things, where } = THINGS[room];
+	const parts = Object.entries<[string, string] | string>(things).flatMap(([what, words]) => {
+		const n = count(counts, `${room}:${what}`);
+		if (!n) return [];
+		return [typeof words === 'string' ? `new ${words}` : `${n} new ${words[n === 1 ? 0 : 1]}`];
+	});
+	if (!parts.length) return null;
+	const said = AND.format(parts) + where;
+	return { words: said[0].toUpperCase() + said.slice(1), path: `/${room}` };
+}
+
+const roomsNamed = (rooms: readonly NewsRoom[]) =>
+	`New in ${AND.format(rooms.map((room) => NEWS_WORDS[room]))}`;
+
 /**
- * "New in the chat and the polls", and where to go for it: the room, or Home,
- * which says what is new in each, when there are several. Null for no room
- * the site has news from. How much there is isn't said: only members whose
- * sign-in lets the site say so are counted, so a number could be wrong.
+ * What is new in these rooms, and where to go for it: for each its own words
+ * and page, then together any where all that is known is that there is
+ * something ("New in the chat and the polls", which opens Home), as from a
+ * page left open since before the site said what. Nobody's name, and nothing
+ * of what they wrote. Empty for no room the site has news from.
+ *
+ * A number can be less than there is: only what is written by members whose
+ * sign-in lets the site say so is counted.
  */
-export function newIn(rooms: readonly unknown[]): { words: string; path: string } | null {
+export function newIn(rooms: readonly unknown[], counts?: unknown): Fresh[] {
 	const known = NEWS_ROOMS.filter((room) => rooms.includes(room));
-	if (!known.length) return null;
+	const said = known.map((room) => newThings(room, counts));
+	const rest = known.filter((_, i) => !said[i]);
+	return [
+		...said.filter((it) => it !== null),
+		...(rest.length
+			? [{ words: roomsNamed(rest), path: rest.length === 1 ? `/${rest[0]}` : '/' }]
+			: [])
+	];
+}
+
+export function newsPush(
+	rooms: readonly unknown[],
+	counts?: unknown,
+	now = Date.now()
+): PushMessage | null {
+	const fresh = newIn(rooms, counts);
+	if (!fresh.length) return null;
+	const about = { tag: 'rooms:news', at: now };
+	if (fresh.length === 1) return { title: fresh[0].words, url: fresh[0].path, ...about };
 	return {
-		words: `New in ${AND.format(known.map((room) => NEWS_WORDS[room]))}`,
-		path: known.length === 1 ? `/${known[0]}` : '/'
+		title: roomsNamed(NEWS_ROOMS.filter((room) => rooms.includes(room))),
+		body: `${fresh.map(({ words }) => words).join('. ')}.`,
+		url: '/',
+		...about
 	};
 }
 
-export function newsPush(rooms: readonly unknown[], now = Date.now()): PushMessage | null {
-	const fresh = newIn(rooms);
-	return fresh && { title: fresh.words, url: fresh.path, tag: 'rooms:news', at: now };
-}
-
-/** What someone has missed, as room_news_take in 007_notice_kinds.sql gives it. */
+/**
+ * What someone has missed, as room_news_take in 010_news_counts.sql gives it.
+ * `about` counts what is about them (`replies`) and what is new in the rooms
+ * (`polls:comment`).
+ */
 export type Missed = { every?: unknown; rooms?: unknown; about?: unknown };
 
 const ABOUT_THEM: [kind: string, one: string, more: string][] = [
@@ -297,18 +397,15 @@ const ABOUT_THEM: [kind: string, one: string, more: string][] = [
 
 /**
  * A digest: its name, and a line for each kind of thing about them that they
- * weren't told of at the time, then the rooms with something new. Null when
+ * weren't told of at the time, then what is new in the rooms. Null when
  * there is nothing to say.
  */
 export function digest({ every, rooms, about }: Missed): { name: string; lines: string[] } | null {
-	const counts = (about && typeof about === 'object' ? about : {}) as Record<string, unknown>;
 	const lines = ABOUT_THEM.flatMap(([kind, one, more]) => {
-		const n = counts[kind];
-		if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return [];
-		return [`${n} ${n === 1 ? one : more}`];
+		const n = count(about, kind);
+		return n ? [`${n} ${n === 1 ? one : more}`] : [];
 	});
-	const fresh = newIn(Array.isArray(rooms) ? rooms : []);
-	if (fresh) lines.push(fresh.words);
+	lines.push(...newIn(Array.isArray(rooms) ? rooms : [], about).map(({ words }) => words));
 	return lines.length
 		? { name: every === 'day' ? 'Your daily digest' : 'Your weekly digest', lines }
 		: null;
