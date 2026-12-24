@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { REASONS, type ReasonType } from '#lib/atproto/moderation.ts';
+	import { push } from '#lib/push/push.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
 
@@ -12,6 +14,11 @@
 	 * it in the back room's queue. On a screen too short for it, the form
 	 * scrolls inside its box and fades where there is more
 	 * (src/lib/ui/fades.ts).
+	 *
+	 * Once it is sent, the site has the moderators who asked told that there
+	 * is a report (src/lib/push/push.svelte.ts). Where the member's sign-in
+	 * doesn't allow that, the report is in the queue all the same, and they are
+	 * offered the permission.
 	 */
 
 	const uid = $props.id();
@@ -82,9 +89,28 @@
 			{#if sent}
 				<h2 id="{uid}-title">Sent</h2>
 				<p>Your report went to the group’s admins and moderators. Thank you for telling them.</p>
-				<button class="btn done" data-kind="primary" type="button" onclick={() => dialog?.close()}>
-					OK
-				</button>
+				{#if account.pushing === 'no' && push.untoldReport}
+					<p class="small muted">
+						They’ll see it the next time they look. The site can also notify them now, if you allow
+						that at {account.server ?? 'your server'}.
+					</p>
+				{/if}
+				<div class="row">
+					{#if account.pushing === 'no' && push.untoldReport}
+						<button
+							class="btn"
+							data-kind="quiet"
+							type="button"
+							disabled={account.busy}
+							onclick={() => account.allowPushing()}
+						>
+							Notify them now
+						</button>
+					{/if}
+					<button class="btn" data-kind="primary" type="button" onclick={() => dialog?.close()}>
+						OK
+					</button>
+				</div>
 			{:else}
 				<form onsubmit={send}>
 					<h2 id="{uid}-title">Report {open.current.what}</h2>
@@ -243,9 +269,5 @@
 		display: flex;
 		gap: 8px;
 		justify-content: flex-end;
-	}
-
-	.done {
-		justify-self: end;
 	}
 </style>

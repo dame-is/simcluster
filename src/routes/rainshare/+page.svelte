@@ -5,12 +5,13 @@
 	import { page } from '$app/state';
 	import { access, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { GROUP } from '#lib/atproto/config.ts';
+	import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import {
 		changed,
 		httpLink,
@@ -385,6 +386,15 @@
 						<div class="head">
 							<span class="pill" data-status={open.status}>{STATUS_WORDS[open.status]}</span>
 							{#if open.mine}<span class="small muted">You asked</span>{/if}
+							<ModMenu
+								class="by-more"
+								collection={RAINSHARE.collections.seed}
+								id={open.id}
+								uri={open.uri}
+								by={by(open.repo)}
+								what="this ask"
+								link={linkTo(open.id)}
+							/>
 						</div>
 						<h2 class="display">{open.value.title}</h2>
 						<div class="by">
@@ -455,6 +465,14 @@
 											{#if accepted.has(d.uri)}
 												<span class="pill" data-status="done">This did it</span>
 											{/if}
+											<ModMenu
+												class="by-more"
+												collection={RAINSHARE.collections.delivery}
+												id="{d.repo}/{d.rkey}"
+												uri={d.uri}
+												by={by(d.repo)}
+												what="this work"
+											/>
 										</div>
 										{#if href}
 											<a class="out" {href} rel="noopener noreferrer">{href}</a>
@@ -496,6 +514,15 @@
 										>
 											Delete
 										</button>
+									{:else}
+										<ModMenu
+											class="by-more"
+											collection={RAINSHARE.collections.comment}
+											id="{c.repo}/{c.rkey}"
+											uri={c.uri}
+											by={by(c.repo)}
+											what="this comment"
+										/>
 									{/if}
 								</div>
 								<p class="text">{String(c.value.text)}</p>
@@ -965,6 +992,12 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+	}
+
+	/* The "…", at the far end of the line it is on. */
+	.head :global(.by-more),
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	.facts {

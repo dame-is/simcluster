@@ -60,7 +60,7 @@ Under each of their own announcements an announcer has "Take down", which asks o
 
 ## The rooms
 
-Nothing is fetched or written for these. Every member's browser already reads the rooms' records (src/lib/data/store.svelte.ts), so each works out its own notifications from them (`src/lib/notifications/group.ts`).
+Nothing is fetched or written for these, but for the line about reports. Every member's browser already reads the rooms' records (src/lib/data/store.svelte.ts), so each works out its own notifications from them (`src/lib/notifications/group.ts`).
 
 About you, and counted on the bell:
 
@@ -76,6 +76,8 @@ About you, and counted on the bell:
 - someone calling you to a room's chat with @@ and your handle, which reads "called you to the Arcade chat" (or "to the chat", for the Chat room's own) rather than "mentioned you"
 
 A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. A line of chat that replies to you and mentions or calls you counts as the mention or the call. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under. A reply under an icebreaker answer is ranked the same way: a mention (even under your own answer), then a reply to your reply, then a reply to your answer. A notification about an answer opens its question at that answer, and one about a reply under an answer opens it at that reply, opening whatever it is folded under.
+
+For an admin or moderator signed in as the group, one more line, listed but not counted: "Something has been reported", or how many things, which opens the back room. It has the reports nobody has resolved, read from the group's host every five minutes while the tab is in front and every fifteen while it isn't (`src/lib/moderation/waiting.svelte.ts`), and it goes once they are dealt with. Being alerted to them is for each moderator to choose. Someone not signed in as the group doesn't have it, since only the group can read the queue: a push or a Bluesky DM can tell them, if they tick it ([push.md](push.md#reports)).
 
 From around the group, listed but not counted: new threads and new polls by other people. A new thread that mentions you is about you instead.
 
@@ -153,6 +155,7 @@ src/lib/notifications/
   NoteRow.svelte               one notification
   NoteList.svelte              the list, as the panel and the page show it
   NoteFilter.svelte            All, Announcements
+src/lib/moderation/waiting.ts  reports waiting in the back room, as a notification (waitingNote)
 src/lib/away/away.ts           the time away as a notification, for a member who chose that (awayNote)
 src/lib/ui/Header.svelte       the bell and its panel
 src/routes/notifications/      the page, and the announcement form

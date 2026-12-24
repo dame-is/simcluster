@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
 import { groupNotes } from '#lib/notifications/group.ts';
-import { newsRoom, relayItems, type Written } from './relay.ts';
+import { COLLECTIONS, GRAIN, REDTHAT } from '#lib/atproto/config.ts';
+import { uriOf } from '#lib/atproto/records.ts';
+import { newsRoom, relayItems, reportItems, type Written } from './relay.ts';
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -189,5 +191,51 @@ describe('who a write in the rooms tells', () => {
 				if (item) expect(item.path).toBe(bell[0].href);
 			}
 		}
+	});
+});
+
+describe('who a report tells', () => {
+	const roles = (did: string, ...held: string[]) => ({ did, roles: ['member', ...held] });
+	const DI = 'did:plc:di';
+	const all = [roles(ADA, 'admin'), roles(BO), roles(CY, 'moderator'), roles(DI, 'guest')];
+	const line = uriOf(BO, COLLECTIONS.message, '3lbcdefghij2a');
+	const tell = (subject: string, href: string | null, me = DI, members = all) =>
+		reportItems({ subject, href }, members, me, now);
+
+	it('tells the admins and moderators that there is one and where, and nothing of what', () => {
+		const items = tell(line, '/chat?channel=art');
+		expect(items.map(({ to }) => to)).toEqual([ADA, CY]);
+		for (const { ref, why, room, path, ...rest } of items) {
+			expect([why, room, path]).toEqual(['report', 'chat', '/backroom']);
+			expect(ref).toMatch(/^did:plc:di\/[2-7a-z]{13}$/);
+			expect(Object.keys(rest)).toEqual(['to']);
+		}
+		expect(JSON.stringify(items)).not.toContain('3lbcdefghij2a');
+		expect(JSON.stringify(items)).not.toContain(BO);
+	});
+
+	it('leaves out whoever the report is about, and whoever made it', () => {
+		const theirs = uriOf(ADA, COLLECTIONS.message, '3lbcdefghij2a');
+		expect(tell(theirs, '/chat').map(({ to }) => to)).toEqual([CY]);
+		expect(tell(CY, null).map(({ to }) => to)).toEqual([ADA]);
+		const album = `${GRAIN.space}/${ADA}/${GRAIN.collections.gallery}/1`;
+		expect(tell(album, null).map(({ to }) => to)).toEqual([CY]);
+		expect(tell(line, '/chat', ADA).map(({ to }) => to)).toEqual([CY]);
+		expect(tell(theirs, '/chat', CY)).toEqual([]);
+	});
+
+	it('names the room by the space it is in or its page, and the group for anything else', () => {
+		const room = (subject: string, href: string | null) => tell(subject, href)[0].room;
+		expect(room(`${GRAIN.space}/${BO}/${GRAIN.collections.comment}/1`, null)).toBe('photos');
+		expect(room(`${REDTHAT.space}/${BO}/${REDTHAT.collections.post}/1`, null)).toBe('redthat');
+		expect(room(uriOf(BO, COLLECTIONS.score, '1'), '/arcade/snake')).toBe('arcade');
+		expect(room(uriOf(BO, COLLECTIONS.reply, '1'), '/polls?poll=x')).toBe('polls');
+		expect(room(uriOf(BO, COLLECTIONS.reply, '1'), null)).toBe('backroom');
+		expect(room(BO, null)).toBe('backroom');
+	});
+
+	it('tells twenty at most', () => {
+		const many = Array.from({ length: 30 }, (_, i) => roles(`did:plc:m${i}`, 'moderator'));
+		expect(tell(line, '/chat', DI, many)).toHaveLength(20);
 	});
 });

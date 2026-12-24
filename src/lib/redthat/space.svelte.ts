@@ -12,7 +12,7 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import { keyOf } from '#lib/atproto/addresses.ts';
-import { GROUP, LABEL, REDTHAT } from '#lib/atproto/config.ts';
+import { GROUP, REDTHAT } from '#lib/atproto/config.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
 import { pictureType } from '#lib/atproto/pictures.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
@@ -29,19 +29,13 @@ import {
 	voteRecord,
 	type Community,
 	type Direction,
-	type Raw,
 	type Tally
 } from './community.ts';
-
-/** How long a label written from here is kept over what a pull says. */
-const PENDING_MS = 40_000;
 
 /** What a write hands back: the record's id in the room, its address, and its CID. */
 export type Written = { id: string; uri: string; cid: string };
 
 export class RedthatSpace extends Pool {
-	/** The group's labels written from here and not yet pulled back: kept over what a pull says until then. */
-	#pending = new Map<string, Raw | null>();
 	/** Pictures fetched this visit, as addresses the page can show, by `repo cid`. */
 	#pictures = new Map<string, Promise<string | null>>();
 	#urls: string[] = [];
@@ -82,17 +76,6 @@ export class RedthatSpace extends Pool {
 		for (const url of this.#urls) URL.revokeObjectURL(url);
 		this.#urls = [];
 		this.#pictures.clear();
-	}
-
-	protected override pulled(repo: string) {
-		if (repo === GROUP.did) this.#reapply();
-	}
-
-	#reapply() {
-		for (const [key, raw] of this.#pending) {
-			if (raw) this.recs.set(key, raw);
-			else this.recs.delete(key);
-		}
 	}
 
 	/* ── Writing, as the signed-in member ── */
@@ -248,39 +231,5 @@ export class RedthatSpace extends Pool {
 			this.#pictures.set(key, got);
 		}
 		return got;
-	}
-
-	/**
-	 * Write one of the group's labels in the space (`record`), or delete it
-	 * (null), as the group: shown at once, and kept until a pull has it.
-	 * `send` makes the request, as the group (src/lib/atproto/moderation.svelte.ts).
-	 */
-	async asGroup(
-		rkey: string,
-		record: Record<string, unknown> | null,
-		send: () => Promise<unknown>
-	) {
-		const key = keyOf(GROUP.did, LABEL, rkey);
-		const before = this.recs.get(key) ?? null;
-		const raw: Raw | null = record
-			? { repo: GROUP.did, collection: LABEL, rkey, value: record, cid: '' }
-			: null;
-		this.#pending.set(key, raw);
-		this.#reapply();
-		this.opening.show();
-		try {
-			await send();
-			this.refresh();
-			// By then a pull has had it back from the group's repo, and it needn't be held over one.
-			setTimeout(() => {
-				if (this.#pending.get(key) === raw) this.#pending.delete(key);
-			}, PENDING_MS);
-		} catch (e) {
-			if (this.#pending.get(key) === raw) this.#pending.delete(key);
-			if (before) this.recs.set(key, before);
-			else this.recs.delete(key);
-			this.opening.show();
-			throw e;
-		}
 	}
 }

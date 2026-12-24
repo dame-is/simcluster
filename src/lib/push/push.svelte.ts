@@ -19,6 +19,8 @@
  * was in for whoever asked for everything there, under the same permission.
  * Where their sign-in doesn't have it, who wasn't told is kept
  * (`untold`), and AskToTell.svelte offers to allow it under what they wrote.
+ * A report of theirs is passed on to the group's admins and moderators the
+ * same way, and the report form offers it (`untoldReport`).
  */
 
 import { access } from '#lib/atproto/access.svelte.ts';
@@ -41,7 +43,8 @@ import {
 	type AboutItem,
 	type Kind,
 	type NewsRoom,
-	type RelayItem
+	type RelayItem,
+	type ReportItem
 } from './config.ts';
 import { isApple, keyBytes, madeWith, reach, type Reach } from './device.ts';
 import {
@@ -52,7 +55,7 @@ import {
 	unregister,
 	type Standing
 } from './registry.ts';
-import { newsRoom, relayItems, type Written } from './relay.ts';
+import { newsRoom, relayItems, reportItems, type Written } from './relay.ts';
 
 const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 
@@ -62,6 +65,8 @@ const TYING = 'simcluster:push-tying';
 const OWED = 'simcluster:push-owed';
 /** Who wasn't told of a line because the writer's sign-in doesn't allow it, kept in this tab while they go and allow it. */
 const UNTOLD = 'simcluster:push-untold';
+/** The same, for something they reported. */
+const UNTOLD_REPORT = 'simcluster:push-untold-report';
 /** Set for someone who would rather not be asked about it again under what they write. */
 const DONT_ASK = 'simcluster:push-dont-ask';
 /** How long to wait before each further try at a relay that failed. */
@@ -104,13 +109,13 @@ function owed(set?: string | null): string | null {
 }
 
 /** People still to be told of something, and of whose. No words: a relay has none. */
-type Untold = { did: string; at: number; items: AboutItem[] };
+type Untold = { did: string; at: number; items: (AboutItem | ReportItem)[] };
 
-function untoldKept(set?: Untold | null): Untold | null {
+function untoldKept(key: string, set?: Untold | null): Untold | null {
 	try {
-		if (set) sessionStorage.setItem(UNTOLD, JSON.stringify(set));
-		else if (set === null) sessionStorage.removeItem(UNTOLD);
-		const kept = JSON.parse(sessionStorage.getItem(UNTOLD) ?? 'null') as Untold | null;
+		if (set) sessionStorage.setItem(key, JSON.stringify(set));
+		else if (set === null) sessionStorage.removeItem(key);
+		const kept = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Untold | null;
 		return kept && typeof kept.did === 'string' && Array.isArray(kept.items) ? kept : null;
 	} catch {
 		return null;
@@ -457,6 +462,7 @@ export class Push {
 	async signedOut(did: string) {
 		if (this.#relayProof?.did === did) this.#relayProof = null;
 		this.#keepUntold(null);
+		this.#keepUntoldReport(null);
 		// Looked at already, and not subscribed: there is nothing to let go.
 		if (!this.#sub && this.state !== 'unknown') return;
 		owed(did);
@@ -485,6 +491,20 @@ export class Push {
 		if (did) await this.#relay(did, [{ why: 'news', room }], Date.now());
 	}
 
+	/**
+	 * This member has reported something, and the group's host has it: ask for
+	 * the group's admins and moderators to be told that there is a report. The
+	 * report stands whatever comes of this.
+	 */
+	async relayReport(report: { subject: string; href: string | null }) {
+		const did = account.session?.did;
+		if (!did) return;
+		const at = Date.now();
+		if (!group.members) await group.loadMembers();
+		const items = reportItems(report, group.members ?? [], did, at);
+		if (items.length) await this.#relay(did, items, at);
+	}
+
 	/** Say that this member is on the site, so that nothing they could have seen in a room is sent (here.svelte.ts). */
 	async sayHere() {
 		const did = account.session?.did;
@@ -496,6 +516,8 @@ export class Push {
 	 * doesn't allow it: empty when there is nobody, or they said not to ask.
 	 */
 	untold = $state.raw<readonly AboutItem[]>([]);
+	/** Whether the group's moderators weren't told of what this member reported last, because their sign-in doesn't allow it. */
+	untoldReport = $state(false);
 
 	/** They would rather not be asked: Notifications under Settings still offers it. */
 	dontAsk() {
@@ -504,25 +526,35 @@ export class Push {
 	}
 
 	#keepUntold(kept: Untold | null) {
-		untoldKept(kept);
-		this.untold = kept?.items ?? [];
+		untoldKept(UNTOLD, kept);
+		this.untold = (kept?.items ?? []).filter((item) => item.why !== 'report');
 	}
 
-	/** Back from allowing it: whoever wasn't told of a line in the last few minutes is told now. */
+	#keepUntoldReport(kept: Untold | null) {
+		untoldKept(UNTOLD_REPORT, kept);
+		this.untoldReport = !!kept;
+	}
+
+	/** Back from allowing it: whoever wasn't told of a line or a report in the last few minutes is told now. */
 	async #tellUntold() {
 		const did = account.session?.did;
-		const kept = untoldKept();
-		if (!did || !kept || account.pushing === 'no') return;
+		if (!did || account.pushing === 'no') return;
+		const waiting = [untoldKept(UNTOLD), untoldKept(UNTOLD_REPORT)];
 		this.#keepUntold(null);
-		if (kept.did === did && Date.now() - kept.at < RELAY_FRESH_MS)
-			await this.#relay(did, kept.items, kept.at);
+		this.#keepUntoldReport(null);
+		for (const kept of waiting) {
+			if (kept?.did === did && Date.now() - kept.at < RELAY_FRESH_MS)
+				await this.#relay(did, kept.items, kept.at);
+		}
 	}
 
 	/** Send a relay, trying again a little later when it fails for a reason that may pass. */
 	async #relay(did: string, items: RelayItem[], at: number) {
 		const untold = () => {
-			const about = items.filter((item): item is AboutItem => 'to' in item);
-			if (about.length && !dontAsk()) this.#keepUntold({ did, items: about, at });
+			const about = items.filter((item): item is AboutItem | ReportItem => 'to' in item);
+			if (!about.length) return;
+			if (about[0].why === 'report') this.#keepUntoldReport({ did, items: about, at });
+			else if (!dontAsk()) this.#keepUntold({ did, items: about, at });
 		};
 		for (let tried = 0; account.session?.did === did; tried++) {
 			if (account.pushing === 'no') return untold();

@@ -61,7 +61,8 @@ export function warning({ words, player }: Pick<Stake, 'words' | 'player'>): str
 /**
  * Where the tab keeps, while a page is loaded for a new version, which
  * version it left and where it was. The script under the splash in
- * src/app.html looks for it by the same name, to say what is loading.
+ * src/app.html looks for it by the same name, to say what is loading, and
+ * leaves one itself when the page is too old to start (src/lib/ui/splash.ts).
  */
 export const LEFT = 'simcluster:new-version';
 

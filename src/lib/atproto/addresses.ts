@@ -21,15 +21,20 @@ export const idOf = (repo: string, rkey: string) => `${repo}/${rkey}`;
 export const uriOf = (repo: string, collection: string, rkey: string) =>
 	`${ROOMS_SPACE}/${repo}/${collection}/${rkey}`;
 
-/** The repo, collection and key a URI in the rooms space points at; null for anything else. */
-export function parseUri(uri: string): { repo: string; collection: string; rkey: string } | null {
-	const prefix = `${ROOMS_SPACE}/`;
+export type Address = { repo: string; collection: string; rkey: string };
+
+/** The repo, collection and key a URI in this space points at; null for anything else. */
+export function parseIn(space: string, uri: string): Address | null {
+	const prefix = `${space}/`;
 	if (!uri.startsWith(prefix)) return null;
 	const parts = uri.slice(prefix.length).split('/');
 	if (parts.length !== 3 || parts.some((part) => !part)) return null;
 	const [repo, collection, rkey] = parts;
 	return repo.startsWith('did:') ? { repo, collection, rkey } : null;
 }
+
+/** The repo, collection and key a URI in the rooms space points at; null for anything else. */
+export const parseUri = (uri: string): Address | null => parseIn(ROOMS_SPACE, uri);
 
 export function uriOfId(collection: string, id: string): string | null {
 	const at = id.lastIndexOf('/');
