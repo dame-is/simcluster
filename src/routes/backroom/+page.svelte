@@ -225,6 +225,12 @@
 						</div>
 					{/if}
 				{/if}
+				<p class="small muted">
+					To be told when a report comes in, by Bluesky message or on this device, tick “Reports
+					from members” under <a href={resolve('/settings/notifications')}>
+						Notifications in Settings
+					</a>.
+				</p>
 			</section>
 		{/if}
 

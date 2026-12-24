@@ -599,6 +599,23 @@ describe('what a push from the rooms says', () => {
 		expect(relayMessage(answered, 'a.b')!.title).toBe('@a.b replied to your answer');
 	});
 
+	it('says that something was reported and where, never who by, and opens the back room', () => {
+		const report = { ...row, why: 'report', room: 'photos', path: '/backroom' };
+		expect(relayMessage(report, 'ada.example.com', 5)).toEqual({
+			title: 'Something was reported in Photos',
+			url: '/backroom',
+			tag: 'reports',
+			at: 5
+		});
+		for (const room of names.REPORT_ROOMS) {
+			const { title, url } = relayMessage({ ...report, room, path: '/chat#line-x' }, 'ada.b')!;
+			expect(title).toMatch(/^Something was reported (in|on) /);
+			expect(title).not.toContain('ada');
+			expect(url).toBe('/backroom');
+		}
+		expect(relayMessage({ ...report, room: 'attic' }, 'a.b')).toBeNull();
+	});
+
 	it('says which rooms have something new, and opens the one or Home', () => {
 		expect(newsPush(['polls'], 5)).toEqual({
 			title: 'New in the polls',
@@ -644,12 +661,13 @@ describe('what a push from the rooms says', () => {
 	it('names the same reasons and rooms as the site', () => {
 		expect([...names.RELAY_REASONS]).toEqual([...site.RELAY_REASONS]);
 		expect([...names.RELAY_ROOMS]).toEqual([...site.RELAY_ROOMS]);
+		expect([...names.REPORT_ROOMS]).toEqual([...site.REPORT_ROOMS]);
 		expect(names.RELAY_METHOD).toBe(site.RELAY_METHOD);
 		expect([...names.NEWS_ROOMS]).toEqual([...site.NEWS_ROOMS]);
 	});
 
 	it('takes the same kinds as the site and the database, and has each reason in the same one', () => {
-		const sql = readFileSync('consumer/sql/007_notice_kinds.sql', 'utf8');
+		const sql = readFileSync('consumer/sql/008_reports.sql', 'utf8');
 		const list = /function simcluster\.notice_kinds.*?array\[(.*?)\]/s.exec(sql)![1];
 		expect([...list.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...names.NOTICE_KINDS]);
 		expect([...names.NOTICE_KINDS]).toEqual([...site.NOTICE_KINDS]);
@@ -659,9 +677,14 @@ describe('what a push from the rooms says', () => {
 		expect([...about.keys()].sort()).toEqual([...names.RELAY_REASONS].sort());
 		for (const [why, its] of about) {
 			for (const kind of names.NOTICE_KINDS) {
-				expect(names.wanted([kind], why), `${kind} ${why}`).toBe(kind === 'rooms' || kind === its);
+				const asked = kind === its || (kind === 'rooms' && why !== 'report');
+				expect(names.wanted([kind], why), `${kind} ${why}`).toBe(asked);
+				expect(site.wanted([kind], why as site.RelayReason), `${kind} ${why}`).toBe(asked);
 			}
 		}
+		// The database takes a report from the rooms the site sends it for, and no others.
+		const rooms = /'report'\s+and \(i ->> 'room'\) in \((.*?)\)/s.exec(sql)![1];
+		expect([...rooms.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...names.REPORT_ROOMS]);
 	});
 });
 

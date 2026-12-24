@@ -43,17 +43,24 @@ export const NO_POWERS: Powers = Object.freeze({
 });
 
 /**
- * What the host's answer about the person says they may do. Where the host
- * does not name the spaces they may label in (`labelSpaces`), the `label`
- * action is taken to cover the rooms.
+ * Whether their roles let them label in one of the group's spaces, which is
+ * what hiding something there takes. Where the host does not name the spaces
+ * they may label in (`labelSpaces`), the `label` action is taken to cover
+ * them all.
  */
+export function mayLabel(standing: Standing | null | undefined, space: string): boolean {
+	if (!standing?.member) return false;
+	return standing.labelSpaces.length
+		? standing.labelSpaces.includes(space)
+		: standing.actions.includes('label');
+}
+
+/** What the host's answer about the person says they may do. */
 export function powersOf(standing: Standing | null | undefined): Powers {
 	if (!standing?.member) return NO_POWERS;
 	const can = new Set(standing.actions);
 	return {
-		hide: standing.labelSpaces.length
-			? standing.labelSpaces.includes(ROOMS_SPACE)
-			: can.has('label'),
+		hide: mayLabel(standing, ROOMS_SPACE),
 		read: can.has('mod.read'),
 		resolve: can.has('mod.resolve'),
 		eject: can.has('eject')
@@ -273,14 +280,15 @@ export function aboutOf(subject: string): About {
 }
 
 /**
- * Whether the site can hide something by its address: what is in the rooms
- * or the redth.at community. A label goes in the space of what it labels,
- * and signing in as the group asks for labels in those two only
- * (MODERATE_SCOPES in ./config.ts).
+ * The space something is in, by its address, where the site can hide it: the
+ * rooms, or a room's own space. A label goes in the space of what it labels,
+ * and signing in as the group asks for labels in those (MODERATE_SCOPES in
+ * ./config.ts). Null for an account, and for anything elsewhere.
  */
-export function canBeHidden(subject: string): boolean {
+export function hidesIn(subject: string): string | null {
 	const about = aboutOf(subject);
-	return about.kind === 'room' || (about.kind === 'pool' && about.room === 'redthat');
+	if (about.kind === 'pool') return POOLS[about.room];
+	return about.kind === 'room' ? ROOMS_SPACE : null;
 }
 
 export type Gist = {

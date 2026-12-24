@@ -47,7 +47,8 @@ const EACH = new Set([
 	'answer',
 	'answer-reply',
 	'also-answer-reply',
-	'quote'
+	'quote',
+	'report'
 ]);
 
 export const keyOf = (note: Note) => (EACH.has(note.kind) ? `${note.id} ${note.at}` : note.id);
@@ -113,13 +114,14 @@ export function marksOf(push: { path: string; tag?: string }): string[] {
 	return push.tag && push.tag !== CHAT_TAG ? [...marks, push.tag] : marks;
 }
 
-/** Why a push is sent about each kind of thing in the rooms, for those one is sent about. */
+/** Why a push is sent about each kind of thing in the group, for those one is sent about. */
 const WHY: Readonly<Record<string, RelayReason>> = {
 	summon: 'call',
 	mention: 'mention',
 	'reply-to-you': 'reply',
 	'answer-reply': 'answer-reply',
-	comment: 'comment'
+	comment: 'comment',
+	report: 'report'
 };
 
 /** Whether a push of one of these kinds is sent about this (docs/push.md). */
@@ -136,6 +138,7 @@ function pushKind(note: Note, kinds: readonly Kind[]): boolean {
 /** The tag a push about the same thing has (consumer/lib/push/messages.ts), or one of its own. */
 function tagOf(note: Note): string {
 	if (note.source === 'announcement') return `announcement:${note.id.split('/').at(-1)}`;
+	if (note.kind === 'report') return 'reports';
 	if (note.source === 'group' && /^\/chat[?#]/.test(note.href ?? '') && note.kind !== 'reaction') {
 		return CHAT_TAG;
 	}

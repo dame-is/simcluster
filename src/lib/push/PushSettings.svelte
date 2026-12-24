@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { personal } from './config.ts';
 	import KindPicker from './KindPicker.svelte';
@@ -14,6 +15,7 @@
 
 	const tiedElsewhere = $derived(!!push.standing?.did && push.standing.did !== account.did);
 	const member = $derived(access().kind === 'member');
+	const moderator = $derived(moderation.powers.read);
 </script>
 
 {#if push.state === 'unknown'}
@@ -40,8 +42,8 @@
 {:else if push.state === 'off'}
 	{#if member}
 		<p>
-			Mentions, announcements and a weekly digest, sent to this device even with the site closed.
-			You can change which once they’re on.
+			Mentions, {moderator ? 'reports from members, ' : ''}announcements and a weekly digest, sent
+			to this device even with the site closed. You can change which once they’re on.
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">
@@ -74,6 +76,7 @@
 		kinds={push.kinds}
 		bluesky
 		{member}
+		{moderator}
 		signedIn={account.status === 'in'}
 		busy={push.busy}
 		choose={(kinds) => push.choose(kinds)}

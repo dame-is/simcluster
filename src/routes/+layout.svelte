@@ -331,7 +331,7 @@
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
-		void redthat.space?.status;
+		for (const room of [redthat, photos, rainshare]) void room.space?.status;
 		untrack(() => moderation.finishAsGroup());
 	});
 

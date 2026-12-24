@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -20,7 +21,8 @@
 
 	/**
 	 * The card that offers a member notifications, once: what they would be
-	 * told of, ticked already, one button to turn it on and one to say no.
+	 * told of, ticked already, one button to turn it on and one to say no. An
+	 * admin or moderator is offered reports from members as well.
 	 * ./offer.svelte.ts has when, and does it. Everything finer is under
 	 * Settings.
 	 *
@@ -33,16 +35,20 @@
 	 */
 
 	const uid = $props.id();
-	const usual = defaultKinds(true);
-	const NAMES: Record<(typeof usual)[number], string> = {
+	type Offered = ReturnType<typeof defaultKinds>[number];
+	const usual = $derived(defaultKinds(true, moderation.powers.read));
+	const NAMES: Record<Offered, string> = {
 		mentions: 'Mentions',
+		reports: 'Reports from members',
 		announcements: 'Announcements',
 		'digest:weekly': 'A weekly digest of what you missed'
 	};
 	const WAYS: Record<Way, string> = { bluesky: 'Bluesky message', device: 'This device' };
 
 	let dialog = $state<HTMLDialogElement>();
-	let ticked = $state([...usual]);
+	/** What they have unticked: what is offered can grow once the group's host has said what their roles are. */
+	let unticked = $state<readonly Offered[]>([]);
+	const ticked = $derived(usual.filter((kind) => !unticked.includes(kind)));
 	let picked = $state<Way>('bluesky');
 
 	const messages = $derived(offer.messages);
@@ -132,7 +138,14 @@
 				<legend class="sr-only">What to be told of</legend>
 				{#each usual as kind (kind)}
 					<label>
-						<input type="checkbox" value={kind} bind:group={ticked} />
+						<input
+							type="checkbox"
+							checked={!unticked.includes(kind)}
+							onchange={(event) => {
+								const rest = unticked.filter((one) => one !== kind);
+								unticked = event.currentTarget.checked ? rest : [...rest, kind];
+							}}
+						/>
 						<span>{NAMES[kind]}</span>
 					</label>
 				{/each}

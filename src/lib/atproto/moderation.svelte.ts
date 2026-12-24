@@ -11,6 +11,10 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
+import { waitingReports } from '#lib/moderation/waiting.svelte.ts';
+import { photos } from '#lib/photos/photos.svelte.ts';
+import { push } from '#lib/push/push.svelte.ts';
+import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 import { redthat } from '#lib/redthat/redthat.svelte.ts';
 import {
 	pinnedUntil,
@@ -22,20 +26,14 @@ import {
 	type PinFor
 } from '#lib/talk/pins.ts';
 import { account } from './account.svelte.ts';
-import {
-	GROUP,
-	LABEL,
-	MEMBERS_SPACE,
-	MEMBERSHIP,
-	MOD_METHODS,
-	REDTHAT,
-	ROOMS_SPACE
-} from './config.ts';
+import { GROUP, LABEL, MEMBERS_SPACE, MEMBERSHIP, MOD_METHODS, ROOMS_SPACE } from './config.ts';
 import { group } from './group.svelte.ts';
 import { asPerson } from './host.ts';
 import {
 	aboutOf,
-	canBeHidden,
+	gistOf,
+	hidesIn,
+	mayLabel,
 	moderates,
 	powersOf,
 	readHistory,
@@ -46,6 +44,7 @@ import {
 	type Subject
 } from './moderation.ts';
 import { labelRecord, PIN } from './labels.ts';
+import { reachesSpace } from './scope.ts';
 import { tid } from './tid.ts';
 import { missingScope, notAllowed, own, refusalOf } from './xrpc.ts';
 
@@ -61,12 +60,31 @@ type After =
 	| { act: 'pin'; uri: string; for: PinFor }
 	| { act: 'unpin'; uri: string };
 
+/** The rooms that keep what is written in them in a space of their own, and what a line calls each. */
+const POOLS = { redthat, photos, rainshare };
+const CALLED = {
+	redthat: 'the community',
+	photos: 'Photos',
+	rainshare: 'the Rainshare board'
+} as const;
+
+/** The room of those that something is in, by its address, or null for the rest. */
+function poolOf(uri: string) {
+	const about = aboutOf(uri);
+	return about.kind === 'pool' ? about.room : null;
+}
+
+/** Where something is hidden from or shown in, for a line that says so. */
+function whereOf(uri: string): string {
+	const room = poolOf(uri);
+	return room ? CALLED[room] : 'the rooms';
+}
+
 /**
  * Where a label goes: the space it is written in, and what holds that
- * space's records here, which shows the label at once. The rooms, or the
- * group's redth.at community (src/lib/redthat/), by the URI of what it labels.
- * Null for what is in Photos or on the Rainshare board, which the site can't
- * label (`canBeHidden` in ./moderation.ts).
+ * space's records here, which shows the label at once. That is the rooms, or
+ * the space of the room it is in (./pool.svelte.ts), by the URI of what it
+ * labels. Null while that isn't open.
  */
 type Holder = {
 	space: string;
@@ -79,15 +97,10 @@ type Holder = {
 	};
 };
 
-const inRedthat = (uri: string) => uri.startsWith(`${REDTHAT.space}/`);
-
 function holderFor(uri: string): Holder | null {
-	if (inRedthat(uri)) {
-		const space = redthat.space;
-		return space ? { space: REDTHAT.space, keeper: space } : null;
-	}
-	const shared = aboutOf(uri).kind === 'pool' ? null : store.shared;
-	return shared ? { space: ROOMS_SPACE, keeper: shared } : null;
+	const room = poolOf(uri);
+	const keeper = room ? POOLS[room].space : store.shared;
+	return keeper ? { space: hidesIn(uri) ?? ROOMS_SPACE, keeper } : null;
 }
 
 /** Something to report: an account's DID or a record's URI, and how to name it in the form. */
@@ -143,9 +156,22 @@ class Moderation {
 	/** A pin is a label in the rooms, so the host allows it to whoever it lets hide things. */
 	canPin = $derived(this.powers.hide);
 
-	/** Whether to offer to hide this: their roles let them, and it is somewhere the site can. */
+	/** Whether to offer to hide this: it is somewhere the site can, and their roles let them there. */
 	canHide(uri: string): boolean {
-		return this.powers.hide && canBeHidden(uri);
+		const space = hidesIn(uri);
+		return space !== null && mayLabel(group.standing, space);
+	}
+
+	/**
+	 * Whether they are signed in as the group in a way that lets the site
+	 * hide or pin this. A sign-in from before the site asked for labels in
+	 * the space it is in doesn't, and they sign in as the group again for it.
+	 * One whose permissions haven't been read yet is taken to.
+	 */
+	readyFor(uri: string): boolean {
+		if (!this.asGroup) return false;
+		const type = (hidesIn(uri) ?? ROOMS_SPACE).split('/')[2];
+		return !account.groupScope || reachesSpace(account.groupScope, type);
 	}
 
 	busy = $state(false);
@@ -205,15 +231,20 @@ class Moderation {
 	/**
 	 * Hide something in the rooms, for everyone: a `!hide` label from the
 	 * group. It goes at once, and comes back if the group's host refuses.
-	 * Someone not signed in as the group is sent to sign in first, and it is
-	 * hidden once they are back.
+	 * Someone not signed in as the group, or from before the site asked for
+	 * this (`readyFor`), is sent to sign in first, and it is hidden once they
+	 * are back.
 	 */
 	async hide(uri: string, cid?: string): Promise<boolean> {
-		if (!this.asGroup) {
+		if (!this.readyFor(uri)) {
 			writeAfter({ act: 'hide', uri });
 			await account.signInAsGroup();
 			return false;
 		}
+		return this.#hideNow(uri, cid);
+	}
+
+	async #hideNow(uri: string, cid?: string): Promise<boolean> {
 		const holder = holderFor(uri);
 		if (!holder) return false;
 		const now = Date.now();
@@ -223,8 +254,7 @@ class Moderation {
 			this.#label(holder, session, rkey, record).then(() => true)
 		);
 		if (ok) {
-			const where = inRedthat(uri) ? 'the community' : 'the rooms';
-			this.#say(`Hidden from ${where}, for everyone.`, async () => {
+			this.#say(`Hidden from ${whereOf(uri)}, for everyone.`, async () => {
 				if (await this.#unlabel([rkey], holder)) this.#say('Shown again.');
 			});
 		}
@@ -237,7 +267,7 @@ class Moderation {
 			hidden.labels.map((label) => label.rkey),
 			holderFor(hidden.uri)
 		);
-		if (ok) this.#say(`Shown in ${inRedthat(hidden.uri) ? 'the community' : 'the rooms'} again.`);
+		if (ok) this.#say(`Shown in ${whereOf(hidden.uri)} again.`);
 		return ok;
 	}
 
@@ -337,28 +367,20 @@ class Moderation {
 
 	/**
 	 * Back from signing in as the group to hide, pin or unpin something: do
-	 * it now, once the rooms are open and still have it. Called whenever
-	 * either changes.
+	 * it now, once the rooms, or the room it is in, are open and still have
+	 * it. Called whenever either changes.
 	 */
 	finishAsGroup() {
 		if (!this.asGroup) return;
 		const after = readAfter();
-		// Something in the redth.at community waits for the community to be open, in its room.
-		if (after?.act === 'hide' && inRedthat(after.uri)) {
-			const space = redthat.space;
-			if (space?.status !== 'live') return;
-			writeAfter(null);
-			const there = space.community;
-			const gone = ![...there.posts, ...[...there.comments.values()].flat()].some(
-				(item) => item.uri === after.uri
-			);
-			if (!gone) void this.hide(after.uri);
-			return;
-		}
-		if (store.shared?.status !== 'live') return;
+		// Something in a space of its own waits for that to be open, in its room.
+		const room = after && poolOf(after.uri);
+		const there = room ? POOLS[room].space : store.shared;
+		if (there?.status !== 'live') return;
 		writeAfter(null);
-		if (!after || !store.shared.peek(after.uri)) return;
-		if (after.act === 'hide') void this.hide(after.uri);
+		if (!after || !there.peek(after.uri)) return;
+		// They have only just signed in for it, so they aren't sent again whatever that came to.
+		if (after.act === 'hide') void this.#hideNow(after.uri);
 		else if (after.act === 'pin') void this.pin(after.uri, after.for);
 		else void this.unpin(after.uri);
 	}
@@ -433,6 +455,7 @@ class Moderation {
 		if (ok) {
 			// It leaves the list it was in, for the other one.
 			this.queue = this.queue?.filter((s) => s.subject !== subject.subject) ?? null;
+			void waitingReports.read();
 			this.#say(status === 'resolved' ? 'Resolved.' : 'Opened again.');
 		}
 		return !!ok;
@@ -477,7 +500,9 @@ class Moderation {
 
 	/**
 	 * Send a report to the group's moderators, as the member. Their name goes
-	 * with it to the group's host, which may keep it from the moderators.
+	 * with it to the group's host, which may keep it from the moderators. Once
+	 * the host has it, the moderators who asked are told that there is one
+	 * (docs/push.md, "Reports").
 	 */
 	async submitReport(
 		what: Reporting,
@@ -499,6 +524,11 @@ class Moderation {
 					...(rule ? { rule } : {})
 				}
 			});
+			const valid = store.shared?.peek(what.subject);
+			const href = valid ? gistOf(valid).href : null;
+			void push
+				.relayReport({ subject: what.subject, href })
+				.catch((e) => console.warn('Report', e));
 			return null;
 		} catch (e) {
 			console.warn('Report', e);

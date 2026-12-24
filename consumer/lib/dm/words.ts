@@ -17,7 +17,15 @@ import {
 	type NoticeKind,
 	type RelayReason
 } from '../push/names.ts';
-import { clip, digest, newIn, sitePath, type Missed } from '../push/messages.ts';
+import {
+	BACK_ROOM,
+	clip,
+	digest,
+	newIn,
+	reported,
+	sitePath,
+	type Missed
+} from '../push/messages.ts';
 
 /** What someone can be messaged about: the site's `MESSAGE_KINDS` in src/lib/dm/dm.ts. */
 export const MESSAGE_KINDS = NOTICE_KINDS;
@@ -72,7 +80,7 @@ export function roomLink(room: unknown, path: unknown): string {
 	return `${SITE}/chat${channel && /^[a-z0-9-]{1,32}$/.test(channel) ? `?channel=${channel}` : ''}`;
 }
 
-function said(why: RelayReason, room: unknown, times: number): string {
+function said(why: RelayReason, room: unknown, times: number): string | null {
 	const more = times > 1 ? ` ${times} times` : '';
 	const where =
 		room === 'polls'
@@ -95,6 +103,8 @@ function said(why: RelayReason, room: unknown, times: number): string {
 			return times > 1 ? `${times} replies to your answer` : 'Someone replied to your answer';
 		case 'comment':
 			return times > 1 ? `${times} comments on your poll` : 'Someone commented on your poll';
+		case 'report':
+			return reported(room, times);
 	}
 }
 
@@ -131,9 +141,11 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 			continue;
 		}
 		const why = item.why as RelayReason;
-		if (!RELAY_REASONS.includes(why)) continue;
-		const uri = roomLink(item.room, item.path);
-		const key = `${why} ${uri}`;
+		if (!RELAY_REASONS.includes(why) || !said(why, item.room, 1)) continue;
+		// Every report is read in one place, so it is counted by the room it was in.
+		const report = why === 'report';
+		const uri = report ? SITE + BACK_ROOM : roomLink(item.room, item.path);
+		const key = `${why} ${report ? item.room : uri}`;
 		const same = counted.get(key);
 		if (same) same.n++;
 		else counted.set(key, { why, room: item.room, uri, n: 1 });
@@ -169,6 +181,7 @@ export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 		wanted(kinds, 'mention') && 'mentions',
 		wanted(kinds, 'reply') && 'replies',
 		wanted(kinds, 'comment') && 'comments on your polls',
+		wanted(kinds, 'report') && 'reports from members',
 		kinds.includes('announcements') && 'announcements',
 		kinds.some((kind) => kind.startsWith('room:')) && 'what’s new in the rooms you picked',
 		digestEvery(kinds) && `a ${digestEvery(kinds) === 'day' ? 'daily' : 'weekly'} digest`

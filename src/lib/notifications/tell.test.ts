@@ -4,6 +4,7 @@ import {
 	announcementMessage,
 	eventMessage
 } from '../../../consumer/lib/push/messages.ts';
+import { waitingNote } from '#lib/moderation/waiting.ts';
 import type { Note } from './notes.ts';
 import {
 	keyOf,
@@ -128,6 +129,26 @@ describe('what an open tab tells of', () => {
 		expect(toTell([comment], since({ pushed: new Map([['/polls?poll=p', NOW]]) }))).toEqual([
 			comment
 		]);
+	});
+
+	it('says a report once, whether the push or the bell has it first, and each new one', () => {
+		const at = (ms: number) => waitingNote([{ subject: 'did:plc:mal', reports: 1, at: ms }])!;
+		const push = relayMessage(
+			{ ref: `${ADA}/3l`, to: 'did:plc:me', why: 'report', room: 'chat', path: '/backroom' },
+			null,
+			NOW + MIN
+		)!;
+		expect(noticeOf(at(NOW))).toMatchObject({ url: push.url, tag: push.tag });
+		const pushed = new Map(
+			marksOf({ path: push.url!, tag: push.tag }).map((mark) => [mark, NOW + MIN])
+		);
+		expect(toTell([at(NOW)], since({ pushed }))).toEqual([]);
+		expect(toTell([at(NOW + 2 * MIN)], since({ pushed }))).toHaveLength(1);
+		const told = telling({}, [at(NOW)]);
+		expect(toTell([at(NOW)], since({ told }))).toEqual([]);
+		expect(toTell([at(NOW + MIN)], since({ told }))).toHaveLength(1);
+		expect(toTell([at(NOW)], since({ covered: ['reports'] }))).toEqual([]);
+		expect(toTell([at(NOW)], since({ covered: ['rooms'] }))).toHaveLength(1);
 	});
 
 	it('leaves to Apple’s pushes what they cover, since no tab hears of those', () => {

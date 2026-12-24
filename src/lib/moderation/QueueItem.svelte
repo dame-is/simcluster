@@ -64,6 +64,9 @@
 	);
 	/** Whether it is there to be read, and so to be hidden. */
 	const there = $derived(!!valid || !!raw);
+	const canHide = $derived(there && moderation.canHide(subject.subject));
+	/** Whether their sign-in as the group covers hiding it. If not, they make it again first. */
+	const ready = $derived(moderation.readyFor(subject.subject));
 	/** What to say where it can't be read: that it is on its way, that it has gone, or where to find out why. */
 	const unread = $derived.by(() => {
 		if (about.kind !== 'pool' || raw) return null;
@@ -173,7 +176,18 @@
 		{#if gist?.href}
 			<a class="btn" data-kind="quiet" data-size="small" href={gist.href}>Go to it</a>
 		{/if}
-		{#if there && moderation.canHide(subject.subject)}
+		{#if canHide && !ready}
+			<button
+				class="btn"
+				data-kind="quiet"
+				data-size="small"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.signInAsGroup()}
+			>
+				Sign in as the group again
+			</button>
+		{:else if canHide}
 			{#if hidden}
 				<button
 					class="btn"
@@ -246,6 +260,13 @@
 			{showing ? 'Hide history' : 'History'}
 		</button>
 	</div>
+
+	{#if canHide && !ready && about.kind === 'pool'}
+		<p class="small muted">
+			You signed in as the group before the site could hide things in {roomById(about.room)!.name}.
+			Sign in as it again to {hidden ? 'show this' : 'hide this'}.
+		</p>
+	{/if}
 
 	{#if showing}
 		<div id="{uid}-history">

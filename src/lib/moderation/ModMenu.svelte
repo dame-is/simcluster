@@ -19,18 +19,18 @@
 	 * The menu on something written in the rooms (a line in the chat, a
 	 * thread, a reply, a poll, a note on the whiteboard): Copy link and Report
 	 * for any member; Hide, and Pin where it is `pinnable`, for an admin or
-	 * moderator whose roles let them label in the rooms. With none of those,
+	 * moderator whose roles let them label where it is. With none of those,
 	 * there is no button.
 	 *
 	 * Something in a space of its own gives its `uri` there, since it isn't in
-	 * the rooms. In the group's redth.at community (src/lib/redthat/) it can
-	 * be reported and hidden, not pinned; in Photos and on the Rainshare board
-	 * only reported. What someone wrote themself can also have Delete
-	 * (`remove`).
+	 * the rooms: on redth.at, in Photos or on the Rainshare board. It can be
+	 * reported and hidden, not pinned. What someone wrote themself can also
+	 * have Delete (`remove`).
 	 *
 	 * Hiding and pinning are done as the group. Someone not signed in as the
-	 * group yet is told so in the menu, and sent to sign in as it; it is done
-	 * once they are back (src/lib/atproto/moderation.svelte.ts).
+	 * group yet, or from before the site asked for labels there, is told so in
+	 * the menu, and sent to sign in as it; it is done once they are back
+	 * (src/lib/atproto/moderation.svelte.ts).
 	 */
 	let {
 		collection,
@@ -74,6 +74,8 @@
 	const mine = $derived(by.id === store.me?.id);
 	const canReport = $derived(!!store.me && !mine);
 	const canHide = $derived(!!uri && moderation.canHide(uri));
+	/** Whether they are signed in as the group for this, so that it is done at a press. */
+	const ready = $derived(!!uri && moderation.readyFor(uri));
 	const canPin = $derived(pinnable && moderation.canPin && !!uri && !!pinOnOf(uri));
 	const pinned = $derived(
 		canPin ? (store.shared?.pins.find((pin) => pin.uri === uri) ?? null) : null
@@ -125,7 +127,7 @@
 	/** Do it as the group; or, not signed in as it yet, say that first, then go to sign in. */
 	async function act(todo: Act) {
 		if (!uri) return;
-		if (!moderation.asGroup && view !== 'asking') {
+		if (!ready && view !== 'asking') {
 			asking = todo;
 			view = 'asking';
 			return;
@@ -182,8 +184,9 @@
 	>
 		{#if view === 'asking' && asking}
 			<p>
-				{DOING[asking.act]} is done as {groupName}. You’ll sign in as the group at {host}, and it’s
-				{DONE[asking.act]} once you’re back here.
+				{DOING[asking.act]} is done as {groupName}. You’ll sign in as the group{moderation.asGroup
+					? ' again'
+					: ''} at {host}, and it’s {DONE[asking.act]} once you’re back here.
 			</p>
 			<button type="button" disabled={moderation.busy} onclick={() => asking && act(asking)}>
 				Sign in as the group
@@ -253,7 +256,7 @@
 			{#if canPin}
 				{#if pinned}
 					<button type="button" disabled={moderation.busy} onclick={() => act({ act: 'unpin' })}>
-						{moderation.asGroup ? 'Unpin' : 'Unpin…'}
+						{ready ? 'Unpin' : 'Unpin…'}
 					</button>
 					<button type="button" onclick={() => (view = 'pin')}>Change how long…</button>
 				{:else}
@@ -267,7 +270,7 @@
 					disabled={moderation.busy}
 					onclick={() => act({ act: 'hide' })}
 				>
-					{moderation.asGroup ? 'Hide for everyone' : 'Hide for everyone…'}
+					{ready ? 'Hide for everyone' : 'Hide for everyone…'}
 				</button>
 			{/if}
 			{#if remove}

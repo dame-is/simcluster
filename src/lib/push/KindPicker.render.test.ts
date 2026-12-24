@@ -4,7 +4,13 @@ import KindPicker from './KindPicker.svelte';
 import type { Kind } from './config.ts';
 
 function drawn(
-	props: Partial<{ kinds: Kind[]; member: boolean; signedIn: boolean; bluesky: true }>
+	props: Partial<{
+		kinds: Kind[];
+		member: boolean;
+		moderator: boolean;
+		signedIn: boolean;
+		bluesky: true;
+	}>
 ) {
 	return render(KindPicker, {
 		props: {
@@ -41,6 +47,17 @@ describe('choosing what to be told of', () => {
 		]);
 		expect(named(list)).toContain('Announcements');
 		expect(named(list).some((name) => name.startsWith('Bluesky'))).toBe(false);
+	});
+
+	it('has reports for an admin or moderator only, apart from what is about them', () => {
+		const all = { kinds: ['rooms', 'announcements'] as Kind[] };
+		expect(named(ticks(all))).not.toContain('Reports from members');
+		const reports = ticks({ ...all, moderator: true }).find(
+			(t) => t.name === 'Reports from members'
+		);
+		expect(reports).toMatchObject({ on: false, shut: false });
+		const asked = ticks({ kinds: ['reports'], moderator: true });
+		expect(named(asked.filter((t) => t.on))).toEqual(['Reports from members']);
 	});
 
 	it('has a digest off, daily or weekly, for a member', () => {

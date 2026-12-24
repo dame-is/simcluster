@@ -41,11 +41,14 @@ export type NewsRoom = (typeof NEWS_ROOMS)[number];
  * What someone can ask for, on a device or by Bluesky message, by name
  * (docs/push.md, "What a device can ask for"). `rooms` is all of ABOUT_YOU:
  * it is from before each could be chosen, and is still what is kept for
- * someone who has them all.
+ * someone who has them all. `reports`, that something in the group has been
+ * reported, is offered to its admins and moderators only, and is no part of
+ * `rooms`.
  */
 export const NOTICE_KINDS = [
 	'rooms',
 	...ABOUT_YOU,
+	'reports',
 	'announcements',
 	...NEWS_ROOMS.map((room) => `room:${room}` as const),
 	'digest:daily',
@@ -93,15 +96,20 @@ export const anyWaits = (kinds: readonly Kind[]) =>
 
 /** What someone has when they turn notifications on, until they choose otherwise. */
 export const defaultKinds = (
-	member: boolean
-): ('mentions' | 'announcements' | 'digest:weekly')[] =>
-	member ? ['mentions', 'announcements', 'digest:weekly'] : ['announcements'];
+	member: boolean,
+	/** Whether they may read what members report: an admin or moderator. */
+	moderator = false
+): ('mentions' | 'reports' | 'announcements' | 'digest:weekly')[] =>
+	member
+		? ['mentions', ...(moderator ? (['reports'] as const) : []), 'announcements', 'digest:weekly']
+		: ['announcements'];
 
 /**
  * Why someone is told about a write in the rooms, most about them first.
  * One write tells each person once, for the first of these that fits.
  * `thread-reply`, and `forum` below, are from when the site had a forum: it
  * asks for neither, but the consumer still takes them from a tab left open.
+ * `report` is for the group's admins and moderators, about none of them.
  */
 export const RELAY_REASONS = [
 	'call',
@@ -109,25 +117,42 @@ export const RELAY_REASONS = [
 	'reply',
 	'thread-reply',
 	'answer-reply',
-	'comment'
+	'comment',
+	'report'
 ] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
 
 export const RELAY_ROOMS = ['chat', 'forum', 'polls', 'icebreakers'] as const;
 export type RelayRoom = (typeof RELAY_ROOMS)[number];
 
-const ABOUT: Record<RelayReason, (typeof ABOUT_YOU)[number]> = {
+/** Where something reported can be, by its room's id. `backroom` stands for anywhere else. */
+export const REPORT_ROOMS = [
+	'chat',
+	'polls',
+	'icebreakers',
+	'whiteboard',
+	'arcade',
+	'photos',
+	'rainshare',
+	'redthat',
+	'forum',
+	'backroom'
+] as const;
+export type ReportRoom = (typeof REPORT_ROOMS)[number];
+
+const ABOUT: Record<RelayReason, (typeof ABOUT_YOU)[number] | 'reports'> = {
 	call: 'mentions',
 	mention: 'mentions',
 	reply: 'replies',
 	'thread-reply': 'replies',
 	'answer-reply': 'replies',
-	comment: 'comments'
+	comment: 'comments',
+	report: 'reports'
 };
 
-/** Whether something about someone is one of the kinds they asked for. */
+/** Whether what they would be told of is one of the kinds they asked for. `rooms` doesn't take in reports. */
 export const wanted = (kinds: readonly Kind[], why: RelayReason): boolean =>
-	kinds.includes('rooms') || kinds.includes(ABOUT[why]);
+	kinds.includes(ABOUT[why]) || (why !== 'report' && kinds.includes('rooms'));
 
 /**
  * One person to tell, and why: what a member's browser hands the consumer.
@@ -137,17 +162,30 @@ export const wanted = (kinds: readonly Kind[], why: RelayReason): boolean =>
 export type AboutItem = {
 	ref: string;
 	to: string;
-	why: RelayReason;
+	why: Exclude<RelayReason, 'report'>;
 	room: RelayRoom;
 	path: string;
 };
 
 /**
- * What a relay can hold: that, or that this member has written something in
+ * One of the group's admins or moderators to tell that this member has
+ * reported something. `ref` is made up for it, not the id of what was
+ * reported, and there is nothing else of that but the room.
+ */
+export type ReportItem = {
+	ref: string;
+	to: string;
+	why: 'report';
+	room: ReportRoom;
+	path: '/backroom';
+};
+
+/**
+ * What a relay can hold: those, or that this member has written something in
  * a room, for whoever asked for everything in it, or that they are on the
  * site, which is said only for someone who asked for that themselves.
  */
-export type RelayItem = AboutItem | { why: 'news'; room: NewsRoom } | { why: 'here' };
+export type RelayItem = AboutItem | ReportItem | { why: 'news'; room: NewsRoom } | { why: 'here' };
 
 /** The most people one write tells. */
 export const MOST_RELAYED = 20;

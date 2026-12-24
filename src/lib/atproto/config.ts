@@ -203,14 +203,18 @@ export const MEMBERSHIP = 'org.atgrp.membership';
  * that person's roles allow. It is never part of a person's own sign-in.
  *
  * The moderation set covers labels in the meta and members spaces, putting a
- * member out, and the queue of reports. Labels in the rooms space and the
- * redth.at community are asked for by name, since it doesn't cover those.
+ * member out, and the queue of reports. Labels in the rooms space, the
+ * redth.at community, the Grain pool and the Rainshare board are asked for by
+ * name, since it doesn't cover those. Someone signed in as the group from
+ * before one of them was asked for signs in as it again the first time they
+ * hide something there (`readyFor` in ./moderation.svelte.ts).
  */
 export const MODERATE_SCOPES: string[] = [
 	'atproto',
 	'include:org.atgrp.authModerate',
-	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&collection=${LABEL}`,
-	`space:${REDTHAT.type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+	...[ROOMS_TYPE, REDTHAT.type, GRAIN.type, RAINSHARE.type].map(
+		(type) => `space:${type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+	)
 ];
 
 /** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */

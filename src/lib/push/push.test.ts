@@ -33,9 +33,11 @@ const fake = vi.hoisted(() => {
 			cannotPush: () => {}
 		},
 		members: [
-			{ did: 'did:plc:me', handle: 'me.example.com' },
-			{ did: 'did:plc:bo', handle: 'bo.example.com' }
-		],
+			{ did: 'did:plc:me', handle: 'me.example.com', roles: ['member'] },
+			{ did: 'did:plc:bo', handle: 'bo.example.com', roles: ['member', 'admin'] }
+		] as { did: string; handle: string; roles: string[] }[] | null,
+		/** What the group's host lets this member do for it. */
+		actions: [] as string[],
 		own: [] as { method: string; query: Record<string, unknown> }[],
 		settings: { roomPushes: false, set: (_: { roomPushes?: true | null }) => {} },
 		registered: [] as { kinds: Kind[]; proof?: string; untie?: boolean }[],
@@ -62,6 +64,12 @@ vi.mock('#lib/atproto/group.svelte.ts', () => ({
 	group: {
 		get members() {
 			return fake.members;
+		},
+		get standing() {
+			return { member: true, roles: ['member'], actions: fake.actions, labelSpaces: [] };
+		},
+		loadMembers: async () => {
+			fake.members = [{ did: 'did:plc:bo', handle: 'bo.example.com', roles: ['admin'] }];
 		}
 	}
 }));
@@ -224,6 +232,13 @@ describe('what can be asked for', () => {
 
 	it('begins with mentions, announcements and a weekly digest for a member', () => {
 		expect(defaultKinds(true)).toEqual(['mentions', 'announcements', 'digest:weekly']);
+		expect(defaultKinds(true, true)).toEqual([
+			'mentions',
+			'reports',
+			'announcements',
+			'digest:weekly'
+		]);
+		expect(defaultKinds(false, true)).toEqual(['announcements']);
 		expect(defaultKinds(false)).toEqual(['announcements']);
 	});
 
@@ -690,6 +705,60 @@ describe('relaying from the rooms', () => {
 		await push.relayWrite(line('hi @bo.example.com'), empty);
 		await push.signedOut('did:plc:me');
 		expect(push.untold).toEqual([]);
+	});
+
+	it('passes on a report as one, reading who the moderators are first where it has to', async () => {
+		browser();
+		const push = await fresh();
+		const before = fake.members;
+		fake.members = null;
+		await push.relayReport({ subject: 'did:plc:mal', href: null });
+		fake.members = before;
+		expect(fake.relayed).toEqual([
+			{
+				proof: `token.for.${RELAY_METHOD}`,
+				items: [
+					{
+						ref: expect.stringMatching(/^did:plc:me\/[2-7a-z]{13}$/),
+						to: 'did:plc:bo',
+						why: 'report',
+						room: 'backroom',
+						path: '/backroom'
+					}
+				]
+			}
+		]);
+		// The only moderator is who it is about: there is nobody to tell.
+		await push.relayReport({ subject: 'did:plc:bo', href: null });
+		expect(fake.relayed).toHaveLength(1);
+	});
+
+	it('keeps a report apart from what they wrote, and passes both on once it may', async () => {
+		browser();
+		const push = await fresh();
+		fake.account.pushing = 'no';
+		push.dontAsk();
+		await push.relayReport({ subject: 'did:plc:mal', href: '/chat' });
+		expect(push.untoldReport).toBe(true);
+		expect(push.untold).toEqual([]);
+		vi.resetModules();
+		vi.advanceTimersByTime(30_000);
+		fake.account.pushing = 'yes';
+		const back = await fresh();
+		await back.finishTying();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.relayed.map((r) => r.items)).toEqual([
+			[expect.objectContaining({ to: 'did:plc:bo', why: 'report', room: 'chat' })]
+		]);
+		expect(back.untoldReport).toBe(false);
+		await back.finishTying();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.relayed).toHaveLength(1);
+
+		fake.account.pushing = 'no';
+		await back.relayReport({ subject: 'did:plc:mal', href: null });
+		await back.signedOut('did:plc:me');
+		expect(back.untoldReport).toBe(false);
 	});
 
 	it('offers to allow it when their server refuses the proof, unless they said not to ask', async () => {

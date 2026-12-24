@@ -4,8 +4,10 @@ import {
 	COLLECTIONS,
 	GRAIN,
 	GROUP,
+	LABEL,
 	MEMBERS_SPACE,
 	META_SPACE,
+	MODERATE_SCOPES,
 	RAINSHARE,
 	REDTHAT,
 	ROOMS_SPACE
@@ -13,10 +15,11 @@ import {
 import type { Standing } from './group.svelte.ts';
 import {
 	aboutOf,
-	canBeHidden,
 	eventLine,
 	gistOf,
 	hiddenOf,
+	hidesIn,
+	mayLabel,
 	moderates,
 	NO_POWERS,
 	poolGist,
@@ -27,6 +30,7 @@ import {
 	type InPool
 } from './moderation.ts';
 import { check, idOf, make, uriOf, type Label, type Rec } from './records.ts';
+import { reachesSpace } from './scope.ts';
 
 const host = vi.hoisted(() => ({ session: null as unknown }));
 vi.mock('./account.svelte.ts', () => ({
@@ -87,8 +91,18 @@ describe('powersOf', () => {
 		expect(moderates(powers)).toBe(true);
 	});
 
-	it('reads the label action as the rooms where the host names no spaces', () => {
+	it('reads the label action as every space where the host names none', () => {
 		expect(powersOf(standing({ actions: ['label'] })).hide).toBe(true);
+		expect(mayLabel(standing({ actions: ['label'] }), GRAIN.space)).toBe(true);
+		expect(mayLabel(standing(), GRAIN.space)).toBe(false);
+		expect(mayLabel(standing({ member: false, actions: ['label'] }), GRAIN.space)).toBe(false);
+	});
+
+	it('goes space by space where the host names them', () => {
+		const some = standing({ labelSpaces: [ROOMS_SPACE, GRAIN.space] });
+		expect(mayLabel(some, GRAIN.space)).toBe(true);
+		expect(mayLabel(some, RAINSHARE.space)).toBe(false);
+		expect(mayLabel(null, GRAIN.space)).toBe(false);
 	});
 });
 
@@ -214,12 +228,28 @@ describe('what a subject is', () => {
 		expect(aboutOf(`${REDTHAT.space}/${BO}/${post}`)).toEqual({ kind: 'elsewhere' });
 	});
 
-	it('hides only in the rooms and on redth.at, where the group’s sign-in asks for labels', () => {
-		expect(canBeHidden(uriOf(BO, COLLECTIONS.note, '1'))).toBe(true);
-		expect(canBeHidden(`${REDTHAT.space}/${BO}/${REDTHAT.collections.comment}/1`)).toBe(true);
-		expect(canBeHidden(`${GRAIN.space}/${BO}/${GRAIN.collections.gallery}/1`)).toBe(false);
-		expect(canBeHidden(`${RAINSHARE.space}/${BO}/${RAINSHARE.collections.seed}/1`)).toBe(false);
-		expect(canBeHidden(BO)).toBe(false);
+	it('hides a record in the space it is in, and nothing else', () => {
+		expect(hidesIn(uriOf(BO, COLLECTIONS.note, '1'))).toBe(ROOMS_SPACE);
+		for (const { space, collections } of [REDTHAT, GRAIN, RAINSHARE]) {
+			expect(hidesIn(`${space}/${BO}/${collections.comment}/1`)).toBe(space);
+		}
+		expect(hidesIn(BO)).toBeNull();
+		expect(hidesIn(`at://${BO}/app.bsky.feed.post/1`)).toBeNull();
+	});
+
+	it('asks for labels, signing in as the group, in every space it can hide things in', () => {
+		for (const space of [ROOMS_SPACE, REDTHAT.space, GRAIN.space, RAINSHARE.space]) {
+			const type = space.split('/')[2];
+			expect(MODERATE_SCOPES).toContain(
+				`space:${type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+			);
+			expect(reachesSpace(MODERATE_SCOPES.join(' '), type), type).toBe(true);
+		}
+		// From before the site asked for the last two.
+		const before = MODERATE_SCOPES.slice(0, 4).join(' ');
+		expect(reachesSpace(before, REDTHAT.type)).toBe(true);
+		expect(reachesSpace(before, GRAIN.type)).toBe(false);
+		expect(reachesSpace(before, RAINSHARE.type)).toBe(false);
 	});
 
 	it('says what a record is, what it says and where it is', () => {
