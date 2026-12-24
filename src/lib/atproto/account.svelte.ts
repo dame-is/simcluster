@@ -35,7 +35,6 @@ import {
 	MODERATE_SCOPES,
 	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
-	NOTIFY_SCOPES,
 	PUSH_SCOPES,
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
@@ -53,7 +52,6 @@ import {
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
-	grantsNotifying,
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
@@ -104,7 +102,6 @@ const ASKING_REACT = 'simcluster:asking-react';
 const ASKING_FOLLOW = 'simcluster:asking-follow';
 const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
-const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
@@ -154,7 +151,6 @@ type More =
 	| 'follow'
 	| 'declare'
 	| 'announce'
-	| 'notify'
 	| 'optout'
 	| 'push'
 	| 'file'
@@ -168,7 +164,6 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	follow: { key: ASKING_FOLLOW, scopes: FOLLOW_SCOPES },
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
-	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
 	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
@@ -184,7 +179,6 @@ const NOT_ASKED: Asked = {
 	follow: false,
 	declare: false,
 	announce: false,
-	notify: false,
 	optout: false,
 	push: false,
 	file: false,
@@ -298,7 +292,6 @@ class Account {
 	following = $state<Posting>('unknown');
 	declaring = $state<Posting>('unknown');
 	announcing = $state<Posting>('unknown');
-	notifying = $state<Posting>('unknown');
 	optingOut = $state<Posting>('unknown');
 	pushing = $state<Posting>('unknown');
 	filing = $state<Posting>('unknown');
@@ -552,7 +545,6 @@ class Account {
 		this.following = 'unknown';
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
-		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
@@ -588,7 +580,6 @@ class Account {
 				this.following = allowed(grantsFollowing(info.scope), asked.follow);
 				this.declaring = allowed(grantsDeclaring(info.scope), asked.declare);
 				this.announcing = allowed(grantsAnnouncing(info.scope), asked.announce);
-				this.notifying = allowed(grantsNotifying(info.scope), asked.notify);
 				this.optingOut = allowed(grantsOptingOut(info.scope), asked.optout);
 				this.pushing = allowed(grantsPushing(info.scope), asked.push);
 				this.filing = allowed(grantsFiling(info.scope), asked.file);
@@ -825,10 +816,6 @@ class Account {
 		return this.#allow('announce');
 	}
 
-	allowNotifying() {
-		return this.#allow('notify');
-	}
-
 	#allow(more: More) {
 		const who = this.handle ?? this.did;
 		if (!who) return;
@@ -843,7 +830,6 @@ class Account {
 			follow: this.following,
 			declare: this.declaring,
 			announce: this.announcing,
-			notify: this.notifying,
 			optout: this.optingOut,
 			push: this.pushing,
 			file: this.filing,
@@ -917,10 +903,6 @@ class Account {
 
 	cannotAnnounce() {
 		this.announcing = 'no';
-	}
-
-	cannotNotify() {
-		this.notifying = 'no';
 	}
 
 	cannotOptOut() {

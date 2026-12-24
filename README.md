@@ -47,6 +47,7 @@ Open `http://127.0.0.1:5173`. Use that address, not `localhost`, or signing in w
 | `npm run preview`  | Serves `build/` locally                                |
 | `npm run palettes` | Regenerates `src/palettes.css`                         |
 | `npm run lexicons` | Regenerates `src/lib/lexicons/` from `lexicons/`       |
+| `npm run emoji`    | Regenerates the emoji pickers' list from Unicode's     |
 
 ## Deployment
 

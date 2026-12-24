@@ -94,15 +94,16 @@ export const withDigest = (kinds: readonly Kind[], digest: Digest | null): Kind[
 export const anyWaits = (kinds: readonly Kind[]) =>
 	kinds.some((kind) => kind.startsWith('room:') || kind.startsWith('digest:'));
 
-/** What someone has when they turn notifications on, until they choose otherwise. */
-export const defaultKinds = (
-	member: boolean,
-	/** Whether they may read what members report: an admin or moderator. */
-	moderator = false
-): ('mentions' | 'reports' | 'announcements' | 'digest:weekly')[] =>
-	member
-		? ['mentions', ...(moderator ? (['reports'] as const) : []), 'announcements', 'digest:weekly']
-		: ['announcements'];
+/** What the card that offers notifications has a tick for (./Offer.svelte). */
+export type Offered = 'mentions' | 'reports' | 'announcements' | 'digest:weekly';
+
+/**
+ * What someone has when they turn notifications on, until they choose
+ * otherwise. Never `reports`: an admin or moderator has those only by ticking
+ * them.
+ */
+export const defaultKinds = (member: boolean): Exclude<Offered, 'reports'>[] =>
+	member ? ['mentions', 'announcements', 'digest:weekly'] : ['announcements'];
 
 /**
  * Why someone is told about a write in the rooms, most about them first.

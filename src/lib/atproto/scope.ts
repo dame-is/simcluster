@@ -19,7 +19,6 @@ import {
 	LABELER_AUDIENCE,
 	MUTE_METHODS,
 	NEEDED_SPACES,
-	NOTIFY_METHOD,
 	OPTOUT,
 	HOST_AUDIENCE,
 	SCOPES,
@@ -108,9 +107,6 @@ export function grantsRpc(granted: string | null | undefined, nsid: string, aud:
 
 export const grantsAnnouncing = (granted: string | null | undefined) =>
 	grants(granted, 'create', ANNOUNCEMENT) && grants(granted, 'delete', ANNOUNCEMENT);
-
-export const grantsNotifying = (granted: string | null | undefined) =>
-	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
 
 export const grantsPushing = (granted: string | null | undefined) =>
 	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE) &&

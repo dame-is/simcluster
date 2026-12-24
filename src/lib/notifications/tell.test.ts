@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	relayMessage,
-	announcementMessage,
-	eventMessage
-} from '../../../consumer/lib/push/messages.ts';
-import { waitingNote } from '#lib/moderation/waiting.ts';
+import { announcementMessage, relayMessage } from '../../../consumer/lib/push/messages.ts';
 import type { Note } from './notes.ts';
 import {
 	keyOf,
@@ -41,7 +36,6 @@ const note = (over: Partial<Note> = {}): Note => ({
 const since = (over: Partial<Since> = {}): Since => ({
 	since: NOW - 10 * MIN,
 	seen: 0,
-	blueskySeen: 0,
 	told: {},
 	pushed: new Map(),
 	...over
@@ -51,8 +45,7 @@ describe('what an open tab tells of', () => {
 	it('is what the bell counts and has as new, oldest first', () => {
 		const later = note({ id: 'group mention m2 1', at: NOW + MIN });
 		const poll = note({ id: 'group poll p1 1', kind: 'poll', personal: false });
-		const elsewhere = note({ id: 'bluesky like at://x/y/z', source: 'bluesky', cluster: false });
-		expect(toTell([later, poll, elsewhere, note()], since())).toEqual([note(), later]);
+		expect(toTell([later, poll, note()], since())).toEqual([note(), later]);
 		expect(toTell([note()], since({ seen: NOW }))).toEqual([]);
 	});
 
@@ -91,64 +84,24 @@ describe('what an open tab tells of', () => {
 			link: null,
 			at: NOW
 		});
-		const event = eventMessage({
-			id: 1,
-			at: new Date(NOW).toISOString(),
-			actor: ADA,
-			handle: 'ada.example.com',
-			kind: 'reply',
-			collection: 'app.bsky.feed.post',
-			rkey: '3p',
-			subject: 'did:plc:me',
-			quoted: null,
-			mentions: [],
-			told: 'did:plc:me'
-		})!;
 		const announcement = note({
 			id: `announcement at://${ADA}/net.simcluster.announcement/3k`,
 			source: 'announcement',
 			kind: 'announcement',
 			href: undefined
 		});
-		const reply = note({
-			id: `bluesky reply at://${ADA}/app.bsky.feed.post/3p`,
-			source: 'bluesky',
-			kind: 'reply',
-			cluster: true,
-			href: `/feed?post=${ADA}/3p`
-		});
 		const pushed = new Map(
-			[chat, words, event].flatMap(({ url, tag }) =>
+			[chat, words].flatMap(({ url, tag }) =>
 				marksOf({ path: url!, tag }).map((mark) => [mark, NOW + 5_000] as const)
 			)
 		);
 		const other = note({ id: 'group mention m9 1', href: '/chat#line-m9' });
-		expect(toTell([note(), announcement, reply, other], since({ pushed }))).toEqual([other]);
+		expect(toTell([note(), announcement, other], since({ pushed }))).toEqual([other]);
 		// A comment on the same poll after the push is another one.
 		const comment = note({ id: 'c', kind: 'comment', href: '/polls?poll=p', at: NOW + MIN });
 		expect(toTell([comment], since({ pushed: new Map([['/polls?poll=p', NOW]]) }))).toEqual([
 			comment
 		]);
-	});
-
-	it('says a report once, whether the push or the bell has it first, and each new one', () => {
-		const at = (ms: number) => waitingNote([{ subject: 'did:plc:mal', reports: 1, at: ms }])!;
-		const push = relayMessage(
-			{ ref: `${ADA}/3l`, to: 'did:plc:me', why: 'report', room: 'chat', path: '/backroom' },
-			null,
-			NOW + MIN
-		)!;
-		expect(noticeOf(at(NOW))).toMatchObject({ url: push.url, tag: push.tag });
-		const pushed = new Map(
-			marksOf({ path: push.url!, tag: push.tag }).map((mark) => [mark, NOW + MIN])
-		);
-		expect(toTell([at(NOW)], since({ pushed }))).toEqual([]);
-		expect(toTell([at(NOW + 2 * MIN)], since({ pushed }))).toHaveLength(1);
-		const told = telling({}, [at(NOW)]);
-		expect(toTell([at(NOW)], since({ told }))).toEqual([]);
-		expect(toTell([at(NOW + MIN)], since({ told }))).toHaveLength(1);
-		expect(toTell([at(NOW)], since({ covered: ['reports'] }))).toEqual([]);
-		expect(toTell([at(NOW)], since({ covered: ['rooms'] }))).toHaveLength(1);
 	});
 
 	it('leaves to Apple’s pushes what they cover, since no tab hears of those', () => {
@@ -163,8 +116,8 @@ describe('what an open tab tells of', () => {
 
 	it('remembers what the bell had as the person looked away', () => {
 		const old = note({ at: NOW - 60 * MIN });
-		expect(waiting([old, note({ personal: false })], 0, 0)).toEqual([old]);
-		expect(waiting([old], NOW, 0)).toEqual([]);
+		expect(waiting([old, note({ personal: false })], 0)).toEqual([old]);
+		expect(waiting([old], NOW)).toEqual([]);
 	});
 });
 

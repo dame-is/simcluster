@@ -178,7 +178,7 @@
 			}
 		}
 		const words: Record<string, string> = {
-			'/notifications': 'announcements bell alerts inbox replies mentions bluesky'
+			'/notifications': 'announcements bell alerts inbox replies mentions'
 		};
 		for (const p of PAGES) {
 			list.push({

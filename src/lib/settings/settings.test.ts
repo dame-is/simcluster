@@ -511,68 +511,6 @@ describe('settings', () => {
 		});
 	});
 
-	describe('whether Bluesky notifications are disconnected', () => {
-		const off = async () =>
-			(await import('#lib/notifications/disconnected.svelte.ts')).disconnected;
-
-		it('goes to the account, and is taken up from it on another device', async () => {
-			const { settings } = await load();
-			const disconnected = await off();
-			await settings.connect(session());
-			expect(disconnected.known).toBe(true);
-			disconnected.set(true);
-			await vi.advanceTimersByTimeAsync(1000);
-			expect(fake.state.writes).toEqual([{ blueskyNotifications: 'hide' }]);
-			fake.state.record = { blueskyNotifications: 'show' };
-			await settings.refresh();
-			expect(disconnected.yes).toBe(false);
-			await vi.advanceTimersByTimeAsync(1000);
-			expect(fake.state.writes).toHaveLength(1);
-		});
-
-		it('is not known in a new browser until the account is read', async () => {
-			fake.state.record = { blueskyNotifications: 'hide' };
-			const { settings } = await load();
-			const disconnected = await off();
-			const connecting = settings.connect(session());
-			expect(disconnected.known).toBe(false);
-			await connecting;
-			expect([disconnected.known, disconnected.yes]).toEqual([true, true]);
-		});
-
-		it('is not waited for when the account can’t be read, and holds in this browser', async () => {
-			const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-			fake.state.refuse = { error: 'ScopeMissingError', status: 403 };
-			const { settings } = await load();
-			const disconnected = await off();
-			await settings.connect(session());
-			expect([disconnected.known, disconnected.yes]).toEqual([true, false]);
-			disconnected.set(true);
-			vi.resetModules();
-			fake.state.refuse = null;
-			const again = await load();
-			await again.settings.connect(session());
-			expect((await off()).yes).toBe(true);
-			await vi.advanceTimersByTimeAsync(1000);
-			expect(fake.state.writes).toEqual([{ blueskyNotifications: 'hide' }]);
-			warned.mockRestore();
-		});
-
-		it('lets connecting them again win over the account, even chosen before it was read', async () => {
-			fake.state.record = { blueskyNotifications: 'hide' };
-			localStorage.setItem('simcluster:bluesky-notes-disconnected:did:plc:me', 'asked');
-			const { settings } = await load();
-			const disconnected = await off();
-			// Back from their server, before the settings have been told who is signed in.
-			disconnected.use('did:plc:me');
-			disconnected.allowed();
-			await settings.connect(session());
-			expect(disconnected.yes).toBe(false);
-			await vi.advanceTimersByTimeAsync(1000);
-			expect(fake.state.writes).toEqual([{ blueskyNotifications: 'show' }]);
-		});
-	});
-
 	describe('which rooms are watched', () => {
 		const KEY = 'simcluster:room-news:did:plc:me';
 		const muted = { rooms: [{ room: 'arcade', mode: 'mute' }] };

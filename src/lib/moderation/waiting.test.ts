@@ -34,7 +34,7 @@ describe('the reports waiting', () => {
 		expect(noted[0].at).toBe(T + 900);
 	});
 
-	it('is one line in the bell that counts, dated by the last, and goes to the back room', () => {
+	it('is one line that adds nothing to the bell, dated by the last, and goes to the back room', () => {
 		expect(waitingNote([])).toBeNull();
 		const one = waitingNote(waitingFrom([subject('a')]))!;
 		expect(one.verb).toBe('Something has been reported');
@@ -43,7 +43,7 @@ describe('the reports waiting', () => {
 		expect(two.verb).toBe('2 things have been reported');
 		expect(two.id).toBe(one.id);
 		expect(two.at).toBe(T + 5);
-		expect(counts(two)).toBe(true);
+		expect(counts(two)).toBe(false);
 		expect(isNewSince(two, T)).toBe(true);
 		expect(isNewSince(two, T + 5)).toBe(false);
 	});

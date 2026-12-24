@@ -30,7 +30,11 @@ export function waitingFrom(
 		});
 }
 
-/** One line for all of them, dated by the last, or none when nothing is waiting. */
+/**
+ * One line for all of them, dated by the last, or none when nothing is
+ * waiting. It is listed without counting on the bell, so that a moderator is
+ * alerted to reports only by asking to be (docs/push.md, "Reports").
+ */
 export function waitingNote(waiting: readonly Waiting[]): Note | null {
 	if (!waiting.length) return null;
 	const n = waiting.length;
@@ -43,6 +47,6 @@ export function waitingNote(waiting: readonly Waiting[]): Note | null {
 		count: 0,
 		verb: n === 1 ? 'Something has been reported' : `${n} things have been reported`,
 		href: '/backroom',
-		personal: true
+		personal: false
 	};
 }

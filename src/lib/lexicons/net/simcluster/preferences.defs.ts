@@ -61,7 +61,7 @@ type Main = {
 	announcementsDismissed?: l.AtUriString[];
 
 	/**
-	 * Whether the site reads this person's Bluesky notifications and shows them among its own. Missing: it does, where their sign-in lets it.
+	 * No longer used. Until 24 December 2026 the site could show this person's Bluesky notifications among its own, and this was whether it did.
 	 */
 	blueskyNotifications?: 'show' | 'hide' | l.UnknownString;
 

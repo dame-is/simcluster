@@ -1,6 +1,6 @@
 /**
  * Keeps an eye on the group's queue of reports for a moderator who is signed
- * in as the group, so the bell can say when there is something in it
+ * in as the group, so the list of notifications can say when there is something in it
  * (./waiting.ts, and src/lib/notifications/notifications.svelte.ts, which
  * starts it). Only a sign-in as the group can read the queue, so for a
  * moderator without one this has nothing, and a push or a Bluesky message

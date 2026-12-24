@@ -26,7 +26,6 @@
 import { access } from '#lib/atproto/access.svelte.ts';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { group } from '#lib/atproto/group.svelte.ts';
-import { powersOf } from '#lib/atproto/moderation.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
 import type { Db } from '#lib/data/types.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
@@ -276,7 +275,7 @@ export class Push {
 	}
 
 	get defaults(): Kind[] {
-		return defaultKinds(access().kind === 'member', powersOf(group.standing).read);
+		return defaultKinds(access().kind === 'member');
 	}
 
 	/** Turn notifications on, with these kinds. Has to be called from a press: the browser asks permission. */

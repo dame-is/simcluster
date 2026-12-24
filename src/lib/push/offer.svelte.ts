@@ -16,11 +16,9 @@ import { group } from '#lib/atproto/group.svelte.ts';
 import { choosing, Messages } from '#lib/dm/dm.svelte.ts';
 import { guide } from '#lib/tour/guide.svelte.ts';
 import { tour } from '#lib/tour/tour.svelte.ts';
-import { personal, type defaultKinds } from './config.ts';
+import { personal, type Offered } from './config.ts';
 import { decided, isNews, keepsOut, waysFor, type Stands, type Way } from './offer.ts';
 import { push } from './push.svelte.ts';
-
-type Offered = ReturnType<typeof defaultKinds>[number];
 
 export class Offer {
 	readonly messages = new Messages();

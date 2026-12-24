@@ -175,8 +175,7 @@ const AREA_CARDS: Card[] = AREAS.map((area) => ({
 	open: true
 }));
 
-const NOTIFICATIONS_LINE =
-	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone signed in.';
+const NOTIFICATIONS_LINE = 'Announcements for everyone, and what happens in the rooms for members.';
 
 /** The pages off Home that are not rooms. About and the group say what their own pages' descriptions say. */
 const PAGE_CARDS: Card[] = [

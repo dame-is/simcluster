@@ -232,13 +232,6 @@ describe('what can be asked for', () => {
 
 	it('begins with mentions, announcements and a weekly digest for a member', () => {
 		expect(defaultKinds(true)).toEqual(['mentions', 'announcements', 'digest:weekly']);
-		expect(defaultKinds(true, true)).toEqual([
-			'mentions',
-			'reports',
-			'announcements',
-			'digest:weekly'
-		]);
-		expect(defaultKinds(false, true)).toEqual(['announcements']);
 		expect(defaultKinds(false)).toEqual(['announcements']);
 	});
 

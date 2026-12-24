@@ -34,7 +34,7 @@
 				: null
 	);
 	/** Ask for what they have, or for the usual when that is nothing. */
-	const again = () => messages.choose(kinds.length ? kinds : defaultKinds(member, moderator));
+	const again = () => messages.choose(kinds.length ? kinds : defaultKinds(member));
 </script>
 
 {#snippet button(words: string, press: () => void, primary = false)}
@@ -60,13 +60,15 @@
 			{/if}
 		{:else if !kinds.length}
 			<p>
-				{!member
-					? 'Get a Bluesky DM for announcements.'
-					: moderator
-						? 'Get a Bluesky DM for mentions, reports from members and announcements, and a weekly digest.'
-						: 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'}
+				{member
+					? 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'
+					: 'Get a Bluesky DM for announcements.'}
 				Follow <Sender from={messages.from} /> first, so it can reach you.
-				{#if member}You can change which once they’re on.{/if}
+				{#if moderator}
+					You can change which once they’re on, and add reports from members.
+				{:else if member}
+					You can change which once they’re on.
+				{/if}
 			</p>
 			<div class="row">
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on', again, true)}

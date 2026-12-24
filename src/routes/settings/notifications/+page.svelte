@@ -4,9 +4,7 @@
 	import TabSettings from '#lib/notifications/TabSettings.svelte';
 	import HowTo from '#lib/install/HowTo.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
-	import BlueskyConnection from '#lib/notifications/BlueskyConnection.svelte';
 	import PushSettings from '#lib/push/PushSettings.svelte';
-	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import AreaHead from '#lib/settings/AreaHead.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
@@ -14,13 +12,11 @@
 	/**
 	 * Notifications, an area of Settings: what is sent to this device while the
 	 * site is closed (src/lib/push, docs/push.md), what a tab left open tells a
-	 * computer and whether the person's Bluesky notifications show on the site
-	 * (src/lib/notifications), messages on Bluesky (src/lib/dm,
+	 * computer (src/lib/notifications), messages on Bluesky (src/lib/dm,
 	 * docs/messages.md), and how to put the site on a phone's home screen,
 	 * which an iPhone needs before it can be sent anything. Each device chooses
-	 * for itself, but for two that hold wherever the person signs in: the
-	 * messages, kept by the consumer, and whether their Bluesky notifications
-	 * show, kept in their account.
+	 * for itself, but for the messages, which hold wherever the person signs in
+	 * and are kept by the consumer.
 	 */
 </script>
 
@@ -70,12 +66,6 @@
 				</button>
 			</div>
 		{/if}
-	</Setting>
-{/if}
-
-{#if notifications.bluesky !== 'off'}
-	<Setting name="Your Bluesky notifications" id="bluesky">
-		<BlueskyConnection />
 	</Setting>
 {/if}
 
