@@ -21,6 +21,8 @@ const inView = () => document.visibilityState !== 'hidden';
 
 class WaitingReports {
 	list = $state.raw<readonly Waiting[]>([]);
+	/** Whether the queue has been read with this sign-in, so that an empty list means nothing is waiting. */
+	known = $state(false);
 	#session: OAuthSession | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#readAt = 0;
@@ -34,6 +36,7 @@ class WaitingReports {
 		this.#session = session;
 		this.#turn++;
 		this.list = [];
+		this.known = false;
 		clearTimeout(this.#timer);
 		if (session) void this.read();
 		else document.removeEventListener('visibilitychange', this.#wake);
@@ -50,7 +53,10 @@ class WaitingReports {
 			const answer = await own(session, MOD_METHODS.querySubjects, {
 				query: { status: 'open', sort: 'updated', limit: 100 }
 			});
-			if (turn === this.#turn) this.list = waitingFrom(readSubjects(answer).subjects, this.list);
+			if (turn === this.#turn) {
+				this.list = waitingFrom(readSubjects(answer).subjects, this.list);
+				this.known = true;
+			}
 		} catch (e) {
 			// The back room says why when it is opened. Here it is tried again when its time comes.
 			console.warn('Reports waiting', e);

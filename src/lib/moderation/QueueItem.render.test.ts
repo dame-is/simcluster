@@ -82,6 +82,17 @@ it('says what a reported post on redth.at says, where it is, and offers to hide 
 	expect(body).toContain('Hide for everyone');
 });
 
+it('keeps its history and the box for a note folded away until they are asked for', () => {
+	holding(written);
+	const body = drawn(POST, 2);
+	expect(body).toMatch(/<button class="facts[^"]*"[^>]*aria-expanded="false"/);
+	expect(body).toContain('2 reports');
+	expect(body).toContain('History');
+	expect(body).not.toContain('A note for the other moderators');
+	expect(body).not.toContain('<textarea');
+	expect(body).toMatch(/Resolve\s*<\/button>/);
+});
+
 it.each([POST, `at://${BO}/${REDTHAT.collections.post}/1`])(
 	'shows it hidden by a label on %s',
 	(at) => {
