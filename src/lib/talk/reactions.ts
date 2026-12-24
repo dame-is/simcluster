@@ -44,14 +44,24 @@ const VS16 = '\uFE0F';
  * One emoji, as Unicode recommends it be shown everywhere (an "RGI" emoji:
  * a picture, a flag, a keycap, a skin tone, a family). Browsers from before
  * 2023 lack the pattern for that, and get a looser one.
+ *
+ * The pattern names every emoji there is, and a browser takes a while to make
+ * it: in Chromium on 24 December 2026, with the processor slowed four times,
+ * about 85ms of the 0.4 seconds of script a page ran before it showed. So it
+ * is made the first time something asks whether it has an emoji, and not as
+ * the site's code arrives, when every page waited for it.
  */
-const RGI: RegExp = (() => {
+let rgi: RegExp | undefined;
+function oneEmoji(): RegExp {
+	if (rgi) return rgi;
 	try {
-		return new RegExp('^\\p{RGI_Emoji}$', 'v');
+		rgi = new RegExp('^\\p{RGI_Emoji}$', 'v');
 	} catch {
-		return /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u;
+		rgi =
+			/^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u;
 	}
-})();
+	return rgi;
+}
 
 /**
  * `raw` as one emoji, fully qualified, or null when it is not one: what is
@@ -61,12 +71,12 @@ const RGI: RegExp = (() => {
 export function toEmoji(raw: string | null | undefined): string | null {
 	const text = raw?.trim();
 	if (!text || text.length > 32) return null;
-	if (RGI.test(text)) return text;
+	if (oneEmoji().test(text)) return text;
 	// A text-style symbol that becomes an emoji with the selector.
-	if (!text.includes(VS16) && RGI.test(text + VS16)) return text + VS16;
+	if (!text.includes(VS16) && oneEmoji().test(text + VS16)) return text + VS16;
 	// A selector where the recommended form has none (a skin-toned hand, say).
 	const bare = text.replaceAll(VS16, '');
-	if (bare !== text && RGI.test(bare)) return bare;
+	if (bare !== text && oneEmoji().test(bare)) return bare;
 	return null;
 }
 

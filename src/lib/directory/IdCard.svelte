@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
+	import { fade } from '#lib/ui/motion.ts';
 	import CrownCount from '#lib/landmarks/CrownCount.svelte';
 	import { crownsOf, reigns } from '#lib/landmarks/crowns.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';

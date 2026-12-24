@@ -162,6 +162,24 @@ export function rise(
 	};
 }
 
+/**
+ * Something that fades in where it stands, or fades out of it.
+ *
+ * Svelte's own `fade` asks the browser how see-through the element is, so as
+ * to fade only as far as that, and to answer, the browser works out the
+ * styles of the whole page again: once for everything that fades. A list
+ * whose every row fades something in as it arrives, a name on each of the
+ * Directory's several hundred cards say, spent most of the time it took to
+ * open doing that. This one asks nothing, so it is for what is wholly there
+ * once it has arrived, which is everything that fades by itself here.
+ */
+export function fade(
+	_node: Element,
+	{ duration = PANEL }: { duration?: number } = {}
+): TransitionConfig {
+	return { duration: ms(duration), css: (t) => `opacity: ${t};` };
+}
+
 /** What a panel says giving way to something else: the old words go quickly, and the new come in after them. */
 export function swap(node: Element, _: object = {}, options?: Way): TransitionConfig {
 	const coming = arriving(options);
