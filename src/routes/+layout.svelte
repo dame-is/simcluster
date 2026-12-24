@@ -55,6 +55,8 @@
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { travel } from '#lib/ui/travel.ts';
+	import { counter } from '#lib/usage/counter.ts';
+	import { placeOf, whoIs } from '#lib/usage/usage.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -108,6 +110,14 @@
 	$effect(() => {
 		const room = roomForPath(page.url.pathname);
 		presence.go(room && !isClosed(room) ? room.id : 'floor');
+	});
+
+	// And it is added to the day's totals of how much each room is used, with nobody's name on
+	// it (src/lib/usage), once it is known whether this is a member.
+	$effect(() => {
+		const place = placeOf(page.url.pathname);
+		const who = whoIs(access().kind);
+		if (place && who) untrack(() => void counter.open(place, who));
 	});
 
 	// Whoever signs out, or whose sign-in has run out, even before it could be picked up:

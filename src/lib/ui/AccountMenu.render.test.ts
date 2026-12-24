@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account } from '#lib/atproto/account.svelte.ts';
@@ -9,8 +10,9 @@ import { display } from './screen.svelte.ts';
 
 /**
  * What your disc opens, for a member, for someone signed in who is not one,
- * and signed out; on a phone and in a wide window. Rendered here, it has not
- * read the Directory yet, so the band at its head is bones.
+ * and signed out; on a phone and in a wide window; and as the overview holds
+ * it on a phone, with no popover round it. Rendered here, it has not read
+ * the Directory yet, so the band at its head is bones.
  */
 
 const { page } = vi.hoisted(() => ({ page: { url: new URL('https://simcluster.net/') } }));
@@ -233,6 +235,28 @@ describe('AccountMenu', () => {
 		const head = menu().match(/<div class="band[\s\S]*?<\/div>/)?.[0];
 		expect(head).toBeDefined();
 		expect(head!.split('class="bone').length - 1).toBe(3);
+	});
+
+	it('has the way to put its sheet away at the band’s end only when told which sheet it is in', () => {
+		signIn(standing(true, ['member']));
+		const inPopover = menu();
+		expect(inPopover).toMatch(/popovertarget="site-who"[^>]*popovertargetaction="hide"/);
+		const held = render(AccountMenu, { props: { open: true, onpick: () => {} } }).body;
+		expect(held).not.toContain('popovertarget');
+		expect(held).not.toContain('Close');
+		// The band is there all the same.
+		expect(held).toMatch(/<div class="band[ "]/);
+	});
+
+	it('puts what its holder adds last, after signing out, and has nothing there otherwise', () => {
+		signIn(standing(true, ['member']));
+		expect(menu()).not.toMatch(/class="after[ "]/);
+		const more = createRawSnippet(() => ({ render: () => '<p>What the site is</p>' }));
+		const body = render(AccountMenu, {
+			props: { open: true, onpick: () => {}, children: more }
+		}).body;
+		expect(body).toMatch(/<div class="after[^>]*>[\s\S]*<p>What the site is<\/p>/);
+		expect(body.indexOf('Sign out')).toBeLessThan(body.indexOf('What the site is'));
 	});
 
 	it('is the box for signing in while signed out, with how the site looks on a phone', () => {

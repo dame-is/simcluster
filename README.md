@@ -51,7 +51,7 @@ Open `http://127.0.0.1:5173`. Use that address, not `localhost`, or signing in w
 
 ## Deployment
 
-Any static host can serve the build. The live site is on Vercel, with no Vercel configuration in the repository. Page views are counted with Vercel Web Analytics, on builds made there only. [docs/atproto.md](docs/atproto.md) covers `PUBLIC_SITE_ORIGIN`, sign-in in production and Vercel previews.
+Any static host can serve the build. The live site is on Vercel, with no Vercel configuration in the repository. Page views are counted with Vercel Web Analytics, on builds made there only, and the live site keeps daily totals of how much each room is used ([docs/usage.md](docs/usage.md)). [docs/atproto.md](docs/atproto.md) covers `PUBLIC_SITE_ORIGIN`, sign-in in production and Vercel previews.
 
 ## How the code is laid out
 
@@ -77,6 +77,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - [Crossings](docs/crossings.md): the game played across the Map
 - [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), [messages on Bluesky](docs/messages.md), and [share cards](docs/share-cards.md)
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)
+- [Usage](docs/usage.md): what the site counts of its own use
 
 ## Contributing
 
