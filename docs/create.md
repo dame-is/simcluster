@@ -129,7 +129,7 @@ The browser holds the rest (`src/lib/create/shelf.ts`). Under `simcluster-create
 
 ## The group's shelf
 
-The shelf is the page Music opens on, at `/create/music` (`src/lib/create/Gallery.svelte`): every tape a member has saved, each drawn as a cassette (`Cassette.svelte`), in rows that fill the page's width. A cassette's label has the tape's name, and its window shows what is on each module, in that module's ink, between two reels. Under it are a key that plays it, who saved it and when, a "…", and a line for what it was made from or how many tapes were made from it.
+The shelf is the page Music opens on, at `/create/music` (`src/lib/create/Gallery.svelte`): every tape a member has saved, each drawn as a cassette (`Cassette.svelte`), in rows that fill the page's width. A cassette's label has the tape's name, and its window shows what is on each module, in that module's ink, between two reels. Under it are a small key that plays it, who saved it and when, a "…", and a line for what it was made from or how many tapes were made from it. The key is a cap like the deck's, drawn 28px square so that the cassette is what the eye lands on. It was the size of the deck's own keys at first, and the site's owner found that too big.
 
 At the head of the page is a small deck, the board's deck cut down to what the shelf needs: two reels, the name of the tape that is on the board with a line about it, and four keys. Play plays that tape, Open the board goes to it, New tape starts an empty one on the board, and Your tapes opens the member's own. The tape's name goes to the board too. The reels are the board's (`Reel.svelte`), and turn while the tape plays.
 
@@ -215,7 +215,7 @@ A sound file is drawn with the same engine running ahead of time (`src/lib/creat
 
 ## On a phone
 
-At 760px and under, the transport is on the dock, the deck's drawer starts folded, a module's heading goes onto two lines with its strip under its name, grids show half a bar at a time, the keys are as many as fit a finger, caps are at least 40px tall, and the Tapes sheet has two cassettes across. The shelf has two cassettes across as well, with who saved each on a line under its keys, and its keys for finding and sorting are in a drawer that starts shut, headed "Find and sort" with the order beside it and "some left out" when something is, so that the tapes start within the first screen. Keys, strings and the theremin's pad are played by touch without moving the page.
+At 760px and under, the transport is on the dock, the deck's drawer starts folded, a module's heading goes onto two lines with its strip under its name, grids show half a bar at a time, the keys are as many as fit a finger, caps are at least 40px tall, and the Tapes sheet has two cassettes across. The key under a cassette on the shelf is the one cap drawn smaller, 32px square, with 40px for a finger to land on, which reaches into the gaps round it and not onto the cassette or the name under it. The shelf has two cassettes across as well, with who saved each on a line under its keys, and its keys for finding and sorting are in a drawer that starts shut, headed "Find and sort" with the order beside it and "some left out" when something is, so that the tapes start within the first screen. Keys, strings and the theremin's pad are played by touch without moving the page.
 
 ## Less motion
 
@@ -313,6 +313,7 @@ All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a 
 - the "…" under a cassette, with Copy link and Report on someone else's and Copy link and Delete on the member's own; a tape deleted from there, gone from the shelf, and its maker gone from the By list;
 - links followed inside the site: a tape's address on the shelf, one for a tape that is gone, a link that holds no tape, and a whole tape in a link copied from Share. Each ended at `/create/music?board`, with the tape on the board or a line saying why not. A reload on the board stayed on the board;
 - by the keyboard alone: Tab going from Find through the keys for looking and then through each cassette, its play key, its maker and its "…", and Enter on a cassette opening it;
+- the key under a cassette at its smaller size: 28px square in the wide window, and on the phone 32px, where a tap 3px outside the drawn key still played the tape;
 - on the phone, the drawer shut with the first row of tapes starting 409 pixels down a screen of 844, then pulled out, a kind and an order chosen, and shut again reading "Slowest, some left out";
 - an empty shelf: the words, Open the board, and no keys for looking through it;
 - less motion asked for: nothing flying and the Shelf key not moving on a save, the reels still while a tape played from the shelf, and the cassettes in their new order at once.

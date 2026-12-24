@@ -270,8 +270,7 @@
 						/>
 						<div class="under">
 							<button
-								class="cr-cap"
-								data-size="icon"
+								class="cr-cap hear"
 								type="button"
 								aria-pressed={here === entry.id && studio.playing}
 								aria-label="{here === entry.id && studio.playing ? 'Stop' : 'Play'} {entry.tape
@@ -279,7 +278,7 @@
 								title={here === entry.id && studio.playing ? 'Stop' : 'Play it here'}
 								onclick={() => play(entry)}
 							>
-								<Glyph name={here === entry.id && studio.playing ? 'stop' : 'play'} />
+								<Glyph name={here === entry.id && studio.playing ? 'stop' : 'play'} size={12} />
 							</button>
 							<span class="who"><Byline by={entry.by} at={entry.at} /></span>
 							<ModMenu
@@ -539,6 +538,17 @@
 		padding-inline: 2px;
 	}
 
+	/*
+	 * The key that plays a tape where it stands. It is a cap like the deck's, drawn small, so that
+	 * the cassette over it is what the eye lands on and the key reads as that cassette's own.
+	 */
+	.hear {
+		width: 28px;
+		min-width: 28px;
+		min-height: 28px;
+		padding: 0;
+	}
+
 	.who {
 		min-width: 0;
 	}
@@ -627,6 +637,19 @@
 	@media (pointer: coarse) {
 		.find .field {
 			min-height: 44px;
+		}
+
+		/* Drawn a little larger for a finger, which has 40px to land on: out to the gaps round it, and no further. */
+		.hear {
+			width: 32px;
+			min-width: 32px;
+			min-height: 32px;
+		}
+
+		.hear::after {
+			position: absolute;
+			inset: -4px;
+			content: '';
 		}
 	}
 
