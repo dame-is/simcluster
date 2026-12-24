@@ -183,6 +183,14 @@ describe('spotOf', () => {
 		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
 		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
 		expect(spot('/photos?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
+		expect(spot('/create/music?tape=zAbC-_9')).toMatchObject({
+			room: { id: 'create' },
+			sub: { id: 'music' },
+			what: { kind: 'tape' },
+			path: '/create/music?tape=zAbC-_9'
+		});
+		expect(spot('/create')?.what).toEqual({ kind: 'room' });
+		expect(spot('/create?tape=zAbC-_9')?.what).toEqual({ kind: 'room' });
 		expect(spot('/landmarks/museum?piece=x')).toMatchObject({
 			room: { id: 'landmarks' },
 			sub: { id: 'museum' },
@@ -223,6 +231,28 @@ describe('labelOf', () => {
 			gone: false
 		});
 		expect(label('/')).toMatchObject({ where: null, what: 'Home' });
+	});
+
+	it('names a tape in a link as a tape, in Music’s ink, without opening it out', () => {
+		expect(label('/create/music?tape=zAbC-_9')).toEqual({
+			where: 'Music',
+			what: 'A tape',
+			ink: 'var(--data-2)',
+			gone: false
+		});
+	});
+
+	it('names the Whiteboard by itself, and reads a link to where it was as one to where it is', () => {
+		expect(label('/create/whiteboard')).toEqual({
+			where: null,
+			what: 'Whiteboard',
+			ink: 'var(--room-whiteboard)',
+			gone: false
+		});
+		expect(spot('/whiteboard')).toMatchObject({
+			room: { id: 'whiteboard' },
+			path: '/create/whiteboard'
+		});
 	});
 
 	it('names what is in a room by what it is, after the room', () => {

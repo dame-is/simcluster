@@ -15,7 +15,7 @@
  */
 
 import { promptOfDay } from '#lib/data/prompts.ts';
-import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import { roomById, roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 import { AREAS, SETTINGS_PATH } from '#lib/settings/areas.ts';
 import { SITE_NAME } from '#lib/site.ts';
 
@@ -141,9 +141,11 @@ export function placeFor(
 		};
 	}
 
+	// A room inside another is a level down from it, and its front is two parts of the address deep.
+	const holder = room.parent ? roomById(room.parent) : undefined;
 	const asked = query.get('q');
 	const deeper =
-		parts.length > 1 ||
+		parts.length > (holder && pathname.startsWith(room.path) ? 2 : 1) ||
 		(room.id === 'forum' && query.has('thread')) ||
 		(room.id === 'redthat' && query.has('post')) ||
 		(room.id === 'feed' && query.has('post')) ||
@@ -156,6 +158,11 @@ export function placeFor(
 	return {
 		room,
 		name: room.name,
-		up: deeper && front ? { href: room.path, label: front } : HOME
+		up:
+			deeper && front
+				? { href: room.path, label: front }
+				: holder
+					? { href: holder.path, label: holder.name }
+					: HOME
 	};
 }

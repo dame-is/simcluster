@@ -8,7 +8,7 @@ Landmarks is a room with rooms inside it. Each one is a project the simcluster h
 | Museum      | Norvid (norvid-studies.bsky.social)                                                                           | Norvid's replies in his two art threads, and the posts they quote                    |
 | BiskBot     | rob (bisks.net)                                                                                               | The records @buildthis.bisks.net keeps of its builds (`net.bisks.buildthis.request`) |
 
-The rooms inside are listed in `SUBROOMS` in `src/lib/rooms.ts`. Each has its own page under `src/routes/landmarks/` and its own colour, one of the palette's inks for drawings (`--data-1` to `--data-3`). People in them count as being in Landmarks. Home draws them as doors inside the Landmarks tile, and the list of places and the overview list them under it.
+The rooms inside are listed in `SUBROOMS` in `src/lib/rooms.ts`, with Create's Music, which is the same kind of thing (`LANDMARKS` there is these three). Each has its own page under `src/routes/landmarks/` and its own colour, one of the palette's inks for drawings (`--data-1` to `--data-3`). People in them count as being in Landmarks. Home draws them as doors inside the Landmarks tile, and the list of places and the overview list them under it.
 
 ## Where the data comes from
 

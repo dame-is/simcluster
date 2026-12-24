@@ -37,7 +37,7 @@
 	import { sitePath } from '#lib/push/config.ts';
 	import { here } from '#lib/push/here.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
-	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
+	import { isClosed, roomById, roomForPath, subroomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { picker } from '#lib/talk/picker.svelte.ts';
@@ -271,7 +271,9 @@
 		const room = roomForPath(page.url.pathname);
 		const did = account.did;
 		if (!room || isClosed(room) || !did) return;
-		if (access().kind !== 'member' || gate(room).kind !== 'open') return;
+		// A page of a room that is shut by itself, while it is built, is not the room gone into.
+		const sub = subroomForPath(page.url.pathname) ?? undefined;
+		if (access().kind !== 'member' || gate(room, sub).kind !== 'open') return;
 		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
 	});
 

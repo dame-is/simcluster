@@ -5,7 +5,7 @@
  */
 
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
-import { ROOMS } from '#lib/rooms.ts';
+import { ALL_ROOMS } from '#lib/rooms.ts';
 
 /**
  * The group, as Atmosphere Groups knows it (https://atmospheregroups.org).
@@ -509,4 +509,4 @@ export const ALL_SCOPE = [
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */
-export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;
+export const PLACES = ['floor', ...ALL_ROOMS.map((room) => room.id)] as const;

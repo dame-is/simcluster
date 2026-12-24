@@ -15,7 +15,7 @@ import { GROUP } from '#lib/atproto/config.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
-import { SUBROOMS } from '#lib/rooms.ts';
+import { doorsOf, type RoomId } from '#lib/rooms.ts';
 import { GROUP_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
@@ -431,6 +431,71 @@ function photos(t: Tone): string {
 	return out;
 }
 
+/**
+ * Music's board: a tape deck with its two reels, a row of knobs, a drum
+ * machine's steps with the ones that sound in the room's ink, and keys along
+ * the foot.
+ */
+function music(t: Tone): string {
+	let out = panel(t, 0, 0, SCENE_W, 112) + box(0, 0, SCENE_W, 6, { fill: t.ink, r: 3 });
+	// The deck: the tape runs from one reel to the other, with its name and the ways to play it beside.
+	[62, 150].forEach((x, i) => {
+		out +=
+			disc(x, 60, 30, { fill: t.faint, stroke: t.edge, line: 1.5 }) +
+			disc(x, 60, i ? 14 : 21, { fill: t.soft }) +
+			disc(x, 60, 5, { fill: t.paper, stroke: t.edge, line: 1.5 });
+	});
+	out +=
+		rule(62, 90, 150, 90, t.strong, 2) +
+		bar(214, 30, 150, 14, t.strong) +
+		bar(214, 54, 96, 9, t.soft) +
+		box(214, 74, 54, 24, { fill: t.ink, r: 3 }) +
+		path('M236 80v12l10-6z', { fill: t.on }) +
+		box(276, 74, 54, 24, { stroke: t.edge, line: 1.5, r: 3 }) +
+		disc(303, 86, 6, { fill: t.ink });
+	[14, 30, 22, 38, 18].forEach((h, i) => (out += bar(392 + i * 14, 98 - h, 8, h, t.soft)));
+
+	// The knobs, each turned a different way.
+	out += panel(t, 0, 124, SCENE_W, 84);
+	[-2.2, -0.9, 0.4, 1.6, -1.4, 0.9, 2.1].forEach((turn, i) => {
+		const x = 42 + i * 66;
+		out +=
+			disc(x, 158, 19, { fill: t.paper, stroke: t.edge, line: 1.5 }) +
+			rule(
+				x,
+				158,
+				x + Math.sin(turn) * 15,
+				158 - Math.cos(turn) * 15,
+				i === 2 ? t.ink : t.strong,
+				3
+			) +
+			bar(x - 16, 188, 32, 7, t.soft);
+	});
+
+	// The drum machine: four sounds down, sixteen steps across.
+	out += panel(t, 0, 220, SCENE_W, 116);
+	const beats = [[0, 4, 8, 12], [4, 12], [0, 2, 4, 6, 8, 10, 12, 14, 15], [10]];
+	beats.forEach((row, r) => {
+		for (let step = 0; step < 16; step++) {
+			const on = row.includes(step);
+			out += box(14 + step * 28.5, 232 + r * 24, 24, 19, {
+				fill: on ? t.ink : step % 4 ? t.faint : t.soft,
+				r: 2
+			});
+		}
+	});
+
+	// The keys, with the ones the scale starts on tinted.
+	for (let key = 0; key < 11; key++)
+		out += box(key * 44, 348, 40, 72, {
+			fill: key % 5 ? t.paper : t.faint,
+			stroke: t.edge,
+			line: 1.5,
+			r: 3
+		});
+	return out;
+}
+
 /** Tangled: the code's files, folders first, and the line of changes that made them, the newest in the room's ink. */
 function forge(t: Tone): string {
 	const names = [132, 96, 160, 118, 84];
@@ -459,23 +524,42 @@ function forge(t: Tone): string {
 	return out + disc(440, line, 13, { fill: t.ink });
 }
 
-/** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
-function landmarks(t: Tone): string {
+/** The name of the token a colour is: `data-2` for `var(--data-2)`. */
+const token = (color: string) => color.slice('var(--'.length, -1);
+
+/**
+ * The doors on a room's front page, each in its own ink, as they stand
+ * there: the three landmarks, or Music and the Whiteboard in Create.
+ */
+function doors(t: Tone, room: RoomId): string {
+	const list = doorsOf(room);
+	const gap = 18;
+	const h = (SCENE_H - gap * (list.length - 1)) / list.length;
+	const widths = [
+		[330, 210],
+		[300, 240],
+		[350, 180]
+	];
 	let out = '';
-	SUBROOMS.forEach((sub, i) => {
-		const y = i * 146;
-		const ink = t.set[`data-${sub.ink}`];
-		const on = t.set[`on-data-${sub.ink}`];
+	list.forEach((door, i) => {
+		const y = i * (h + gap);
+		const ink = t.set[token(door.color)];
+		const on = t.set[token(door.on)];
 		out +=
-			box(0, y, SCENE_W, 128, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
+			box(0, y, SCENE_W, h, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
 			path(`M0 ${y + 4}a4 4 0 0 1 4 -4h${SCENE_W - 8}a4 4 0 0 1 4 4v52H0Z`, { fill: ink }) +
-			write(sub.name, { x: 20, y: y + 38, face: 'display', size: 26, fill: on }) +
-			path(`M${SCENE_W - 46} ${y + 28}h18m-7 -7 7 7 -7 7`, { stroke: on, line: 2.5 }) +
-			bar(20, y + 76, [330, 300, 350][i], 11, mix(ink, 24, t.paper)) +
-			bar(20, y + 98, [210, 240, 180][i], 11, mix(ink, 24, t.paper));
+			write(door.name, { x: 20, y: y + 38, face: 'display', size: 26, fill: on }) +
+			path(`M${SCENE_W - 46} ${y + 28}h18m-7 -7 7 7 -7 7`, { stroke: on, line: 2.5 });
+		// As many lines under the name as the door has room for.
+		for (let line = 0; y + 76 + line * 22 + 11 < y + h - 12; line++) {
+			out += bar(20, y + 76 + line * 22, widths[i % 3][line % 2], 11, mix(ink, 24, t.paper));
+		}
 	});
 	return out;
 }
+
+const landmarks = (t: Tone) => doors(t, 'landmarks');
+const create = (t: Tone) => doors(t, 'create');
 
 /** The reigning chicken's post under its crown, and the figures the room keeps. */
 function topChicken(t: Tone): string {
@@ -893,6 +977,8 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	forge,
 	landmarks,
 	photos,
+	create,
+	music,
 	'top-chicken': topChicken,
 	museum,
 	bisk,

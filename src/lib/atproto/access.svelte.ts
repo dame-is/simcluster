@@ -9,7 +9,14 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
-import { OPEN_ROOMS, ROOMS, UNDER_CONSTRUCTION, type Room } from '#lib/rooms.ts';
+import {
+	ALL_ROOMS,
+	OPEN_ROOMS,
+	UNDER_CONSTRUCTION,
+	type Door,
+	type Room,
+	type Subroom
+} from '#lib/rooms.ts';
 import { account } from './account.svelte.ts';
 import { group } from './group.svelte.ts';
 
@@ -56,13 +63,21 @@ export function access(): Access {
 /** Whether this person holds the admin role in the group, as its host says. */
 export const isAdmin = () => !!group.standing?.roles?.includes('admin');
 
+/** Whether a room, or the page of it that `sub` is, is listed as still being built. */
+export const unfinished = (room: Room, sub?: Subroom) =>
+	UNDER_CONSTRUCTION.has(room.id) || (!!sub && UNDER_CONSTRUCTION.has(sub.id));
+
 /**
  * Whether a room is still being built (UNDER_CONSTRUCTION) and so shut to
- * this member. For someone who isn't a member it says no: they are shut out
- * of it as out of any members' room.
+ * this member, or the page of it that `sub` is. For someone who isn't a
+ * member it says no: they are shut out of it as out of any members' room.
  */
-export const building = (room: Room) =>
-	UNDER_CONSTRUCTION.has(room.id) && access().kind === 'member' && !isAdmin();
+export const building = (room: Room, sub?: Subroom) =>
+	unfinished(room, sub) && access().kind === 'member' && !isAdmin();
+
+/** Whether what a door in a room leads to is still being built, and so shut to this member. */
+export const doorBuilding = (door: Door) =>
+	UNDER_CONSTRUCTION.has(door.id) && access().kind === 'member' && !isAdmin();
 
 export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
 
@@ -72,18 +87,18 @@ export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
  * and being in one is not being in the other.
  */
 export function whoGetsIn(groupName: string): string {
-	const open = ROOMS.filter(openToAll).map((room) => room.name);
+	const open = ALL_ROOMS.filter(openToAll).map((room) => room.name);
 	if (!open.length) return `Every room here is for members of the ${groupName} group.`;
 	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(open);
 	return `${names} ${open.length > 1 ? 'are' : 'is'} open to anyone. The other rooms are for members of the ${groupName} group.`;
 }
 
-/** Whether this person may go into a room, and if not, why not. */
-export function gate(room: Room): Gate {
+/** Whether this person may go into a room, or the page of it that `sub` is, and if not, why not. */
+export function gate(room: Room, sub?: Subroom): Gate {
 	if (openToAll(room)) return { kind: 'open' };
 	const now = access();
 	if (now.kind !== 'member') return now;
-	if (building(room)) return { kind: 'building' };
+	if (building(room, sub)) return { kind: 'building' };
 	if (!room.keeps) return { kind: 'open' };
 	const shared = store.shared;
 	switch (shared?.status) {

@@ -11,7 +11,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
 	import { newWords } from '#lib/news/news.ts';
-	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
+	import { doorsOf, placesIn, type Room, type RoomId } from '#lib/rooms.ts';
 	import {
 		BLUESKY_HANDLE,
 		BLUESKY_URL,
@@ -61,7 +61,9 @@
 	const now = $derived(access());
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const people = $derived(presence.people);
-	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
+	const inside = $derived(
+		room ? people.filter((p) => placesIn(room.id).includes(p.place as RoomId)) : []
+	);
 	const shut = $derived(room ? locked(room) : false);
 	/** Shut because it is still being built (UNDER_CONSTRUCTION in src/lib/rooms.ts). */
 	const unbuilt = $derived(room ? building(room) : false);
@@ -163,13 +165,13 @@
 		{/if}
 	</div>
 
-	{#if subroomsOf(room.id).length}
+	{#if doorsOf(room.id).length}
 		<section>
 			<h3>Inside</h3>
 			<ul class="rows">
-				{#each subroomsOf(room.id) as sub (sub.id)}
+				{#each doorsOf(room.id) as sub (sub.id)}
 					<li>
-						<a class="row sub" href={resolve(sub.path)} style:--room={subColor(sub)}>
+						<a class="row sub" href={resolve(sub.path)} style:--room={sub.color}>
 							<i class="swatch" aria-hidden="true"></i>
 							<span class="sub-text">
 								<span class="row-name">{sub.name}</span>

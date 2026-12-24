@@ -1,3 +1,9 @@
+<!--
+  The Whiteboard, a room inside Create: one board for everyone to draw on
+  (src/lib/board/Board.svelte). It was a room on the floor, at /whiteboard,
+  until 24 December 2026, and is still a room of its own in every way but its
+  place (INNER_ROOMS in src/lib/rooms.ts).
+-->
 <script lang="ts">
 	import Board from '#lib/board/Board.svelte';
 	import { roomById } from '#lib/rooms.ts';

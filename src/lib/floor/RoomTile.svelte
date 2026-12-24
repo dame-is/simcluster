@@ -2,7 +2,8 @@
 	import { resolve } from '$app/paths';
 	import type { Person } from '#lib/data/presence.svelte.ts';
 	import { newWords, shownCount } from '#lib/news/news.ts';
-	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
+	import { doorBuilding } from '#lib/atproto/access.svelte.ts';
+	import { CELL, type Cells, type Door, type Room } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import { pop } from '#lib/ui/motion.ts';
@@ -56,7 +57,8 @@
 		unseen?: boolean;
 		pending?: boolean;
 		looking?: boolean;
-		inner?: Subroom[];
+		/** The doors to what stands inside it (doorsOf in src/lib/rooms.ts). */
+		inner?: Door[];
 		news?: number;
 		/** Those flying in, whose discs wait out of sight till they land (Roamers.svelte). */
 		arriving?: ReadonlySet<string>;
@@ -165,9 +167,10 @@
 		<ul class="inner" aria-label="Inside {room.name}">
 			{#each inner as sub (sub.id)}
 				<li>
-					<a class="door" href={resolve(sub.path)} style:--sub={subColor(sub)}>
+					<a class="door" href={resolve(sub.path)} style:--sub={sub.color}>
 						<i aria-hidden="true"></i>
 						<span class="door-name">{sub.name}</span>
+						{#if doorBuilding(sub)}<span class="sr-only"> (under construction)</span>{/if}
 					</a>
 				</li>
 			{/each}

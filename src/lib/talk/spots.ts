@@ -43,7 +43,8 @@ export type What =
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
 	| { kind: 'ask' }
-	| { kind: 'album' };
+	| { kind: 'album' }
+	| { kind: 'tape' };
 
 export type Spot = {
 	/** The room it is in, or null for Home and the pages that are not rooms. */
@@ -197,6 +198,9 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		case 'photos':
 			if (query.get('album')) return at({ kind: 'album' });
 			break;
+		case 'create':
+			if (sub?.id === 'music' && query.get('tape')) return at({ kind: 'tape' });
+			break;
 	}
 	return at({ kind: 'room' });
 }
@@ -316,6 +320,9 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 		case 'album':
 			// Its albums are in a pool opened only in its room, so it can't be named from here.
 			return named('An album');
+		case 'tape':
+			// The whole tape is in the link (src/lib/create/link.ts), and it is not opened out to name it.
+			return named('A tape');
 	}
 }
 

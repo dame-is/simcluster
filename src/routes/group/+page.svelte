@@ -13,7 +13,7 @@
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
-	import { ROOMS } from '#lib/rooms.ts';
+	import { ALL_ROOMS } from '#lib/rooms.ts';
 	import {
 		GROUP_NAME,
 		GROUP_STANDING,
@@ -98,8 +98,10 @@
 		names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 	/** What follows the i-th of n names in such a sentence. */
 	const after = (i: number, n: number) => (i < n - 2 ? ', ' : i === n - 2 ? ' and ' : '.');
-	const membersRooms = sentence(ROOMS.filter((room) => !openToAll(room)).map((room) => room.name));
-	const openRooms = ROOMS.filter(openToAll);
+	const membersRooms = sentence(
+		ALL_ROOMS.filter((room) => !openToAll(room)).map((room) => room.name)
+	);
+	const openRooms = ALL_ROOMS.filter(openToAll);
 
 	let message = $state('');
 	// Leaving asks twice.

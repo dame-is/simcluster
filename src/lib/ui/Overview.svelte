@@ -2,7 +2,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, doorBuilding, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -18,7 +18,7 @@
 	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
-	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
+	import { doorsOf, placesIn, ROOMS, roomById, type RoomId } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -161,18 +161,19 @@
 				shut: locked(room),
 				building: building(room),
 				here: place.room?.id === room.id && !place.sub,
-				count: people.filter((p) => p.place === room.id).length,
+				count: people.filter((p) => placesIn(room.id).includes(p.place as RoomId)).length,
 				doing: room.doing
 			});
-			for (const sub of subroomsOf(room.id)) {
+			for (const sub of doorsOf(room.id)) {
 				list.push({
 					id: sub.id,
 					kind: 'sub',
 					label: sub.name,
 					words: `${room.name} ${sub.blurb}`,
 					href: sub.path,
-					color: subColor(sub),
-					here: place.sub?.id === sub.id,
+					color: sub.color,
+					building: doorBuilding(sub),
+					here: (place.sub ?? place.room)?.id === sub.id,
 					doing: `in ${room.name}`
 				});
 			}

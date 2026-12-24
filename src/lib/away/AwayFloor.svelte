@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
-	import { FLOOR, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+	import { FLOOR, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
-	import { upTo, type RoomPart } from './away.ts';
+	import { AWAY_TILES, upTo, type RoomPart } from './away.ts';
 
 	/**
 	 * Home's floor, small, as it was while the member was away: each room
@@ -65,7 +65,7 @@
 
 <div class="frame">
 	<div class="floor" role="group" aria-label="The rooms, and what was added to each">
-		{#each ROOMS as room (room.id)}
+		{#each AWAY_TILES as room (room.id)}
 			{const part = $derived(partOf(room))}
 			{#if part}
 				{const shown = $derived(upTo(part.moments, at))}

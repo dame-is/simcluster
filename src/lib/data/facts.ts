@@ -106,5 +106,11 @@ export function roomFacts(
 			return ['The site’s code, read from Tangled', 'Report a problem or suggest something'];
 		case 'landmarks':
 			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
+		case 'create':
+			// Its Music keeps tapes in the browser they were made in, and the Whiteboard inside it says its own, so it says what is in it.
+			return [
+				'Music: a board with drums, a synth and a tape',
+				'The Whiteboard, for drawing together'
+			];
 	}
 }

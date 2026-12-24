@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ROOMS, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
+import { ALL_ROOMS, roomById, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
@@ -42,14 +42,15 @@ const empty = (): Db => ({
 
 describe('the way round', () => {
 	it('goes into every room once', () => {
-		expect([...TOUR_ROOMS].sort()).toEqual(ROOMS.map((room) => room.id).sort());
+		// The rooms inside rooms too: the Whiteboard, in Create, is still a room to go into.
+		expect([...TOUR_ROOMS].sort()).toEqual(ALL_ROOMS.map((room) => room.id).sort());
 	});
 
 	it('sends each thing to a room there is, and to a page under it', () => {
 		for (const task of TASKS) {
 			if (task.room) {
 				expect(TOUR_ROOMS).toContain(task.room);
-				expect(task.path).toBe(`/${task.room}`);
+				expect(task.path).toBe(roomById(task.room)?.path);
 			}
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
@@ -153,7 +154,9 @@ describe('progress and what comes next', () => {
 		for (const id of UNDER_CONSTRUCTION) {
 			expect(p.rooms.map((r) => r.room.id)).not.toContain(id);
 		}
-		expect(p.rooms.length).toBe(TOUR_ROOMS.length - UNDER_CONSTRUCTION.size);
+		// A page of a room can be listed too (Create's Music), which is no room of the tour's.
+		const unbuilt = TOUR_ROOMS.filter((id) => UNDER_CONSTRUCTION.has(id));
+		expect(p.rooms.length).toBe(TOUR_ROOMS.length - unbuilt.length);
 		const built = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id));
 		expect(progressOf(new Set(built), new Set(TASKS.map((t) => t.id))).finished).toBe(true);
 	});

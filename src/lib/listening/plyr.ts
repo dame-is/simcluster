@@ -35,6 +35,12 @@ export type PlyrTrack = {
 	/** When it was put up, in milliseconds. */
 	at: number;
 	link: string;
+	/**
+	 * Whether it was made on this site and not read from plyr.fm: a tape from
+	 * the music board in the Create room (src/lib/create/studio.svelte.ts), whose
+	 * link is that room.
+	 */
+	here?: boolean;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

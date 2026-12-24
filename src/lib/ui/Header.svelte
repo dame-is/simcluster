@@ -5,7 +5,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, doorBuilding, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
@@ -21,7 +21,7 @@
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
 	import { offer } from '#lib/push/offer.svelte.ts';
-	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
+	import { doorsOf, placesIn, ROOMS, subColor, type RoomId } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import TourBar from '#lib/tour/TourBar.svelte';
@@ -911,7 +911,9 @@
 	<h3 style:--i={3}>Rooms</h3>
 	<ul>
 		{#each ROOMS as room, i (room.id)}
-			{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+			{const inside = $derived(
+				people.filter((p) => placesIn(room.id).includes(p.place as RoomId)).length
+			)}
 			{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 			<li>
 				<a
@@ -953,20 +955,24 @@
 					{/if}
 					<Kbd id={goKeys(room.path)} quiet />
 				</a>
-				{#if subroomsOf(room.id).length}
+				{#if doorsOf(room.id).length}
 					<ul class="inner" aria-label="Inside {room.name}">
-						{#each subroomsOf(room.id) as sub (sub.id)}
+						{#each doorsOf(room.id) as sub (sub.id)}
 							<li>
 								<a
 									class="dest"
 									href={resolve(sub.path)}
-									aria-current={place.sub?.id === sub.id ? 'page' : undefined}
-									style:--room={subColor(sub)}
+									aria-current={(place.sub ?? place.room)?.id === sub.id ? 'page' : undefined}
+									style:--room={sub.color}
 									style:--i={i + 5}
 									onclick={shut}
 								>
 									<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 									<span class="dest-name">{sub.name}</span>
+									{#if doorBuilding(sub)}
+										<span class="dest-note" title="Under construction"><Wip size={12} /></span>
+										<span class="sr-only">(under construction)</span>
+									{/if}
 									<Kbd id={goKeys(sub.path)} quiet />
 								</a>
 							</li>

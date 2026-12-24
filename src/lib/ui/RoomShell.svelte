@@ -2,17 +2,10 @@
 	import type { Snippet } from 'svelte';
 	import { scrollY } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
-	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { gate, unfinished } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import {
-		isClosed,
-		subColor,
-		subOn,
-		UNDER_CONSTRUCTION,
-		type Room,
-		type Subroom
-	} from '#lib/rooms.ts';
+	import { isClosed, subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -89,7 +82,7 @@
 	});
 	/** Whether the name is the way up: everywhere but at the front of a room inside a room. */
 	const upByName = $derived(!(sub && up?.href === room.path));
-	const door = $derived(gate(room));
+	const door = $derived(gate(room, sub));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
 	const moved = $derived((scrollY.current ?? 0) > 0);
 	/** Whether the room has a Chat button: not the chat room, which is all channels, or one that has closed. */
@@ -210,7 +203,7 @@
 					{#if room.keeps}<RoomNotice />{/if}
 					<StillLoading of={missing} />
 					<div class="body">
-						{#if UNDER_CONSTRUCTION.has(room.id)}
+						{#if unfinished(room, sub)}
 							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
 							<p class="building">
 								<span class="badge mono"><Wip size={12} /> Under construction</span>
@@ -222,7 +215,7 @@
 						{@render children?.()}
 					</div>
 				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
-					<Locked {room} gate={door} />
+					<Locked {room} {sub} gate={door} />
 				{/if}
 			</Skeleton>
 		</div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '#lib/data/types.ts';
-import { CLOSED_ROOMS, ROOMS } from '#lib/rooms.ts';
+import { ALL_ROOMS, CLOSED_ROOMS } from '#lib/rooms.ts';
 import {
 	CHANNELS,
 	channelForPath,
@@ -25,7 +25,11 @@ const line = (id: string, by: string, at: number, channel: Message['channel']): 
 
 describe('channels', () => {
 	it('has one for every room, the chat room’s own first', () => {
-		expect(CHANNELS).toEqual(ROOMS.map((room) => room.id));
+		expect(CHANNELS).toEqual(ALL_ROOMS.map((room) => room.id));
+		// The Whiteboard keeps the channel it had before it moved inside Create.
+		expect(CHANNELS).toContain('whiteboard');
+		expect(channelForPath('/create/whiteboard')).toBe('whiteboard');
+		expect(channelForPath('/create/music')).toBe('create');
 		expect(CHANNELS[0]).toBe(MAIN);
 	});
 

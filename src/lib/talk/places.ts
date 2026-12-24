@@ -11,7 +11,7 @@
  */
 
 import { GAMES } from '#lib/arcade/board.ts';
-import { ROOMS, SUBROOMS, roomById } from '#lib/rooms.ts';
+import { ALL_ROOMS, SUBROOMS, roomById } from '#lib/rooms.ts';
 import { labelOf, pollHref, spotOf, type Known, type Label } from './spots.ts';
 
 /** Somewhere to link to: its address on the site, and how it is named and coloured. */
@@ -92,7 +92,7 @@ export function suggestPlaces(
 	const add = (place: Linkable | null, name: string, rank: number, at = 0) => {
 		if (place) all.push({ place, name, rank, at });
 	};
-	for (const room of ROOMS) add(linkable(room.path, 'Room'), room.name, 1);
+	for (const room of ALL_ROOMS) add(linkable(room.path, 'Room'), room.name, 1);
 	for (const sub of SUBROOMS) {
 		add(linkable(sub.path, roomById(sub.parent)?.name ?? 'Room'), sub.name, 1);
 	}

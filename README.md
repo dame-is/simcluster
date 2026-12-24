@@ -17,7 +17,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Arcade         | Six small games with scoreboards, and one made elsewhere                     | Members |
 | Icebreakers    | One question a day                                                           | Members |
 | Polls          | Questions put to the group, with votes and comments                          | Members |
-| Whiteboard     | A shared board for drawing and sticky notes                                  | Members |
+| Create         | Things to make with: the Whiteboard, and Music (admins only for now)         | Members |
 | Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)        | Members |
 | Photos         | Albums shared by members, kept as galleries on [Grain](https://grain.social) | Members |
 | Feed           | What the cluster posts on Bluesky, live                                      | Anyone  |
@@ -73,7 +73,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - [Status](docs/status.md): what each part does, and what has been tried
 - [Interface](docs/interface.md): navigation, keyboard shortcuts, the grid, palettes, the mark and loading
 - [atproto](docs/atproto.md): signing in, the group, records, moderation and settings
-- Rooms: [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Tangled](docs/tangled.md)
+- Rooms: [Create](docs/create.md), [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Tangled](docs/tangled.md)
 - [Crossings](docs/crossings.md): the game played across the Map
 - [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), [messages on Bluesky](docs/messages.md), and [share cards](docs/share-cards.md)
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)

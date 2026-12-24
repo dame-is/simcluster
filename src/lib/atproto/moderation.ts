@@ -388,7 +388,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A note on the whiteboard',
 				says: cut(valid.value.text),
-				href: '/whiteboard'
+				href: '/create/whiteboard'
 			};
 		case 'drawing': {
 			const n = valid.value.strokes.length;
@@ -396,7 +396,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A drawing on the whiteboard',
 				says: `${n} ${n === 1 ? 'stroke' : 'strokes'}`,
-				href: '/whiteboard'
+				href: '/create/whiteboard'
 			};
 		}
 		case 'score':

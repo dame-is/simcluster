@@ -14,8 +14,10 @@ import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
 import {
+	ALL_ROOMS,
 	CLOSED_ROOMS,
 	OPEN_ROOMS,
+	roomById,
 	ROOMS,
 	SUBROOMS,
 	type RoomId,
@@ -82,21 +84,27 @@ export const HOME_CARD: Card = {
 /** The name of the token a colour is, as the pictures look it up: `room-chat` for `var(--room-chat)`. */
 const token = (color: string) => color.slice('var(--'.length, -1);
 
-const ROOM_CARDS: Card[] = [...ROOMS, ...CLOSED_ROOMS].map((room) => ({
-	path: room.path,
-	image: room.id,
-	name: room.name,
-	line: room.blurb,
-	title: titled(room.name),
-	description: room.blurb,
-	alt: `${room.name}, a room on ${SITE_NAME}. ${room.blurb}`,
-	within: null,
-	room: room.id,
-	ink: token(room.color),
-	on: token(room.on),
-	scene: room.id,
-	open: OPEN_ROOMS.has(room.id)
-}));
+const ROOM_CARDS: Card[] = [...ALL_ROOMS, ...CLOSED_ROOMS].map((room) => {
+	// A room inside another says which, as the rooms that are pages of one do.
+	const parent = room.parent ? roomById(room.parent) : undefined;
+	return {
+		path: room.path,
+		image: room.id,
+		name: room.name,
+		line: room.blurb,
+		title: titled(room.name),
+		description: room.blurb,
+		alt: parent
+			? `${room.name}, a room inside ${parent.name} on ${SITE_NAME}. ${room.blurb}`
+			: `${room.name}, a room on ${SITE_NAME}. ${room.blurb}`,
+		within: parent?.name ?? null,
+		room: room.id,
+		ink: token(room.color),
+		on: token(room.on),
+		scene: room.id,
+		open: OPEN_ROOMS.has(room.id)
+	};
+});
 
 const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 	const parent = ROOMS.find((room) => room.id === sub.parent)!;
@@ -107,7 +115,10 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 		line: sub.blurb,
 		title: titled(sub.name),
 		description: sub.blurb,
-		alt: `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
+		alt:
+			parent.id === 'landmarks'
+				? `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`
+				: `${sub.name}, in ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
 		within: parent.name,
 		room: parent.id,
 		ink: `data-${sub.ink}`,

@@ -30,6 +30,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'redthat',
 	'polls',
 	'arcade',
+	'create',
 	'whiteboard',
 	'photos',
 	'rainshare',
@@ -91,7 +92,7 @@ export const TASKS: readonly Task[] = [
 		did: 'Left a mark on the whiteboard',
 		how: 'Draw a line, or put a sticky note up.',
 		room: 'whiteboard',
-		path: '/whiteboard'
+		path: '/create/whiteboard'
 	},
 	{
 		id: 'status',

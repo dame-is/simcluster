@@ -14,7 +14,7 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { ROOMS, SUBROOMS, type Room, type Subroom } from '#lib/rooms.ts';
+import { doorsOf, ROOMS, type Room, type Subroom } from '#lib/rooms.ts';
 import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
 import { AREAS, type Area } from '#lib/settings/areas.ts';
 import type { Binding, Chord } from './keys.ts';
@@ -70,6 +70,8 @@ const GO_KEYS: Record<string, string> = {
 	forge: 'O',
 	landmarks: 'K',
 	photos: 'J',
+	// Every letter of its name was taken: B, for the two boards in it.
+	create: 'B',
 	notifications: 'N',
 	settings: 'S'
 };
@@ -149,7 +151,7 @@ const GO: Action[] = [
 	go('settings', SETTINGS.name, SETTINGS.path),
 	...ROOMS.flatMap((room) => [
 		go(room.id, room.name, room.path),
-		...SUBROOMS.filter((sub) => sub.parent === room.id).map((sub) => go(sub.id, sub.name, sub.path))
+		...doorsOf(room.id).map((door) => go(door.id, door.name, door.path))
 	]),
 	...PAGES.map((p) => go(p.path.slice(1), p.name, p.path)),
 	go('group', UNLISTED[0].name, UNLISTED[0].path),
@@ -223,6 +225,18 @@ export const PAGE_KEYS: readonly PageKeys[] = [
 			{ keys: ['Mod+Z'], does: 'Undo your last stroke' }
 		],
 		claims: ['V', 'H', 'P', 'M', 'E', 'N', 'S', 'Space', ...ZOOM, 'Mod+Z']
+	},
+	{
+		id: 'music',
+		where: 'On the board in Music',
+		letters: true,
+		keys: [
+			{ keys: ['Space'], does: 'Play the tape, or stop it' },
+			{ keys: ['R'], does: 'Record, or stop recording' },
+			{ keys: ['1', '0'], does: 'These and the figures between play the open module' },
+			{ keys: ['Mod+Z'], does: 'Undo the last change to the tape' }
+		],
+		claims: ['Space', 'R', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Mod+Z']
 	},
 	{
 		id: 'map',

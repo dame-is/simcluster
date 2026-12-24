@@ -22,7 +22,7 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+import { ALL_ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 import type { News } from './news.ts';
 
 export type NewsMode = 'watch' | 'count' | 'mute';
@@ -132,7 +132,7 @@ export const sameNews = (a: RoomNews | null, b: RoomNews | null): boolean =>
 /** The rooms this copy knows that are counted only, and those muted, in the order the site lists them. */
 export function notWatched(news: RoomNews | null | undefined): { count: Room[]; mute: Room[] } {
 	const out: { count: Room[]; mute: Room[] } = { count: [], mute: [] };
-	for (const room of ROOMS) {
+	for (const room of ALL_ROOMS) {
 		const mode = modeIn(news, room.id);
 		if (mode !== 'watch') out[mode].push(room);
 	}

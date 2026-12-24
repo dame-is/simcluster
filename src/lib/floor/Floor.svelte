@@ -22,7 +22,8 @@
 		roomById,
 		roomForPath,
 		ROOMS,
-		subroomsOf,
+		doorsOf,
+		placesIn,
 		type Room,
 		type RoomId
 	} from '#lib/rooms.ts';
@@ -172,14 +173,15 @@
 	const checking = $derived(now.kind === 'checking');
 	const outside = $derived(now.kind !== 'member');
 	const counts = $derived(news.byRoom);
+	/** What is new behind a tile: in its room and in the rooms inside that one, less any that is shut. */
+	const fresh = (room: Room, pulls = false) =>
+		placesIn(room.id).reduce((sum, id) => {
+			const there = roomById(id)!;
+			return locked(there) || (pulls && !watching.pullsTo(id)) ? sum : sum + (counts[id] ?? 0);
+		}, 0);
 	/** The rooms Home points the way to when they are off the screen: those with something new, that the member watches. */
 	const newsy = $derived(
-		ROOMS.filter(
-			(room) => (counts[room.id] ?? 0) > 0 && !locked(room) && watching.pullsTo(room.id)
-		).map((room) => ({
-			room,
-			count: counts[room.id]!
-		}))
+		ROOMS.map((room) => ({ room, count: fresh(room, true) })).filter(({ count }) => count > 0)
 	);
 
 	function placeOf(person: Person): Box | null {
@@ -607,7 +609,8 @@
 		const room = from && roomForPath(from.url.pathname);
 		if (!room || isClosed(room) || placed !== 'home') return;
 		about = boxOf(room.cells);
-		facing = room.id;
+		// A room inside another has that one's tile.
+		facing = room.parent ?? room.id;
 	});
 
 	function place(which: 'home' | 'whole', ms = 0) {
@@ -842,7 +845,7 @@
 					<RoomTile
 						{room}
 						cells={room.cells}
-						people={people.filter((p) => p.place === room.id)}
+						people={people.filter((p) => placesIn(room.id).includes(p.place as RoomId))}
 						picked={pickedRoom?.id === room.id}
 						facing={lit === room.id}
 						locked={locked(room)}
@@ -850,11 +853,11 @@
 						unseen={outside}
 						pending={checking}
 						looking={!presence.known}
-						inner={subroomsOf(room.id)}
-						news={counts[room.id] ?? 0}
+						inner={doorsOf(room.id)}
+						news={fresh(room)}
 						{arriving}
 						toured={guide.on
-							? guide.nextRoom === room.id
+							? guide.nextRoom && placesIn(room.id).includes(guide.nextRoom)
 								? 'next'
 								: guide.seen.has(room.id)
 									? 'seen'

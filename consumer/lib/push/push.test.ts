@@ -628,7 +628,12 @@ describe('what a push from the rooms says', () => {
 		expect(several.url).toBe('/');
 		expect(newsPush([])).toBeNull();
 		expect(newsPush(['attic', null])).toBeNull();
-		for (const room of names.NEWS_ROOMS) expect(roomById(room)?.path).toBe(newsPush([room])!.url);
+		// A room that has moved is opened at the address it had, which goes on to where it is
+		// (the Whiteboard, inside Create: `was` in src/lib/rooms.ts).
+		for (const room of names.NEWS_ROOMS) {
+			const there = roomById(room);
+			expect(there?.was ?? there?.path).toBe(newsPush([room])!.url);
+		}
 	});
 	it('says what a digest has in it, or nothing', () => {
 		const missed = { every: 'week', rooms: ['chat', 'photos'], about: { replies: 1, mentions: 3 } };

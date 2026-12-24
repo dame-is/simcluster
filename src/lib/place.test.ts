@@ -18,7 +18,7 @@ describe('placeFor', () => {
 			'/arcade',
 			'/icebreakers',
 			'/directory',
-			'/whiteboard',
+			'/create',
 			'/landmarks'
 		]) {
 			const place = placeFor(path);
@@ -26,6 +26,22 @@ describe('placeFor', () => {
 			expect(place.name).toBe(place.room?.name);
 			expect(place.up, path).toEqual({ href: '/', label: HOME_NAME });
 		}
+	});
+
+	it('puts the room that holds it above a room inside another, at its new address and its old', () => {
+		for (const path of ['/create/whiteboard', '/whiteboard']) {
+			const place = placeFor(path);
+			expect(place.room?.id, path).toBe('whiteboard');
+			expect(place.sub, path).toBeUndefined();
+			expect(place.name).toBe('Whiteboard');
+			expect(place.up, path).toEqual({ href: '/create', label: 'Create' });
+		}
+		expect(placeFor('/create/music')).toMatchObject({
+			room: { id: 'create' },
+			sub: { id: 'music' },
+			name: 'Music',
+			up: { href: '/create', label: 'Create' }
+		});
 	});
 
 	it('puts Home above the pages that are not rooms', () => {

@@ -1,0 +1,271 @@
+/*
+ * The look of the music board in the Create room: what its parts share. The board
+ * is a rack of modules on the room's paper, drawn flat in the palette's inks
+ * like the rest of the site, and made to feel like something with keys on
+ * it: a cap stands up from the plate on a hard edge and goes down under a
+ * finger, a light is a disc that fills with ink, and a well is a part of the
+ * plate set a little way in.
+ *
+ * Each module sets --ink and --on-ink to the ink it wears (one of the
+ * palette's four), and everything inside it is tinted from that. Nothing
+ * here names a colour of its own.
+ *
+ * ./Studio.svelte brings this in, and the components beside it use the
+ * classes. Every one starts with cr- so that none meets a class of the
+ * site's.
+ */
+
+/*
+ * What the parts are drawn from. The transport is on the phone's dock, which
+ * is outside the board, so it carries these too (.cr-tools).
+ *
+ * The ink is the Create room's. Music's heading wears the palette's second ink
+ * (its colour in SUBROOMS, src/lib/rooms.ts), and Create's is the second ink in
+ * every palette (scripts/build-palettes.mjs), so the two agree. Changing either
+ * is a reason to look at this again.
+ */
+.cr-board,
+.cr-tools {
+	--ink: var(--room-create);
+	--on-ink: var(--on-room-create);
+	--plate: color-mix(in srgb, var(--room-create) 6%, var(--bg-elevated));
+	--plate-edge: color-mix(in srgb, var(--room-create) 30%, var(--border-strong));
+	--well: color-mix(in srgb, var(--text-primary) 7%, var(--bg-primary));
+	--well-edge: color-mix(in srgb, var(--text-primary) 16%, var(--bg-primary));
+	--cap: var(--bg-elevated);
+	--cap-edge: color-mix(in srgb, var(--text-primary) 34%, var(--bg-elevated));
+	/* How far a cap stands up from the plate. */
+	--lift: 3px;
+}
+
+.cr-board {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+
+.cr-tools {
+	display: contents;
+}
+
+/*
+ * What is pressed on the board wears the ink of the part it is in: the
+ * site's switches and buttons take their pressed look from these three.
+ * They are worked out where they are written, so a part that sets an ink of
+ * its own (.cr-inked, a module) has them written on it again.
+ */
+.cr-board,
+.cr-inked {
+	--accent-soft: color-mix(in srgb, var(--ink) 20%, var(--bg-elevated));
+	--accent-soft-border: color-mix(in srgb, var(--ink) 70%, var(--border-strong));
+	--accent-soft-fg: var(--text-primary);
+}
+
+/* ── A cap: a key that stands up and goes down ── */
+
+.cr-cap {
+	position: relative;
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	justify-content: center;
+	min-width: 36px;
+	min-height: 36px;
+	margin: 0 0 var(--lift);
+	padding: 0 10px;
+	font: inherit;
+	font-size: 0.86rem;
+	font-weight: 650;
+	line-height: 1;
+	color: var(--text-primary);
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	background: var(--cap);
+	border: var(--edge) solid var(--cap-edge);
+	border-radius: var(--radius-control);
+	box-shadow: 0 var(--lift) 0 var(--cap-edge);
+	transition:
+		translate var(--motion-press) var(--ease-soft),
+		box-shadow var(--motion-press) var(--ease-soft),
+		background var(--motion-quick) var(--ease-soft),
+		color var(--motion-quick) var(--ease-soft),
+		border-color var(--motion-quick) var(--ease-soft);
+	-webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+	.cr-cap:hover:not(:disabled, [aria-pressed='true']) {
+		background: color-mix(in srgb, var(--ink) 9%, var(--cap));
+	}
+}
+
+.cr-cap:is(:active, [data-down]):not(:disabled) {
+	box-shadow: 0 0 0 var(--cap-edge);
+	translate: 0 var(--lift);
+}
+
+/* One that is on stays most of the way down, and wears the ink. */
+.cr-cap[aria-pressed='true'] {
+	color: var(--on-ink);
+	background: var(--ink);
+	border-color: color-mix(in srgb, var(--ink) 70%, var(--text-primary));
+	box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 70%, var(--text-primary));
+	translate: 0 calc(var(--lift) - 1px);
+}
+
+.cr-cap:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+
+.cr-cap[data-size='icon'] {
+	width: 36px;
+	padding: 0;
+}
+
+.cr-cap[data-kind='danger'][aria-pressed='true'] {
+	color: var(--bg-elevated);
+	background: var(--danger);
+	border-color: var(--danger);
+	box-shadow: 0 1px 0 var(--danger);
+}
+
+@media (pointer: coarse) {
+	.cr-cap {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.cr-cap[data-size='icon'] {
+		width: 44px;
+	}
+}
+
+/* ── A light ── */
+
+.cr-led {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	background: color-mix(in srgb, var(--ink) 16%, var(--bg-elevated));
+	border: var(--edge) solid color-mix(in srgb, var(--ink) 60%, var(--border-strong));
+	border-radius: 50%;
+	transition: background var(--motion-quick) var(--ease-soft);
+}
+
+.cr-led[data-on] {
+	background: var(--ink);
+}
+
+/* ── A well: a part of the plate set in, for a grid, a pad or a row of keys ── */
+
+.cr-well {
+	background: var(--well);
+	border: var(--edge) solid var(--well-edge);
+	border-radius: var(--radius-control);
+}
+
+/* A row of things that sit side by side and wrap when there is no room. */
+.cr-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 14px;
+	align-items: center;
+	min-width: 0;
+}
+
+/* A small name over or under a control. */
+.cr-name {
+	font-size: calc(0.72rem * var(--mono-scale));
+	color: var(--text-tertiary);
+	text-transform: uppercase;
+}
+
+/* A setting with its name over it. */
+.cr-set {
+	display: grid;
+	gap: 4px;
+	justify-items: start;
+	min-width: 0;
+}
+
+.cr-set > select.field {
+	width: auto;
+	min-height: 36px;
+	padding-block: 4px;
+}
+
+@media (pointer: coarse) {
+	.cr-set > select.field {
+		min-height: 44px;
+	}
+}
+
+/* ── A screw, at a corner of a plate ── */
+
+.cr-screw {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--plate-edge);
+	border-radius: 50%;
+}
+
+.cr-screw::after {
+	position: absolute;
+	inset: 3px 0;
+	content: '';
+	background: var(--plate-edge);
+	rotate: var(--turn, 35deg);
+}
+
+/* ── A dialog of the board's: the shelf, and the ways to send a tape ── */
+
+.card.cr-dialog {
+	width: min(560px, calc(100vw - 32px));
+	max-height: min(86dvh, 760px);
+	padding: 0;
+	overflow: hidden;
+	color: var(--text-primary);
+	box-shadow: var(--shadow-pop);
+}
+
+.card.cr-dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+.cr-dialog::backdrop {
+	background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+}
+
+.cr-dialog-head {
+	display: flex;
+	flex: none;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 16px 18px 10px;
+}
+
+.cr-dialog-head h2 {
+	font-size: 1.2rem;
+}
+
+.cr-dialog-body {
+	display: grid;
+	gap: 16px;
+	min-height: 0;
+	padding: 6px 18px 20px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cr-cap,
+	.cr-led {
+		transition: none;
+	}
+}

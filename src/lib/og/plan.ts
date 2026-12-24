@@ -3,7 +3,7 @@
  * puts it, round the site's mark, as someone who has not signed in sees it.
  */
 
-import { FLOOR, OPEN_ROOMS, ROOMS, subroomsOf, type Cells } from '#lib/rooms.ts';
+import { doorsOf, FLOOR, OPEN_ROOMS, ROOMS, type Cells } from '#lib/rooms.ts';
 import { box, disc, hatch, mark, markInks } from './draw.ts';
 import { mix, over, roomInks, type Inks } from './inks.ts';
 import { capHeight, fit, write } from './type.ts';
@@ -58,7 +58,7 @@ export function plan(o: Plan): string {
 		}
 
 		// The rooms inside it are doors, side by side under its name.
-		const inner = subroomsOf(room.id);
+		const inner = doorsOf(room.id);
 		if (inner.length) {
 			const pad = cell * 0.3;
 			const gap = cell * 0.15;
@@ -67,7 +67,7 @@ export function plan(o: Plan): string {
 			const wide = (b.w - 2 * pad - gap * (inner.length - 1)) / inner.length;
 			inner.forEach((sub, i) => {
 				const dx = b.x + pad + i * (wide + gap);
-				const subInk = set[`data-${sub.ink}`];
+				const subInk = set[sub.color.slice('var(--'.length, -1)];
 				out +=
 					box(dx, top, wide, high, {
 						fill: paper,

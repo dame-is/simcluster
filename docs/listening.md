@@ -87,6 +87,8 @@ A phone's lock screen and a keyboard's media keys work it through the Media Sess
 
 Playing here doesn't scrobble anything and writes nothing anywhere.
 
+Since 24 December 2026 the player also plays a tape from the board in Music, in the Create room (`docs/create.md`). Send there draws the tape into sound in the browser and hands it to the player as a track marked `here` (`PlyrTrack` in `src/lib/listening/plyr.ts`): it is named by the tape's name and "A tape from Create", and its cover links to that board where a plyr.fm track's links to plyr.fm. The sound is kept for as long as the tab is open. It is not put up anywhere, so it is not on the room's shelf and nobody else hears it. Tried the same day in headless Chromium, where the player took the tape and counted through it; not heard by a person, and not tried on a phone.
+
 ## Who is shown
 
 Someone who asks apps not to show them to people who aren't signed in (Bluesky's `!no-unauthenticated` label) is left out for a visitor who isn't signed in, as in the Feed. Until their profile has been read it is not known whether they ask, so their listening waits for it.

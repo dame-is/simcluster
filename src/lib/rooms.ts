@@ -8,6 +8,12 @@
  * Add a room here and it shows up on the floor and in the lists of places; it
  * still needs its page under src/routes/.
  *
+ * A room can stand inside another. The Whiteboard is inside Create: it is
+ * still a room, with its own chat and its own count of who is in it, but it
+ * has no tile, and Home draws it as a door in Create's (INNER_ROOMS below).
+ * Landmarks' rooms and Create's Music are a lighter thing, a page of the room
+ * that holds them (SUBROOMS).
+ *
  * A room's address is its id, but for Tangled's. That room was called the
  * Forge, and its id is still `forge`, since the id is in what members have
  * written (a line in its chat, who is in it, how far along the tour they are).
@@ -28,7 +34,8 @@ export type RoomId =
 	| 'rainshare'
 	| 'forge'
 	| 'landmarks'
-	| 'photos';
+	| 'photos'
+	| 'create';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -38,9 +45,11 @@ export type Room = {
 	name: string;
 	/** A shorter name, for where there is little room for one: the minimap, and a narrow phone's dock. Most rooms need none. */
 	short?: string;
-	path: `/${Exclude<RoomId, 'forge'>}` | '/tangled';
+	path: `/${Exclude<RoomId, 'forge' | 'whiteboard'>}` | '/tangled' | '/create/whiteboard';
 	/** The address it had before, if it has moved: a link to that still finds the room. */
 	was?: `/${string}`;
+	/** The room it stands inside, if it does (INNER_ROOMS). */
+	parent?: RoomId;
 	blurb: string;
 	/** What a person does there, for "3 chatting". */
 	doing: string;
@@ -55,8 +64,12 @@ export type Room = {
 	 * for members only, because they are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
+	/** Its tile on the floor. A room inside another has the tile of the room that holds it. */
 	cells: Cells;
 };
+
+/** Create's tile, which the Whiteboard had before it moved inside. */
+const CREATE_CELLS: Cells = { x: 15, y: 16, w: 9, h: 5 };
 
 export const ROOMS: Room[] = [
 	{
@@ -164,15 +177,16 @@ export const ROOMS: Room[] = [
 		cells: { x: 29, y: 6, w: 6, h: 9 }
 	},
 	{
-		id: 'whiteboard',
-		name: 'Whiteboard',
-		path: '/whiteboard',
-		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
-		doing: 'drawing',
-		color: 'var(--room-whiteboard)',
-		on: 'var(--on-room-whiteboard)',
-		keeps: true,
-		cells: { x: 15, y: 16, w: 9, h: 5 }
+		id: 'create',
+		name: 'Create',
+		path: '/create',
+		blurb: 'Things to make with: a board for music, and the whiteboard.',
+		doing: 'making things',
+		color: 'var(--room-create)',
+		on: 'var(--on-room-create)',
+		// Its front page and its Music keep nothing in the rooms space; the Whiteboard inside it does, and says so itself.
+		keeps: false,
+		cells: CREATE_CELLS
 	},
 	{
 		id: 'rainshare',
@@ -250,18 +264,65 @@ export const CLOSED_ROOMS: readonly Room[] = [
 
 export const isClosed = (room: Room): boolean => CLOSED_ROOMS.some((one) => one.id === room.id);
 
-export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
+/**
+ * Rooms that stand inside another room. Each is a room in every way but its
+ * place: it has its own chat and its own count of who is in it, it can have
+ * news, and the tour goes into it. It has no tile on Home, where it is a door
+ * in the tile of the room that holds it, and its address is under that
+ * room's.
+ *
+ * The Whiteboard was a room on the floor until 24 December 2026, at
+ * /whiteboard. Its id is in what members have written (lines in its chat,
+ * their settings for its news, reports), so it is still a room and keeps the
+ * id, and a link to where it was goes to where it is.
+ */
+export const INNER_ROOMS: Room[] = [
+	{
+		id: 'whiteboard',
+		name: 'Whiteboard',
+		path: '/create/whiteboard',
+		was: '/whiteboard',
+		parent: 'create',
+		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
+		doing: 'drawing',
+		color: 'var(--room-whiteboard)',
+		on: 'var(--on-room-whiteboard)',
+		keeps: true,
+		cells: CREATE_CELLS
+	}
+];
+
+/** The rooms inside a room that are rooms themselves. */
+export const innerRoomsOf = (id: RoomId) => INNER_ROOMS.filter((room) => room.parent === id);
 
 /**
- * A room inside a room. It has its own page and its own colour, one of the
- * inks for drawings, but people in it are in the room that holds it.
+ * A room and the rooms inside it, by id: everywhere that counts as being in
+ * its tile on Home, for who is in it and what is new there.
+ */
+export const placesIn = (id: RoomId): RoomId[] => [id, ...innerRoomsOf(id).map((room) => room.id)];
+
+/**
+ * Every room there is to be in, the ones inside others included, each after
+ * the room that holds it. ROOMS is the ones with a tile on the floor.
+ */
+export const ALL_ROOMS: Room[] = ROOMS.flatMap((room) => [room, ...innerRoomsOf(room.id)]);
+
+/** The rooms inside Landmarks. */
+export type LandmarkId = 'top-chicken' | 'museum' | 'bisk';
+
+export type SubroomId = LandmarkId | 'music';
+
+/**
+ * A room inside a room that is a page of the room holding it. It has its own
+ * page and its own colour, one of the inks for drawings, but people in it are
+ * in the room that holds it, and talk in that room's chat.
  */
 export type Subroom = {
 	id: SubroomId;
-	/** The room it is in. Only Landmarks has rooms inside it so far. */
-	parent: 'landmarks';
+	/** The room it is in: Landmarks, or Create. */
+	parent: 'landmarks' | 'create';
 	name: string;
-	path: `/landmarks/${SubroomId}`;
+	path: `/landmarks/${LandmarkId}` | '/create/music';
 	blurb: string;
 	/** The ink it wears: --data-1 to --data-3 (src/palettes.css). */
 	ink: 1 | 2 | 3;
@@ -272,9 +333,10 @@ export type Subroom = {
 };
 
 /**
- * The landmarks. Each one is somebody else's project: these rooms read what the
- * project publishes on atproto and show it, and say whose it is
- * (src/lib/landmarks/).
+ * The landmarks, and Create's Music. Each landmark is somebody else's
+ * project: these rooms read what the project publishes on atproto and show
+ * it, and say whose it is (src/lib/landmarks/). Music is the site's own: a
+ * board for making music (src/lib/create/).
  */
 export const SUBROOMS: Subroom[] = [
 	{
@@ -307,14 +369,65 @@ export const SUBROOMS: Subroom[] = [
 		ink: 3,
 		front: 'All sites',
 		inside: ['site']
+	},
+	{
+		id: 'music',
+		parent: 'create',
+		name: 'Music',
+		path: '/create/music',
+		blurb:
+			'A board for making music: drums, a synth, a theremin, strings and your voice, on a tape that goes round.',
+		ink: 2,
+		front: 'The board',
+		inside: []
 	}
 ];
 
 export const subroomsOf = (id: RoomId) => SUBROOMS.filter((sub) => sub.parent === id);
+
+/** The landmarks: the rooms inside Landmarks, each known by its own id. */
+export const LANDMARKS = SUBROOMS.filter(
+	(sub): sub is Subroom & { id: LandmarkId; path: `/landmarks/${LandmarkId}` } =>
+		sub.parent === 'landmarks'
+);
 export const subroomById = (id: SubroomId) => SUBROOMS.find((sub) => sub.id === id)!;
 
 export const subColor = (sub: Subroom) => `var(--data-${sub.ink})`;
 export const subOn = (sub: Subroom) => `var(--on-data-${sub.ink})`;
+
+/**
+ * A way from a room into what stands inside it, whichever kind that is: a
+ * page of the room (SUBROOMS) or a room of its own (INNER_ROOMS). It is what
+ * Home draws in the room's tile and what the lists of places put under it.
+ */
+export type Door = {
+	id: SubroomId | RoomId;
+	name: string;
+	path: Subroom['path'] | Room['path'];
+	blurb: string;
+	color: string;
+	on: string;
+};
+
+/** The doors in a room, its own pages first. */
+export const doorsOf = (id: RoomId): Door[] => [
+	...subroomsOf(id).map((sub) => ({
+		id: sub.id,
+		name: sub.name,
+		path: sub.path,
+		blurb: sub.blurb,
+		color: subColor(sub),
+		on: subOn(sub)
+	})),
+	...innerRoomsOf(id).map(({ id, name, path, blurb, color, on }) => ({
+		id,
+		name,
+		path,
+		blurb,
+		color,
+		on
+	}))
+];
 
 export function subroomForPath(pathname: string): Subroom | null {
 	const [first, second] = pathname.split('/').filter(Boolean);
@@ -343,13 +456,20 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * sign saying the room isn't open yet (src/lib/atproto/access.svelte.ts,
  * src/lib/ui/Locked.svelte). Take a room out of here to open it to members.
  *
- * Only members' rooms can be listed: an open room (OPEN_ROOMS) is let into
- * before anyone is asked who they are (./rooms.test.ts).
+ * A room that is a page of another (SUBROOMS) can be listed by itself, which
+ * shuts that page and leaves the room that holds it open: Create is open,
+ * for the Whiteboard in it, while its Music is tried.
+ *
+ * Only members' rooms can be listed, or what is inside one: an open room
+ * (OPEN_ROOMS) is let into before anyone is asked who they are
+ * (./rooms.test.ts).
  *
  * Like the members-only lock, this is what the site shows, not what keeps
  * anything private: a member could still read the room's space from elsewhere.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>([]);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([
+	'music'
+]);
 
 /**
  * The floor: its size in cells, the square in the middle where the site's mark
@@ -380,17 +500,22 @@ export const FLOOR: {
 /** A cell's side on the floor, in the floor's own units (a screen pixel at 1× zoom). */
 export const CELL = 40;
 
-/** A room by its id, one that has closed included. */
+/** A room by its id, one inside another and one that has closed included. */
 export const roomById = (id: string): Room | undefined =>
-	ROOMS.find((room) => room.id === id) ?? CLOSED_ROOMS.find((room) => room.id === id);
+	ALL_ROOMS.find((room) => room.id === id) ?? CLOSED_ROOMS.find((room) => room.id === id);
 
 /**
  * The room a path is in, one that has closed included, or null anywhere else.
- * The address a room had before counts as its own.
+ * A path inside a room that stands in another is in that room, not the one
+ * holding it. The address a room had before counts as its own.
  */
 export function roomForPath(pathname: string): Room | null {
-	const first = `/${pathname.split('/').filter(Boolean)[0] ?? ''}`;
+	const [one, two] = pathname.split('/').filter(Boolean);
+	const first = `/${one ?? ''}`;
+	const second = `${first}/${two ?? ''}`;
 	return (
-		[...ROOMS, ...CLOSED_ROOMS].find((room) => room.path === first || room.was === first) ?? null
+		INNER_ROOMS.find((room) => room.path === second || room.was === first) ??
+		[...ROOMS, ...CLOSED_ROOMS].find((room) => room.path === first || room.was === first) ??
+		null
 	);
 }

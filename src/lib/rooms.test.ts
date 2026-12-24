@@ -1,9 +1,13 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+	ALL_ROOMS,
 	CLOSED_ROOMS,
+	doorsOf,
 	FLOOR,
+	INNER_ROOMS,
 	OPEN_ROOMS,
+	placesIn,
 	ROOMS,
 	isClosed,
 	roomById,
@@ -11,7 +15,8 @@ import {
 	SUBROOMS,
 	subroomForPath,
 	UNDER_CONSTRUCTION,
-	type Cells
+	type Cells,
+	type RoomId
 } from './rooms.ts';
 
 const overlap = (a: Cells, b: Cells) =>
@@ -101,7 +106,7 @@ describe('the floor', () => {
 			const column = rooms.filter(
 				({ cells }) => cells.x < centre.x + centre.w && centre.x < cells.x + cells.w
 			);
-			expect(column.map((room) => room.id).sort()).toEqual(['redthat', 'whiteboard']);
+			expect(column.map((room) => room.id).sort()).toEqual(['create', 'redthat']);
 			for (const room of column) expect(within(room.cells), room.name).toBe(true);
 		});
 
@@ -136,13 +141,91 @@ describe('roomForPath', () => {
 
 describe('a room that has moved', () => {
 	it('is found at the address it had, which still has a page to send people on', () => {
-		const moved = ROOMS.filter((room) => room.was);
-		expect(moved.map((room) => room.id)).toEqual(['forge']);
+		const moved = ALL_ROOMS.filter((room) => room.was);
+		expect(moved.map((room) => room.id)).toEqual(['whiteboard', 'forge']);
 		for (const room of moved) {
 			expect(roomForPath(room.was!)).toBe(room);
 			expect(existsSync(`src/routes${room.was}/+page.ts`), room.was).toBe(true);
 			// Nothing else is at that address.
-			expect(ROOMS.some((other) => (other.path as string) === room.was)).toBe(false);
+			expect(ALL_ROOMS.some((other) => (other.path as string) === room.was)).toBe(false);
+		}
+	});
+});
+
+describe('a room inside another', () => {
+	it('is a room still, found by its id and by its address under the room that holds it', () => {
+		expect(INNER_ROOMS.map((room) => room.id)).toEqual(['whiteboard']);
+		for (const room of INNER_ROOMS) {
+			const holder = ROOMS.find((other) => other.id === room.parent);
+			expect(holder, room.id).toBeDefined();
+			expect(roomById(room.id)).toBe(room);
+			expect(room.path.startsWith(`${holder!.path}/`), room.path).toBe(true);
+			expect(roomForPath(room.path)).toBe(room);
+			expect(roomForPath(`${room.path}/`)).toBe(room);
+			expect(existsSync(`src/routes${room.path}/+page.svelte`), room.path).toBe(true);
+			// It has no tile of its own: it stands where the room that holds it does.
+			expect(ROOMS).not.toContain(room);
+			expect(room.cells).toEqual(holder!.cells);
+		}
+		expect(roomForPath('/create')?.id).toBe('create');
+		expect(roomForPath('/create/music')?.id).toBe('create');
+		expect(roomForPath('/create/nowhere')?.id).toBe('create');
+	});
+
+	it('comes after the room that holds it in the list of every room', () => {
+		const ids = ALL_ROOMS.map((room) => room.id);
+		expect(ids.length).toBe(ROOMS.length + INNER_ROOMS.length);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(ids.indexOf('whiteboard')).toBe(ids.indexOf('create') + 1);
+	});
+
+	it('counts as being in the tile of the room that holds it', () => {
+		expect(placesIn('create')).toEqual(['create', 'whiteboard']);
+		expect(placesIn('chat')).toEqual(['chat']);
+	});
+
+	it('keeps what it says of itself: only members go in, and what is written there is kept', () => {
+		const whiteboard = roomById('whiteboard')!;
+		expect(whiteboard.keeps).toBe(true);
+		expect(OPEN_ROOMS.has('whiteboard')).toBe(false);
+		// It is open to members while the Music beside it is tried.
+		expect(UNDER_CONSTRUCTION.has('whiteboard')).toBe(false);
+		expect(UNDER_CONSTRUCTION.has('create')).toBe(false);
+	});
+});
+
+describe('doorsOf', () => {
+	it('lists what is inside a room, its own pages first, each in its own ink', () => {
+		expect(doorsOf('create')).toEqual([
+			{
+				id: 'music',
+				name: 'Music',
+				path: '/create/music',
+				blurb: SUBROOMS.find((sub) => sub.id === 'music')!.blurb,
+				color: 'var(--data-2)',
+				on: 'var(--on-data-2)'
+			},
+			{
+				id: 'whiteboard',
+				name: 'Whiteboard',
+				path: '/create/whiteboard',
+				blurb: roomById('whiteboard')!.blurb,
+				color: 'var(--room-whiteboard)',
+				on: 'var(--on-room-whiteboard)'
+			}
+		]);
+		expect(doorsOf('landmarks').map((door) => door.id)).toEqual(['top-chicken', 'museum', 'bisk']);
+		expect(doorsOf('chat')).toEqual([]);
+	});
+
+	it('gives every door an id of its own and a page', () => {
+		const doors = ROOMS.flatMap((room) => doorsOf(room.id));
+		expect(new Set(doors.map((door) => door.id)).size).toBe(doors.length);
+		for (const door of doors) {
+			expect(existsSync(`src/routes${door.path}/+page.svelte`), door.path).toBe(true);
+			// No door has a room's id but the room that is the door.
+			const room = ROOMS.find((other) => other.id === (door.id as RoomId));
+			expect(room, door.id).toBeUndefined();
 		}
 	});
 });
@@ -155,6 +238,9 @@ describe('subroomForPath', () => {
 		expect(subroomForPath('/landmarks')).toBeNull();
 		expect(subroomForPath('/landmarks/nowhere')).toBeNull();
 		expect(subroomForPath('/museum')).toBeNull();
+		expect(subroomForPath('/create/music')?.id).toBe('music');
+		// The Whiteboard is inside Create too, but as a room of its own.
+		expect(subroomForPath('/create/whiteboard')).toBeNull();
 	});
 
 	it('puts every inner room under its room', () => {
@@ -191,7 +277,13 @@ describe('rooms that have closed', () => {
 describe('rooms under construction', () => {
 	// The gate lets anyone into an open room before it asks who they are
 	// (src/lib/atproto/access.svelte.ts), so an open room can't be shut this way.
-	it('are members’ rooms, none of them open to all', () => {
-		expect([...UNDER_CONSTRUCTION].filter((id) => OPEN_ROOMS.has(id))).toEqual([]);
+	it('are members’ rooms, or pages of one, none of them open to all', () => {
+		// A page of a room is shut with the gate of the room that holds it.
+		const holder = (id: string) => SUBROOMS.find((sub) => sub.id === id)?.parent ?? id;
+		const open = [...UNDER_CONSTRUCTION].filter((id) => OPEN_ROOMS.has(holder(id) as RoomId));
+		expect(open).toEqual([]);
+		for (const id of UNDER_CONSTRUCTION) {
+			expect(roomById(id) ?? SUBROOMS.find((sub) => sub.id === id), id).toBeDefined();
+		}
 	});
 });

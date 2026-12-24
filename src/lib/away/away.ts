@@ -37,9 +37,19 @@ import { CHAT_LINES, type Author, type Db } from '#lib/data/types.ts';
 import { AHEAD, ONE_EACH, type Looks } from '#lib/news/news.ts';
 import { outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
-import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
+import { ALL_ROOMS, innerRoomsOf, roomById, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 import { linesIn, type ChannelId } from '#lib/talk/channels.ts';
 import { msOf, type AwayAfter } from './choice.ts';
+
+/**
+ * The floor as the summary draws it: each tile on Home, standing for the
+ * room inside it that keeps things in the rooms space where it holds one,
+ * since that is the room the summary counts. So the Whiteboard is drawn
+ * where Create is, which is where it was when it had a tile of its own.
+ */
+export const AWAY_TILES: Room[] = ROOMS.map(
+	(room) => innerRoomsOf(room.id).find((inner) => inner.keeps) ?? room
+);
 
 export {
 	AWAY_AFTERS,
@@ -376,7 +386,7 @@ export function summaryOf(
 
 	// The site's own order, so each room is where it always is: busiest first would put a run of
 	// chat lines above a poll with a dozen comments, since a count weighs every thing alike.
-	const order = (room: RoomId) => ROOMS.findIndex((r) => r.id === room);
+	const order = (room: RoomId) => ALL_ROOMS.findIndex((r) => r.id === room);
 	const rooms = parts.sort((a, b) => order(a.room) - order(b.room));
 
 	const forYou = notes.filter(
