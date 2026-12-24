@@ -378,10 +378,8 @@
 			and
 			<a href="https://rocksky.app" target="_blank" rel="noopener noreferrer">Rocksky</a>, as each
 			person’s scrobbler writes them to their own account, for everyone in the
-			<a href={resolve('/directory')}>Directory</a>. Your browser reads them from each account’s
-			host, with help from microcosm’s Slingshot, and hears new ones on Jetstream. Links to Spotify
-			and Apple Music come from the records themselves or from BridgeBeats; where neither knows, the
-			link is a search. Nothing is kept here, and playing a track here doesn’t scrobble it.
+			<a href={resolve('/directory')}>Directory</a>, with help from microcosm and BridgeBeats.
+			Nothing is kept here, and playing a track here doesn’t scrobble it.
 			{#if account.status !== 'in'}
 				Someone who asks apps not to show them to people who aren’t signed in is left out until you
 				sign in.

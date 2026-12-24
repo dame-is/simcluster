@@ -143,6 +143,12 @@ Some of the site's code is fetched only when it is wanted. The overview, the com
 
 Where a device asks for less motion, bones stand still, the two change over without fading, the mark and the splash stay as drawn, and the splash's bar goes from step to step without sliding.
 
+## What the pages say
+
+The words on a page are for the person looking at it: what is there, and what they can do with it. How the page is built, which service it reads from, when a count began and what a room used to be called are for these docs and the commit message. On 24 December 2026 the pages were read through for lines of that kind and they were taken out or cut down: Create's front page lost the paragraph on what the Whiteboard used to be, the Map's panels no longer name the consumer, a script or a day's count, and the notes under the Feed, the Listening room, the Directory, the landmarks, the Arcade and Crossings say less about where their figures come from.
+
+Three kinds of line stay, because a person needs them to decide something. Who can read what they write, and what is kept and where. The date something was read on, where it changes what the thing means: a handle from the saved list, a label as the labeler gave it. And the way out of a state they are stuck in, such as signing in again. "About this map" is the one place that sets out a method in full, behind its own button, and the About page keeps its sources.
+
 ## New versions
 
 A tab goes on running the code it was opened with, for as long as it is open, and on a phone the installed app can be kept for days. Main is often merged into several times a day, so since 23 December 2026 an open tab finds out that there is a newer build and moves to it. `src/lib/update/version.ts` has the rules, and `src/lib/update/NewVersion.svelte`, mounted in the layout, carries them out.

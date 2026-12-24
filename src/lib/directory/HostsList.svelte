@@ -129,8 +129,7 @@
 	than Bluesky’s own when the list was read on {longDate(directory.gathered)}, across {count(
 		hosts.length,
 		'server'
-	)}. Each server is asked, from your browser, whether it takes new accounts. The list knows who is
-	on a server, not who runs it.
+	)}.
 </p>
 
 <p class="status mono" role="status">

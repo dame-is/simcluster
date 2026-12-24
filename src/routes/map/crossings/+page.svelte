@@ -346,9 +346,8 @@
 			</p>
 			<h4>What's shown</h4>
 			<p>
-				Team totals only. To count each pair once, the counter keeps who crossed with whom in a
-				table the public key can't read, and this page is built from totals that name nobody.
-				Everything it counts was already public on Bluesky.
+				Team totals only, which name nobody. To count each pair once, the counter keeps who crossed
+				with whom to itself. Everything it counts was already public on Bluesky.
 			</p>
 		</section>
 	</div>

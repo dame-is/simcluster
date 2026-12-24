@@ -7,6 +7,7 @@
 	import Podium, { bones as podiumBones } from '#lib/arcade/Podium.svelte';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { forgeHref } from '#lib/forge/link.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -48,11 +49,9 @@
 		{/each}
 	</ul>
 	<p class="more muted small">
-		Every score at a game made here is saved in the account of whoever played, in the group’s rooms,
-		where other members can read it. A game made elsewhere saves its scores itself, in public, and
-		its boards here show the members’. The boards take each other’s word for them. Have a game in
-		mind? The arcade is a folder of small pages: add one under
-		<span class="mono">src/routes/arcade</span> and send a pull request.
+		A score at a game made here is saved in the account of whoever played, where other members can
+		read it. A game made elsewhere saves its scores itself, in public. Have a game in mind?
+		<a href={forgeHref({ view: 'new', kind: 'idea', about: null, from: null })}>Suggest it</a>.
 	</p>
 </RoomShell>
 

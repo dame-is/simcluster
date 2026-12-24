@@ -341,8 +341,8 @@
 				<p class="small muted">Reading the two hours before {since}…</p>
 			{:else if feed.exhausted}
 				<p class="small muted">
-					That’s as far back as Jetstream keeps the network: about a day and a half. Older posts are
-					on each account’s own page on Bluesky.
+					That’s as far back as the Feed goes: about a day and a half. Older posts are on each
+					account’s own page on Bluesky.
 				</p>
 			{:else if feed.problem}
 				<p class="small muted">{feed.problem}</p>

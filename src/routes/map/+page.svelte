@@ -115,9 +115,8 @@
 				<div class="stack">
 					{#if query.account && nodeNamed(sample, query.account) < 0}
 						<p class="notice" role="alert">
-							“{query.account}” isn’t in this graph. For now the map draws only the {sample.title}
-							sample:
-							{fmt(sample.nodes.length)} accounts, read on {day(sample.gathered)}.
+							“{query.account}” isn’t on the map. It draws {fmt(sample.nodes.length)} accounts, as they
+							were on {day(sample.gathered)}.
 						</p>
 					{/if}
 					<div class="explorer">

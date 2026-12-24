@@ -297,13 +297,10 @@
 	</div>
 
 	<p class="small muted source">
-		Drawn from the graph read on {longDate(directory.gathered)}. The label is the labeler
+		As of {longDate(directory.gathered)}. The label is the labeler
 		<ClientLink href="https://bsky.app/profile/mods.ver.ooo">mods.ver.ooo</ClientLink>’s. The number
-		is the account’s place in the saved list: the simcluster label first, then simfriends, each in
-		the order of an identifier that is in effect random. It is a serial, not a rank, and it can
-		change when the list is next read. The communities are the ones the
-		<a href={resolve('/map?layer=links')}>map</a> finds from who is mutuals with whom. The finer ones
-		are less settled, and the map says how firm each is.
+		is a serial, not a rank. The communities are the ones the
+		<a href={resolve('/map?layer=links')}>map</a> finds from who is mutuals with whom.
 	</p>
 
 	<section class="mutuals" aria-labelledby="mutuals-title">

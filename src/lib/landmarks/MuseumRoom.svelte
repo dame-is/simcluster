@@ -319,10 +319,9 @@
 			</li>
 		</ul>
 		<p class="small muted">
-			The threads’ shape is from {shortDate(file.gathered)}{file.live
-				? ', with what Norvid has hung since read from Bluesky just now'
-				: ''}. The pieces themselves are read from Bluesky as you look at them, so a post its author
-			deletes is gone from here too.
+			{#if !file.live}As of {shortDate(file.gathered)}.{/if}
+			The pieces are read from Bluesky as you look at them, so a post its author deletes is gone from
+			here too.
 		</p>
 	</section>
 {:else}

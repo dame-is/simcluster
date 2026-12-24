@@ -275,11 +275,10 @@
 					<span class="mono">From the cluster’s database</span>
 				</header>
 				<p>
-					The replay layer plays back the same interactions from the week before you open it, read
-					an hour at a time from the database, with a bar under the map to drag or play at a minute,
-					5 minutes or 15 minutes a second. The bar draws how many members were active every five
-					minutes (that count began at 06:30 UTC on 19 December 2026) and marks any stretch the
-					database missed. Blocks are left out here too.
+					The replay layer plays back the same interactions from the week before you open it, with a
+					bar under the map to drag or play at a minute, 5 minutes or 15 minutes a second. The bar
+					draws how many members were active every five minutes and marks any stretch the database
+					missed. Blocks are left out here too.
 				</p>
 				<p>
 					<button

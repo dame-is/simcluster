@@ -258,10 +258,8 @@
 		</Section>
 
 		<p class="nx-hint">
-			Counts come from the database the cluster’s consumer keeps (see About this map). The first
-			days were read back from each account’s repo when it started, so they hold only posts,
-			reposts, likes, follows and blocks still there then: anything undone since, such as an
-			unfollow, is missing from them.
+			The first days were counted afterwards, from what was still in each account, so anything
+			undone since, such as an unfollow, is missing from them.
 		</p>
 	</aside>
 {/if}

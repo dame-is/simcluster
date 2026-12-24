@@ -74,9 +74,9 @@
 	<div class="nx-about">
 		<h2>Replay</h2>
 		<p class="nx-text">
-			The past week of interactions between accounts on the map, read from the cluster’s database an
-			hour at a time and played back on the bar under the map. Each is an arc from the account that
-			made it to the account it is about. Blocks are never shown.
+			The past week of interactions between accounts on the map, played back on the bar under the
+			map. Each is an arc from the account that made it to the account it is about. Blocks are never
+			shown.
 		</p>
 		{#if picked}
 			<p class="nx-text">
@@ -92,9 +92,9 @@
 		<p class="mono nx-count">{momentText(at)}</p>
 		{#if outage}
 			<p class="nx-text">
-				The consumer’s stream missed this stretch ({momentText(outage.started)} to {momentText(
+				Nothing was recorded from {momentText(outage.started)} to {momentText(
 					outage.ended
-				)}), so nothing was recorded in it.{outage.note ? ` ${outage.note}` : ''}
+				)}.{outage.note ? ` ${outage.note}` : ''}
 			</p>
 		{:else if sample}
 			<p class="nx-pulse">

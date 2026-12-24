@@ -49,11 +49,6 @@
 	}
 </script>
 
-<p class="lede">
-	Two things to make with, and one chat for both. Until 24 December 2026 the Whiteboard was this
-	whole room: what is on it is still on it, and what was said in its chat is in Create’s.
-</p>
-
 <ul class="doors">
 	{#each subroomsOf('whiteboard') as door (door.id)}
 		{const unfinished = $derived(UNDER_CONSTRUCTION.has(door.id))}
@@ -95,16 +90,10 @@
 </ul>
 
 <style>
-	.lede {
-		max-width: 64ch;
-		font-size: 1.08rem;
-	}
-
 	.doors {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(calc(var(--cell) * 8), 1fr));
 		gap: var(--cell) calc(var(--cell) / 2);
-		margin-top: var(--cell);
 	}
 
 	.door {

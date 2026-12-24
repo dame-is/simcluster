@@ -173,7 +173,7 @@
 					{#if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member
-							list the way the protocol counts it.
+							list.
 						</p>
 						<div class="row">
 							<button

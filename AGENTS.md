@@ -141,6 +141,7 @@ The README, the docs, the comments and the commit messages share one way of writ
 
 - The site is a hangout for the simcluster, and in its one line a third space, always with "a". Its name is its address, simcluster.net: "simcluster" by itself is the group's name or one of the two labels, and "the simcluster" is the scene. Nobody runs the simcluster, so the site is not its official site and is never "the website of the simcluster". Being in the group is not being in the simcluster either: write "members of the group". "Space" by itself still means an atproto space.
 - Plain words for what a person sees and does: "the page shows bones while the rooms open", not "renders skeleton loaders while data is fetched".
+- The words on the site are for the person looking at it: what is there and what they can do. How a page is built, which service it reads from and what it used to be go in `docs/` and the commit message, never on the page. What does stay on the page: who can read what a person writes, what is kept and where, and the date something was read on where that changes what it means.
 - People, members and visitors, not users.
 - British spelling: colour, licence.
 - No em dashes, in the Markdown, the comments or the words on the site. A divider in a comment is drawn with ── instead.

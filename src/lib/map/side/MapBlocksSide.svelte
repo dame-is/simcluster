@@ -32,9 +32,7 @@
 {#if !here}
 	<aside class="nx-pane" aria-live="polite">
 		<p class="nx-text">
-			The block figures in this file were counted for other communities than the ones the map finds
-			now, so they are not shown. Counting them again (scripts/gather-graph-blocks.mjs --cached)
-			fixes it.
+			Blocks can’t be shown just now. They were counted for communities the map has since redrawn.
 		</p>
 	</aside>
 {:else if picked && pickedFigures}

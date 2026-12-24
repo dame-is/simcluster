@@ -264,8 +264,7 @@
 		/>
 		{#if firstBuild}
 			<p class="small muted">
-				From the bot’s records, which start on {shortDate(firstBuild.t * 1000)}. The records for
-				builds before mid-September were added afterwards, in one go.
+				From the bot’s records, which start on {shortDate(firstBuild.t * 1000)}.
 			</p>
 		{/if}
 	</section>
@@ -349,10 +348,9 @@
 	<section class="block card panel" aria-labelledby="about-title">
 		<h3 id="about-title">From the bot’s records</h3>
 		<p class="small muted prose">
-			The bot keeps a public record of each request it acts on, in its own atproto repository. This
-			room reads them{file.live ? ', the newest just now' : `, as of ${shortDate(file.gathered)}`},
-			and keeps only what was built, for whom, when and the bot’s note on it: never the brief it
-			works from. Its builds also go to a Bluesky feed,
+			The bot keeps a public record of what it builds. This room shows what was built, for whom,
+			when and the bot’s note on it{file.live ? '' : `, as of ${shortDate(file.gathered)}`}: never
+			the brief it works from. Its builds also go to a Bluesky feed,
 			<a href="https://bsky.app/profile/buildthis.bisks.net/feed/shipped" rel="noopener noreferrer">
 				buildthis shipped
 			</a>.

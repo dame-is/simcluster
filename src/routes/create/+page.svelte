@@ -13,25 +13,17 @@
 </script>
 
 <RoomShell {room}>
-	<!-- The front's shape while the site finds out who this is: a line, and the two doors. -->
+	<!-- The front's shape while the site finds out who this is: the two doors. -->
 	{#snippet bones()}
-		<div class="wait">
-			<i class="bone" style:--bone-w="52%"></i>
-			<div class="doors">
-				<i class="bone" data-shape="block" style:--bone-h="210px"></i>
-				<i class="bone" data-shape="block" style:--bone-h="210px"></i>
-			</div>
+		<div class="doors">
+			<i class="bone" data-shape="block" style:--bone-h="210px"></i>
+			<i class="bone" data-shape="block" style:--bone-h="210px"></i>
 		</div>
 	{/snippet}
 	<CreateFront />
 </RoomShell>
 
 <style>
-	.wait {
-		display: grid;
-		gap: var(--cell);
-	}
-
 	.doors {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(calc(var(--cell) * 8), 1fr));
