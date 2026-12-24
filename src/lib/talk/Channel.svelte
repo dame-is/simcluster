@@ -36,6 +36,7 @@
 		type Mark
 	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
+	import { fromAfterMore, fromAtFirst, fromToReach, heldBefore, wantsMore } from './drawn.ts';
 	import { land, landing } from './landing.svelte.ts';
 	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
 	import LinePictures from './LinePictures.svelte';
@@ -80,8 +81,8 @@
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
 	 * strip over the log, and each goes to its line in it.
 	 *
-	 * A long log is drawn from its foot: the latest lines at once, and the
-	 * older ones over the next moments, a batch at a time (`held`).
+	 * A long log is drawn from its foot: the latest lines when it opens, and
+	 * the older ones as the reader goes back towards them (./drawn.ts).
 	 */
 	let {
 		channel,
@@ -294,14 +295,50 @@
 	});
 
 	async function goTo(id: string) {
-		// One of the older lines, not drawn yet: they all are, first.
-		if (held > 0 && !document.getElementById(lineAnchor(id))) {
-			held = 0;
+		// One of the older lines, not drawn yet: the log is drawn back to it first.
+		const at = lines.findIndex((line) =>
+			line.kind === 'said' ? line.id === id : line.ids.includes(id)
+		);
+		if (at >= 0 && at < held) {
+			from = fromToReach(lines, from, at);
 			await tick();
 		}
 		const line = document.getElementById(lineAnchor(id));
-		if (line) void land(line);
+		if (!line) return;
+		// And far enough past it that nothing more is drawn while the log moves to it: a
+		// batch drawn then would put the log's place right, and stop the move short.
+		const run = log?.firstElementChild;
+		while (log && run && held > 0) {
+			const above = line.getBoundingClientRect().top - run.getBoundingClientRect().top;
+			if (!wantsMore(held, above - log.clientHeight / 2, log.clientHeight)) break;
+			earlier();
+			await tick();
+		}
+		// The log is left to the move until it is over. Put back at its foot meanwhile, as
+		// each record read while the rooms catch up would have it, the move stopped where it began.
+		const trip = ++trips;
+		going = trip;
+		await land(line);
+		// The scroll that drawing back to the line made ends first, and is told of in the next
+		// frame: that is not this one ending.
+		await new Promise(requestAnimationFrame);
+		if (going !== trip) return;
+		const over = () => {
+			clearTimeout(timer);
+			log?.removeEventListener('scrollend', over);
+			if (going !== trip) return;
+			going = 0;
+			onscroll();
+		};
+		const timer = setTimeout(over, LANDING);
+		log?.addEventListener('scrollend', over, { once: true });
 	}
+
+	/** Which trip to a line the log is on (`goTo`), counted from one. None, at 0. */
+	let going = 0;
+	let trips = 0;
+	/** The longest a trip is taken to last, where the browser does not say when a scroll has ended. */
+	const LANDING = 1200;
 
 	/* ── A link to one line (#line-…), as Copy link and the notifications give ── */
 
@@ -456,31 +493,57 @@
 
 	/* ── Drawn from the foot ── */
 
-	/** How many lines are drawn at once when a log arrives whole, and how many more each time after. */
-	const AT_ONCE = 60;
-	const AT_A_TIME = 80;
-	/** How long the page is left between batches, to draw what it has and answer whoever is using it. */
-	const BETWEEN = 40;
+	/**
+	 * The line the log is drawn from: the older ones are not drawn yet. Null
+	 * once they all are. A full log is four hundred lines, each with its
+	 * tools, and drawing them all in one go kept the page from answering, or
+	 * from taking in what the servers had sent, for as long as that took:
+	 * about half a second in Chromium, measured on 23 December 2026. So the
+	 * latest are drawn, which is where the reader is, and the older ones only
+	 * as the reader goes back towards them (`topUp`), a batch at a time
+	 * (./drawn.ts). They go in above what is drawn, which the log puts up
+	 * with already (`follow`). A link to a line not drawn yet has the log
+	 * drawn back to it first (`goTo`).
+	 */
+	let from = $state.raw(untrack(() => fromAtFirst(lines)));
+	/** How many of the oldest lines are not drawn. */
+	const held = $derived(heldBefore(lines, from));
+	const drawn = $derived(held > 0 ? lines.slice(held) : lines);
+
+	/** Draw the next batch of older lines. */
+	function earlier() {
+		from = fromAfterMore(lines, from);
+	}
+
+	/** Whether the button over the oldest line has the keys. */
+	const atButton = () => !!log && !!document.activeElement?.closest('.earlier');
+	/** Set as that button is pressed, until the lines it asked for are drawn. */
+	let pressed = false;
 
 	/**
-	 * How many of the oldest lines are not drawn yet. A full log is four
-	 * hundred lines, each with its tools, and drawing them all in one go kept
-	 * the page from answering, or from taking in what the servers had sent,
-	 * for as long as that took: about half a second in Chromium, measured on
-	 * 23 December 2026. So the latest are drawn, which is where the reader
-	 * is, and the rest go in above them over the next moments, which the log
-	 * puts up with already (`follow`). A link to a line not drawn yet has
-	 * them all drawn first (`goTo`).
+	 * Draw more when little is left above the window: as the reader scrolls
+	 * back, and after each batch until there is enough. Not while the button
+	 * has the keys: whoever is on it gets more by pressing it, and it stays
+	 * where they are.
 	 */
-	let held = $state(untrack(() => Math.max(0, lines.length - AT_ONCE)));
-	const drawn = $derived(held > 0 ? lines.slice(Math.min(held, lines.length)) : lines);
+	function topUp() {
+		if (log && !atButton() && wantsMore(held, log.scrollTop, log.clientHeight)) earlier();
+	}
 
-	// The older lines, a batch at a time, once the latest are up.
-	$effect(() => {
-		if (held <= 0) return;
-		const timer = setTimeout(() => (held = Math.max(0, held - AT_A_TIME)), BETWEEN);
-		return () => clearTimeout(timer);
-	});
+	/**
+	 * The button over the oldest line drawn, for whoever does not scroll:
+	 * someone reading with a screen reader, or going by the keys. The lines
+	 * go in under it and it stays where it is, so what comes next after it
+	 * is the oldest of them. With no more to show the button goes, and the
+	 * list takes over from it.
+	 */
+	async function showEarlier() {
+		pressed = true;
+		earlier();
+		await tick();
+		pressed = false;
+		if (held <= 0) (log?.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
+	}
 
 	/**
 	 * The move that brings new lines in, while it plays. It makes the log
@@ -494,6 +557,7 @@
 	const footOf = (node: HTMLElement) => node.scrollHeight - node.scrollTop - node.clientHeight;
 
 	function onscroll() {
+		topUp();
 		if (!log || moving) return;
 		atFoot = footOf(log) < 24;
 		if (atFoot) unread = 0;
@@ -503,6 +567,8 @@
 	function topLine(node: HTMLElement): { line: Element; top: number } | null {
 		const top = node.getBoundingClientRect().top;
 		for (const line of node.firstElementChild?.children ?? []) {
+			// Not the button over the oldest: lines drawn later go in under it.
+			if (!line.classList.contains('line')) continue;
 			const box = line.getBoundingClientRect();
 			if (box.bottom > top) return { line, top: box.top - top };
 		}
@@ -512,7 +578,8 @@
 	// Taken before the lines change, so that the line being read can be put back where it was.
 	$effect.pre(() => {
 		void drawn;
-		untrack(() => (anchor = log && !atFoot ? topLine(log) : null));
+		// Not when the button over the oldest line asked for them: that stays put, not the line under it.
+		untrack(() => (anchor = log && !atFoot && !pressed ? topLine(log) : null));
 	});
 
 	/**
@@ -522,7 +589,7 @@
 	 */
 	function keepFoot(node: HTMLElement) {
 		const watch = new ResizeObserver(() => {
-			if (atFoot && !moving) node.scrollTop = node.scrollHeight;
+			if (atFoot && !moving && !going) node.scrollTop = node.scrollHeight;
 		});
 		watch.observe(node);
 		return () => watch.disconnect();
@@ -543,7 +610,9 @@
 	 * Whenever lines arrive: at the foot, the log moves up to make room and
 	 * the new lines come in under it; further up, they are only counted.
 	 * Someone's own line always takes them to the foot. Lines that go in
-	 * above the foot are older ones read late, and are neither.
+	 * above the foot are older ones read late, or drawn late, and are
+	 * neither. While the log is on its way to a line (`goTo`) it is left to
+	 * that, and what arrives is counted.
 	 */
 	function follow(node: HTMLElement) {
 		// Counted in lines as shown, so a line that joins a stub adds nothing.
@@ -559,10 +628,15 @@
 			foot = end ? { key: end.key, at: end.at, id: end.id } : null;
 			const kept = anchor;
 			anchor = null;
-			if (!atFoot && !mine && !first) {
+			if (going && !mine) {
+				// On its way to a line (`goTo`): where the log stands is that move's to say.
+				unread += added;
+			} else if (!atFoot && !mine && !first) {
 				if (kept?.line.isConnected) {
-					node.scrollTop +=
+					const moved =
 						kept.line.getBoundingClientRect().top - node.getBoundingClientRect().top - kept.top;
+					// Only when it has: setting where a log stands stops a scroll that is under way.
+					if (moved) node.scrollTop += moved;
 				}
 				unread += added;
 			} else {
@@ -572,6 +646,9 @@
 				if (added > 0 && !first) arrive(node, added, mine);
 			}
 		});
+		// Once this is drawn: more, if a window this tall is still left with little above it.
+		const next = requestAnimationFrame(topUp);
+		return () => cancelAnimationFrame(next);
 	}
 
 	/** The log goes up by as much as the new lines take, and they come in with it. */
@@ -706,7 +783,12 @@
 			{@attach keepFoot}
 			{@attach fades}
 		>
-			<ol class="run">
+			<ol class="run" tabindex="-1">
+				{#if held > 0}
+					<li class="earlier">
+						<button type="button" onclick={showEarlier}>Show earlier lines</button>
+					</li>
+				{/if}
 				{#each drawn as line (line.key)}
 					{#if line.kind === 'veil'}
 						<li class="line veil" id={lineAnchor(line.ids[0])}>
@@ -1163,6 +1245,38 @@
 	.empty {
 		max-width: 34em;
 		padding: 8px 0 4px;
+	}
+
+	/* Takes over from the button over the oldest line when that goes: it is not something to press. */
+	.run:focus {
+		outline: none;
+	}
+
+	/* Over the oldest line drawn. Scrolling back seldom reaches it: the lines are drawn before then. */
+	.earlier {
+		display: flex;
+		justify-content: center;
+		padding: 0 0 4px;
+	}
+
+	.earlier button {
+		min-height: 28px;
+		padding: 0 10px;
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	@media (hover: hover) {
+		.earlier button:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
 	}
 
 	.line {
