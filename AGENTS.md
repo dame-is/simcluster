@@ -110,6 +110,8 @@ Some things have one name on the site and another in the code.
 
 **What is written stays written.** Records keep the collection names, field names and stored ids they were written with. Rename none of them; add optional fields instead. When the tour's last thing to try changed from Rainshare to the Forge, its stored id stayed `suggest`, so members who had already done it stayed ticked off. When the Forge was renamed Tangled, its room id stayed `forge`.
 
+**A record holds no fractions.** atproto's data model has whole numbers and no floats, so a lexicon cannot ask for one and a record with one in it is not valid. Keep a fraction as a whole number of something smaller, as a tape does: its times are in quarter steps and its shares are out of 100 (`src/lib/create/record.ts`). Where whole numbers will not do, atproto's own notes say to write the number as a string.
+
 **Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test. A link in what someone wrote goes through `safeUrl` (`src/lib/data/text.ts`), so a `javascript:` one can't get in.
 
 **Don't let the members-only rooms give away who the members are.** The rooms read names and pictures from each member's own server, not from Bluesky's AppView, because asking the AppView would tell Bluesky's public API who is in the group (`docs/atproto.md`, "Reading"). Who is around shows to members only. The Map counts blocks by community, never by account. Crossings shows team totals only.
