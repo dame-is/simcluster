@@ -1,8 +1,9 @@
 /**
  * A tape: what the music board in the Create room plays. It is a short loop, one to
  * four bars of sixteen steps, with up to eight tracks on it, and each track
- * is one module of the board (a drum machine, a synth, strings, a theremin,
- * pads or a voice).
+ * is one module of the board (a drum machine, a synth, strings, a theremin
+ * or pads). A tape from before 24 December 2026 can also have a voice, which
+ * the board plays but no longer offers (`OFFERED`).
  *
  * A tape is kept in the browser it was made in (./shelf.ts), travels in a
  * link (./link.ts) and can be put on the group's shelf as a record
@@ -151,7 +152,7 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS;
 export const KIND_IDS = Object.keys(KINDS) as Kind[];
 
-/** What can be put on the board. A bass is a synth that starts two octaves down. */
+/** Every module a tape can have. A bass is a synth that starts two octaves down. */
 export const MODULES = [
 	{ id: 'drums', kind: 'drums', name: 'Drums', about: KINDS.drums.about },
 	{ id: 'synth', kind: 'synth', name: 'Synth', about: KINDS.synth.about },
@@ -162,6 +163,15 @@ export const MODULES = [
 	{ id: 'voice', kind: 'voice', name: 'Voice', about: KINDS.voice.about }
 ] as const satisfies readonly { id: string; kind: Kind; name: string; about: string }[];
 export type ModuleId = (typeof MODULES)[number]['id'];
+
+/**
+ * What the board offers to add. A voice is not among them: its take is sound,
+ * which stays in the browser it was recorded in and is left out of a saved
+ * tape (./record.ts), so a module that could not be saved came off the row on
+ * 24 December 2026. `MODULES` still lists it, because a tape that already has
+ * a voice keeps it and the board still plays it.
+ */
+export const OFFERED = MODULES.filter((module) => module.kind !== 'voice');
 
 export const THEREMIN_TONES = [
 	{ id: 'pure', name: 'Pure' },
