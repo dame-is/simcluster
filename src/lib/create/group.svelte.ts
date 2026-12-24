@@ -1,37 +1,58 @@
 /**
- * The group's shelf as the music board uses it: what is on it, where the
- * open tape stands with it, and the two things a member does to it, which
- * are putting the open tape up and taking one of their own down.
+ * The group's shelf as the music board uses it: what is on it, where each of
+ * a member's saved tapes stands with it, and the things a member does to
+ * it, which are putting one of their tapes up, changing the one it was put
+ * up as, and taking one of their own down.
  *
- * ./group.ts decides what putting a tape up does and is tested. This file
- * joins it to the board's tape (./studio.svelte.ts) and to the rooms
- * (src/lib/data/store.svelte.ts), which write the record.
+ * ./group.ts decides where a tape stands and what putting it up does, and is
+ * tested. This file joins it to the board's tapes (./studio.svelte.ts) and
+ * to the rooms (src/lib/data/store.svelte.ts), which write the record.
  *
  * A write shows on the shelf at once and is taken back if the member's server
  * refuses it. The rooms say why under the room's name
  * (src/lib/ui/RoomNotice.svelte), and `refusal` here says so where the tape
- * was put up, which is a long way down the page from there.
+ * was put up (./Shelf.svelte).
+ *
+ * A sign-in from before the site kept tapes does not allow one to be
+ * written. `short` says so before anything is tried, so that the member is
+ * asked to sign in again there and then, and not told afterwards that
+ * their server refused.
  */
 
+import { account } from '#lib/atproto/account.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
 import type { ShelfTape } from '#lib/data/types.ts';
-import { putting, SHELF_EACH, type Putting } from './group.ts';
-import { bodyOf, sameMusic, shelvable } from './record.ts';
+import { SHELF_EACH, standing, type Standing } from './group.ts';
+import { bodyOf, sameMusic } from './record.ts';
 import { studio } from './studio.svelte.ts';
+import type { Tape } from './tape.ts';
 
 /** What came of asking for something on the shelf: whether anything was written, and what to say. */
 export type Told = { done: boolean; words: string };
 
 /** What is said where a tape was put up, when the member's server would not keep it. */
 const REFUSED = {
-	put: 'Your server would not keep it, so it is not on the shelf. Why is said under the room’s name.',
-	change:
-		'Your server would not keep the change, so the one on the shelf is as it was. Why is said under the room’s name.'
+	put: 'Your server would not keep it, so it is not on the shelf.',
+	change: 'Your server would not keep the change, so the one on the shelf is as it was.'
 };
 
 class GroupShelf {
-	/** Set when a tape just put up or changed was refused, until the next thing is asked of the shelf. */
-	refusal = $state('');
+	/** What was refused, when a tape just put up or changed was, until the next thing is asked of the shelf. */
+	#refused = $state<keyof typeof REFUSED | null>(null);
+
+	/**
+	 * What to say of a tape that was just refused, or nothing. Why is with
+	 * it: the sign-in, where that is what fell short, and otherwise whatever
+	 * the rooms say under the room's name.
+	 */
+	get refusal(): string {
+		const as = this.#refused;
+		if (!as) return '';
+		const why = this.short
+			? 'Your sign-in does not allow it yet.'
+			: 'Why is said under the room’s name.';
+		return `${REFUSED[as]} ${why}`;
+	}
 
 	/** The tapes on the shelf, the one put up last first. Empty until the rooms have been read. */
 	get tapes(): ShelfTape[] {
@@ -40,17 +61,14 @@ class GroupShelf {
 
 	isMine = (entry: ShelfTape) => entry.by.id === store.me?.id;
 
-	/** The tape on the shelf that the open one was put up as, while it is there and the member's own. */
-	get up(): ShelfTape | null {
-		const id = studio.tape.shelved;
-		if (!id) return null;
-		return this.tapes.find((entry) => entry.id === id && this.isMine(entry)) ?? null;
-	}
-
-	/** The tape on the shelf that the open one was made from, while it is there. */
-	get source(): ShelfTape | null {
-		const id = studio.tape.source;
-		return id ? (this.tapes.find((entry) => entry.id === id) ?? null) : null;
+	/**
+	 * Whether the member's sign-in falls short of what the shelf needs: it is
+	 * from before the site asked for what it asks for now, or their server
+	 * has just refused a write for want of permission. Signing in again mends
+	 * both.
+	 */
+	get short(): boolean {
+		return account.stale || !!store.shared?.short;
 	}
 
 	/**
@@ -58,120 +76,75 @@ class GroupShelf {
 	 * put up as, or the one it was taken from, until something on it changes.
 	 */
 	get here(): string | null {
-		if (this.up) return this.up.id;
-		return this.untouched ? (this.source?.id ?? null) : null;
+		const { shelved, source } = studio.tape;
+		const up = shelved && this.tapes.find((entry) => entry.id === shelved && this.isMine(entry));
+		if (up) return up.id;
+		const from = source && this.tapes.find((entry) => entry.id === source);
+		return from && sameMusic(studio.tape, from.tape) ? from.id : null;
 	}
 
-	/** What putting the open tape up would do. Null when nobody is signed in as a member. */
-	get next(): Putting | null {
+	/** Where one of the member's saved tapes stands with the shelf. Null when nobody is signed in as a member. */
+	standing(tape: Tape): Standing | null {
 		const me = store.me;
-		return me ? putting(studio.tape, this.tapes, me.id) : null;
-	}
-
-	/** Whether there is anything on the open tape to put up. */
-	get shelvable(): boolean {
-		return shelvable(studio.tape);
-	}
-
-	/** Whether the open tape is on the shelf just as it is here. */
-	get same(): boolean {
-		const up = this.up;
-		return !!up && sameMusic(studio.tape, up.tape);
-	}
-
-	/** Whether the open tape is still just the one on the shelf it was made from, with nothing changed. */
-	get untouched(): boolean {
-		const source = this.source;
-		return !this.up && !!source && sameMusic(studio.tape, source.tape);
-	}
-
-	/** Where the open tape stands with the shelf, in words, and what can be done about it. */
-	get standing(): { words: string; act?: 'put' | 'change' } {
-		const name = studio.tape.name;
-		const next = this.next;
-		if (!next) return { words: 'Sign in as a member of the group to put a tape on the shelf.' };
-		if (this.up) {
-			return this.same
-				? { words: `“${name}” is on the shelf as it is here.` }
-				: { words: `“${name}” is on the shelf, and it has changed here since.`, act: 'change' };
-		}
-		if (studio.visiting && studio.guest) {
-			return {
-				words: `“${name}” is ${studio.guest.by}’s, from this shelf. What you make of it can go up as made from theirs.`
-			};
-		}
-		if (!this.shelvable) {
-			// A tape of voices alone has modules on it, and none of them can go up.
-			return {
-				words: studio.tape.tracks.length
-					? `A voice’s take stays in this browser. Add another module to “${name}” and it can go on the shelf.`
-					: `Add a module to “${name}” and it can go on the shelf.`
-			};
-		}
-		if (next.as === 'full') {
-			return {
-				words: `You have ${SHELF_EACH} tapes up, which is all the shelf holds of one person’s. Take one down to put another up.`
-			};
-		}
-		if (this.untouched) {
-			return {
-				words: `“${name}” is the same as the tape it was made from. Change something on it and it can go up as made from that one.`
-			};
-		}
-		return { words: `“${name}” is not on the shelf.`, act: 'put' };
+		return me ? standing(tape, this.tapes, me.id) : null;
 	}
 
 	/**
-	 * Put the open tape on the shelf, or change the one it was put up as. What
-	 * came of it is said on the deck too.
+	 * Put one of the member's saved tapes on the shelf, or change the one it
+	 * was put up as. What came of it is said on the deck too.
 	 */
-	put(): Told {
-		this.refusal = '';
-		const told = this.#put();
+	put(tape: Tape): Told {
+		this.#refused = null;
+		const told = this.#put(tape);
 		studio.say(told.words);
 		return told;
 	}
 
 	/** Stop saying that something was refused: the member has gone on to something else. */
 	heard() {
-		this.refusal = '';
+		this.#refused = null;
 	}
 
-	#refused(as: keyof typeof REFUSED) {
-		this.refusal = REFUSED[as];
+	#back(as: keyof typeof REFUSED) {
+		this.#refused = as;
 		studio.say(REFUSED[as]);
 	}
 
-	#put(): Told {
-		const how = this.next;
+	#put(tape: Tape): Told {
 		const no = (words: string): Told => ({ done: false, words });
-		if (!how) return no('The shelf is the group’s. Sign in as a member to put a tape on it.');
-		if (!this.shelvable)
-			return no('There is nothing on this tape to put up yet. Add a module first.');
-		if (how.as === 'full') {
-			return no(`You have ${SHELF_EACH} tapes up, which is all the shelf holds of one person’s.`);
+		const stand = this.standing(tape);
+		if (!stand) return no('The shelf is the group’s. Sign in as a member to put a tape on it.');
+		if (this.short) {
+			return no('Your sign-in does not allow tapes on the shelf yet. Sign in again to grant it.');
 		}
-		if (this.untouched) {
-			return no('This is the same as the tape it was made from. Change something on it first.');
+		switch (stand.is) {
+			case 'bare':
+				return no('There is nothing on this tape to put up yet. Add a module first.');
+			case 'full':
+				return no(`You have ${SHELF_EACH} tapes up, which is all the shelf holds of one person’s.`);
+			case 'unchanged':
+				return no('This is the same as the tape it was made from. Change something on it first.');
 		}
-		const body = bodyOf(studio.tape);
-		if (how.as === 'change') {
-			if (!store.changeTape(how.id, body)) {
+		const body = bodyOf(tape);
+		if (stand.is === 'up') {
+			if (stand.same) return no('It is on the shelf as it is here.');
+			if (!store.changeTape(stand.id, body)) {
 				return no('That did not reach the shelf. Try again in a moment.');
 			}
-			store.ifRefused(how.id, () => this.#refused('change'));
+			store.ifRefused(stand.id, () => this.#back('change'));
 			return { done: true, words: 'The one on the shelf is changed.' };
 		}
-		const id = store.putTape(body, how.from);
+		// It says what it was made from, whether or not that tape is on the shelf now.
+		const id = store.putTape(body, tape.source ?? null);
 		if (!id) return no('That did not reach the shelf. Try again in a moment.');
-		store.ifRefused(id, () => this.#refused('put'));
-		studio.shelvedAs(id);
+		store.ifRefused(id, () => this.#back('put'));
+		studio.shelvedAs(tape.id, id);
 		return { done: true, words: 'It is on the group’s shelf.' };
 	}
 
 	/** Take one of the member's own tapes down. Their browser keeps its copy, if it has one. */
 	takeDown(id: string) {
-		this.refusal = '';
+		this.#refused = null;
 		store.removeTape(id);
 		studio.say('It is off the group’s shelf.');
 	}

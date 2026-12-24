@@ -30,7 +30,10 @@
  * their server has it, it is known to be on its way (`sending`), so a room
  * can show it as not yet saved; a refused line of chat is handed back
  * (`refused`), to go into the box it was typed in, and whatever wrote
- * anything else can ask to be told (`ifRefused`). This file is loaded only
+ * anything else can ask to be told (`ifRefused`). A write refused because
+ * the member's sign-in does not allow it is remembered (`short`), and the
+ * line that says so can offer signing in again (`again`), which is what
+ * mends it. This file is loaded only
  * for someone signed in, so the space library is not part of what every
  * visitor downloads.
  *
@@ -177,10 +180,20 @@ type OnItsWay = {
 	refused?: () => void;
 };
 
+/** What is said when the member's server refuses a write for want of permission. */
+const UNALLOWED = 'Your sign-in does not allow writing here yet. Sign in again to grant it.';
+
 export class SharedRooms {
 	status = $state<RoomsStatus>('opening');
 	/** What went wrong last, in words for the person. */
 	error = $state<string | null>(null);
+	/**
+	 * Whether the member's server has refused a write because their sign-in
+	 * does not allow it, as it does a kind of record the site began keeping
+	 * after they signed in. It stays so while these rooms are open: only
+	 * signing in again mends it, and that opens them afresh.
+	 */
+	short = $state(false);
 	/** The signed-in member who reads and writes here. */
 	readonly did: string;
 	/** The pictures that go with lines of chat, fetched as they are shown and held in memory. */
@@ -798,10 +811,17 @@ export class SharedRooms {
 		const { error, status } = codeOf(e);
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
-		if (missingScope(error) || status === 401)
-			return 'Your sign-in does not allow writing here yet. Sign out and in again to grant it.';
+		if (missingScope(error) || status === 401) {
+			this.short = true;
+			return UNALLOWED;
+		}
 		if (notAllowed(error) || status === 403) return 'The group does not let you write here.';
 		return 'That did not save. Try again in a moment.';
+	}
+
+	/** Whether what `error` says is mended by signing in again, so that whatever shows it can offer to. */
+	get again(): boolean {
+		return this.error === UNALLOWED;
 	}
 
 	/**

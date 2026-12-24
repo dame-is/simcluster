@@ -41,6 +41,8 @@ const fake = vi.hoisted(() => {
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
 		refuseWrites: false,
+		/** The member's server refuses every write as one their sign-in does not allow. */
+		unscoped: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
 
@@ -137,6 +139,7 @@ const fake = vi.hoisted(() => {
 				});
 			});
 		}
+		if (state.unscoped) throw refusal('ScopeMissingError', 403);
 		if (state.refuseWrites) throw refusal('InvalidRequest', 400);
 		carryOut();
 		return {};
@@ -243,6 +246,7 @@ beforeEach(() => {
 	s.missing = false;
 	s.busy = false;
 	s.refuseWrites = false;
+	s.unscoped = false;
 	s.writes = [];
 	kept.repos = [];
 	kept.dropped = 0;
@@ -886,6 +890,36 @@ describe('the shelf of tapes', () => {
 		expect(back).toHaveBeenCalledOnce();
 		// A tape is not a line of chat: no words are handed back to a box.
 		expect(rooms.refused).toEqual([]);
+		rooms.close();
+	});
+
+	it('says that signing in again mends it, when the sign-in does not allow tapes', async () => {
+		const rooms = await open();
+		expect(rooms.short).toBe(false);
+		fake.state.unscoped = true;
+		const back = vi.fn();
+		rooms.ifRefused(rooms.putTape(body('From an older sign-in'), null)!, back);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual([]);
+		expect(back).toHaveBeenCalledOnce();
+		expect(rooms.error).toMatch(/Sign in again to grant it/);
+		expect(rooms.again).toBe(true);
+		expect(rooms.short).toBe(true);
+		// Once told, the line goes, and what it found out about the sign-in stays.
+		rooms.dismiss();
+		expect(rooms.again).toBe(false);
+		expect(rooms.short).toBe(true);
+		rooms.close();
+	});
+
+	it('offers no signing in again for a write refused for another reason', async () => {
+		const rooms = await open();
+		fake.state.refuseWrites = true;
+		rooms.putTape(body('Will not keep'), null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.error).toMatch(/did not save/);
+		expect(rooms.again).toBe(false);
+		expect(rooms.short).toBe(false);
 		rooms.close();
 	});
 

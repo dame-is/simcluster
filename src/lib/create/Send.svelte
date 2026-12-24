@@ -1,13 +1,12 @@
 <!--
-  The ways to send a tape somewhere, from the music board in the Create room: to
-  the group's shelf, as a link that holds the whole tape, as a sound file,
-  or to the site's own little player, which goes on playing it from room to
-  room and in the Listening room.
+  The ways to send a tape somewhere, from the music board in the Create room: as
+  a link that holds the whole tape, as a sound file, or to the site's own
+  little player, which goes on playing it from room to room and in the
+  Listening room.
 
-  The shelf is under the board (./GroupShelf.svelte), for everyone in the
-  group, and a tape on it says who put it up. This sheet says where the open
-  tape stands with it and puts it up or changes the one there
-  (./group.svelte.ts).
+  The group's shelf is the other place a tape can go, and it goes there from
+  the member's own saved tapes (./Shelf.svelte), not from here: this sheet
+  says so first, and has the way to them.
 
   A link is the tape itself, written small into its address (./link.ts), so
   it needs nowhere to be kept: whoever opens it gets the tape on their own
@@ -23,10 +22,12 @@
 	import { kept } from '#lib/ui/kept.svelte.ts';
 	import Glyph from './Glyph.svelte';
 	import { groupShelf } from './group.svelte.ts';
+	import { standingSaid } from './group.ts';
 	import { fileName } from './render.ts';
 	import { studio } from './studio.svelte.ts';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	/** `ontapes` puts this sheet away and opens the member's own tapes, where one goes on the shelf. */
+	let { open = $bindable(false), ontapes }: { open?: boolean; ontapes: () => void } = $props();
 
 	const titleId = $props.id();
 	const drawn = kept(() => open || null);
@@ -45,7 +46,7 @@
 	/** What happened to the last thing asked for, said under the caps. */
 	let told = $state('');
 
-	// The link is written out when the sheet opens, for the tape as it is then: putting it on the shelf from here is not a reason to write it again.
+	// The link is written out when the sheet opens, for the tape as it is then.
 	$effect(() => {
 		if (!open) return;
 		told = '';
@@ -58,15 +59,10 @@
 		return () => (stale = true);
 	});
 
-	const standing = $derived(groupShelf.standing);
-
-	function shelve() {
-		told = groupShelf.put().words;
-	}
-
-	// A tape the member's server would not keep comes back off the shelf a moment after it was put up.
-	$effect(() => {
-		if (groupShelf.refusal) told = groupShelf.refusal;
+	/** Where the open tape stands with the group's shelf, once it is one of the member's own. */
+	const onShelf = $derived.by(() => {
+		const stand = studio.visiting ? null : groupShelf.standing(tape);
+		return stand?.is === 'up' ? standingSaid(stand) : '';
 	});
 
 	async function copy() {
@@ -133,23 +129,16 @@
 			<section>
 				<h3>To the group’s shelf</h3>
 				<p class="small muted">
-					{standing.words}
-					{#if standing.act === 'put'}
-						On the shelf, under the board, everyone in the group can play it, keep a copy of it and
-						make something from it, and it says it is by you.
-						{#if voices.length}
-							A voice’s take stays in this browser: the tape goes up without it.
-						{/if}
-					{/if}
+					{#if onShelf}{onShelf}.{/if}
+					A tape goes on the group’s shelf from your own tapes: save it, and put it up from there. On
+					the shelf everyone in the group can play it, keep a copy of it and make something from it, and
+					it says it is by you.
 				</p>
-				{#if standing.act}
-					<div class="cr-row">
-						<button class="btn" data-kind="primary" type="button" onclick={shelve}>
-							<Glyph name="shelf" />
-							{standing.act === 'change' ? 'Change the one on the shelf' : 'Put it on the shelf'}
-						</button>
-					</div>
-				{/if}
+				<div class="cr-row">
+					<button class="btn" type="button" aria-haspopup="dialog" onclick={ontapes}>
+						<Glyph name="shelf" /> Your tapes
+					</button>
+				</div>
 			</section>
 			<section>
 				<h3>As a link</h3>
