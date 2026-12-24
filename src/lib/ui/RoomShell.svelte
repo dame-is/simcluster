@@ -20,6 +20,7 @@
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
+	import { display } from './screen.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
 	import StillLoading from './StillLoading.svelte';
 	import { travelling } from './travel.ts';
@@ -52,6 +53,12 @@
 	 * (src/lib/talk/ChannelPanel.svelte). A room inside a room talks in the
 	 * channel of the room it is in.
 	 *
+	 * A room whose own things scroll in a box of their own can ask to fill the
+	 * window on a phone (`fill`). The page is then as tall as the window and
+	 * the room takes what its name, the dock and any line under the name leave,
+	 * so such a line makes the box shorter and never pushes the foot of the room
+	 * under the dock.
+	 *
 	 * A room that has just been walked into sets itself down: the rule under
 	 * its name is drawn, and its first cards come up in turn. It does this
 	 * once, so that what turns up later, where bones stood, is not set down
@@ -63,6 +70,7 @@
 		title = sub?.name ?? room.name,
 		opening = null,
 		awaited,
+		fill = false,
 		bones: standin,
 		children
 	}: {
@@ -73,6 +81,8 @@
 		opening?: { text: string; progress?: { done: number; of: number } | null } | null;
 		/** For a room with a space of its own: with it open, how many members' things there are still on their way. */
 		awaited?: number;
+		/** On a phone, make the page exactly the window's height and give the room what is left of it. */
+		fill?: boolean;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -106,6 +116,13 @@
 		return door.kind === 'open' ? opening : null;
 	});
 
+	/**
+	 * Whether the room fills the window: only on a phone, where the dock stands over the foot of
+	 * the page, and only the room itself or its bones. What a locked room says can be taller than
+	 * the window, and scrolls with the page.
+	 */
+	const filling = $derived(fill && display.phone && (finding !== null || door.kind === 'open'));
+
 	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
 
 	/** How long a room has to set itself down: the last card's wait, and its coming up. */
@@ -126,6 +143,7 @@
 <div
 	class="room"
 	data-arriving={arriving ? '' : undefined}
+	data-fill={filling ? '' : undefined}
 	style:--room={sub ? subColor(sub) : room.color}
 	style:--on-room={sub ? subOn(sub) : room.on}
 >
@@ -190,40 +208,44 @@
 					</div>
 				{/if}
 			</header>
-			<Skeleton ready={finding === null} label={finding?.text ?? ''}>
+			<Skeleton ready={finding === null} label={finding?.text ?? ''} fill={filling}>
 				{#snippet bones()}
-					{#if finding}<Underway label={finding.text} progress={finding.progress} />{/if}
-					<div class="body">
-						{#if standin}
-							{@render standin()}
-						{:else}
-							<div class="plain">
-								<i class="bone" style:--bone-w="38%"></i>
-								<i class="bone"></i>
-								<i class="bone" style:--bone-w="86%"></i>
-								<i class="bone" style:--bone-w="62%"></i>
-							</div>
-						{/if}
+					<div class="inside">
+						{#if finding}<Underway label={finding.text} progress={finding.progress} />{/if}
+						<div class="body">
+							{#if standin}
+								{@render standin()}
+							{:else}
+								<div class="plain">
+									<i class="bone" style:--bone-w="38%"></i>
+									<i class="bone"></i>
+									<i class="bone" style:--bone-w="86%"></i>
+									<i class="bone" style:--bone-w="62%"></i>
+								</div>
+							{/if}
+						</div>
 					</div>
 				{/snippet}
-				{#if door.kind === 'open'}
-					{#if room.keeps}<RoomNotice />{/if}
-					<StillLoading of={missing} />
-					<div class="body">
-						{#if UNDER_CONSTRUCTION.has(room.id)}
-							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
-							<p class="building">
-								<span class="badge mono"><Wip size={12} /> Under construction</span>
-								<span class="small muted">
-									Only admins can come in. Members see a sign that it isn’t open yet.
-								</span>
-							</p>
-						{/if}
-						{@render children?.()}
-					</div>
-				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
-					<Locked {room} gate={door} />
-				{/if}
+				<div class="inside">
+					{#if door.kind === 'open'}
+						{#if room.keeps}<RoomNotice />{/if}
+						<StillLoading of={missing} />
+						<div class="body">
+							{#if UNDER_CONSTRUCTION.has(room.id)}
+								<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
+								<p class="building">
+									<span class="badge mono"><Wip size={12} /> Under construction</span>
+									<span class="small muted">
+										Only admins can come in. Members see a sign that it isn’t open yet.
+									</span>
+								</p>
+							{/if}
+							{@render children?.()}
+						</div>
+					{:else if door.kind !== 'checking' && door.kind !== 'opening'}
+						<Locked {room} gate={door} />
+					{/if}
+				</div>
 			</Skeleton>
 		</div>
 	</div>
@@ -529,6 +551,34 @@
 		.paper {
 			--w: calc(100cqw - 2 * var(--page-edge));
 			padding-bottom: calc(var(--cell) / 2 + var(--dock-space));
+		}
+
+		/*
+		 * Filling the window: the page is as tall as the window and no taller, and
+		 * the room has what is left under its name and any line there, down to the
+		 * dock. On a phone held on its side that is too little, and the page is
+		 * taller than the window and scrolls.
+		 */
+		.room[data-fill] .paper {
+			display: flex;
+			flex-direction: column;
+			height: var(--window-h);
+			min-height: calc(var(--head) + var(--room-bar) + var(--cell) * 8 + var(--dock-space));
+			padding-bottom: calc(var(--dock-space) + var(--dock-gap));
+		}
+
+		.room[data-fill] .sheet,
+		.room[data-fill] .body {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			min-height: 0;
+		}
+
+		.room[data-fill] .inside {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
 		}
 
 		.bar {
