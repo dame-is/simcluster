@@ -42,6 +42,10 @@
 	 * Once it is open, a line under its name says so while what a few members
 	 * wrote there is still on its way (`awaited`, StillLoading.svelte).
 	 *
+	 * A room can put something of its own beside its name on a phone, once it
+	 * is open or opening (`beside`), where a wide window has the room's line
+	 * about itself: the chat room's way to its channels stands there.
+	 *
 	 * The room's name is also the way up one level. A room inside a room
 	 * (`sub`), at its own front page, has the room it is in named before it
 	 * instead, since its own name would lead nowhere new. The name stays at the
@@ -71,6 +75,7 @@
 		opening = null,
 		awaited,
 		fill,
+		beside,
 		bones: standin,
 		children
 	}: {
@@ -87,6 +92,8 @@
 		 * that, the page is taller than the window and scrolls.
 		 */
 		fill?: number;
+		/** On a phone, what stands beside the room's name, in the width the name leaves. */
+		beside?: Snippet;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -120,12 +127,16 @@
 		return door.kind === 'open' ? opening : null;
 	});
 
+	/** Whether the room itself is on the page, or its bones, and not what would let someone in. */
+	const inside = $derived(finding !== null || door.kind === 'open');
 	/**
 	 * Whether the room fills the window: only on a phone, where the dock stands over the foot of
 	 * the page, and only the room itself or its bones. What a locked room says can be taller than
 	 * the window, and scrolls with the page.
 	 */
-	const filling = $derived(!!fill && display.phone && (finding !== null || door.kind === 'open'));
+	const filling = $derived(!!fill && display.phone && inside);
+	/** What the room puts beside its name, where it is drawn. */
+	const own = $derived(display.phone && inside ? beside : undefined);
 
 	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
 
@@ -176,9 +187,13 @@
 					<h1 class="display">{name}</h1>
 				</div>
 				<p class="blurb">{blurb}</p>
+				{#if own}
+					<div class="beside">{@render own()}</div>
+				{/if}
 				{#if here.length}
 					<div class="here">
-						<HereNow {here} name={room.name} />
+						<!-- Fewer where the room has something of its own beside its name, which needs the width. -->
+						<HereNow {here} name={room.name} most={own ? 2 : 6} />
 					</div>
 				{/if}
 				{#if talks}
@@ -598,6 +613,43 @@
 
 		.talk {
 			grid-column: 3;
+		}
+
+		/* With something beside the name, the name is as wide as it is and that has the rest, as the room's line has in a wide window. */
+		.bar:has(> .beside) {
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+		}
+
+		.beside {
+			grid-column: 2;
+			display: flex;
+			align-items: center;
+			min-width: 0;
+		}
+
+		.bar:has(> .beside) .here {
+			grid-column: 3;
+		}
+
+		.bar:has(> .beside) .talk {
+			grid-column: 4;
+		}
+
+		/*
+		 * A narrow phone has no room for all of it. The name gives up its swatch first, being in
+		 * the room's colour itself, and on the narrowest who is here gives way: the dock's count
+		 * of who is around still opens them.
+		 */
+		@media (max-width: 380px) {
+			.bar:has(> .beside) .swatch {
+				display: none;
+			}
+		}
+
+		@media (max-width: 340px) {
+			.bar:has(> .beside) .here {
+				display: none;
+			}
 		}
 
 		/* The bubble says what it is: the room's name has the width. */

@@ -17,8 +17,8 @@
 	import { seek } from './seek.svelte.ts';
 
 	/**
-	 * Who is in a room, at the head of its page: their discs, the first six,
-	 * and how many more. Pressed, they open who is here by name, with their
+	 * Who is in a room, at the head of its page: their discs, the first six
+	 * (or as many as `most` says), and how many more. Pressed, they open who is here by name, with their
 	 * statuses, each a way to their profile; the minimap, for who is
 	 * everywhere else and a way there; under it, how many in the cluster are
 	 * active on Bluesky now, and the way to the Map (ActiveNow.svelte); and,
@@ -35,7 +35,7 @@
 	 * whoever else may be here, so being shown alone is not taken for being
 	 * alone.
 	 */
-	let { here, name }: { here: Person[]; name: string } = $props();
+	let { here, name, most = 6 }: { here: Person[]; name: string; most?: number } = $props();
 
 	const id = $props.id();
 	const people = $derived(presence.people);
@@ -93,7 +93,7 @@
 	bind:this={button}
 >
 	<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
-	{#each here.slice(0, 6) as person (person.key)}
+	{#each here.slice(0, most) as person (person.key)}
 		<span
 			class="one"
 			data-sought={seek.did === person.did || undefined}
@@ -104,8 +104,8 @@
 			<Disc {person} size={26} />
 		</span>
 	{/each}
-	{#if here.length > 6}
-		<span class="more">+<Roll value={here.length - 6} /></span>
+	{#if here.length > most}
+		<span class="more">+<Roll value={here.length - most} /></span>
 	{/if}
 	{#if !presence.known}
 		<span class="one"><i class="bone" data-shape="disc" style:--bone-s="26px"></i></span>
