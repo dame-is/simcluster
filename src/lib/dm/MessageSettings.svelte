@@ -63,7 +63,7 @@
 				{member
 					? 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'
 					: 'Get a Bluesky DM for announcements.'}
-				Follow <Sender from={messages.from} /> first, so it can reach you.
+				Three a day at most. Follow <Sender from={messages.from} /> first, so it can reach you.
 				{#if moderator}
 					You can change which once they’re on, and add reports from members.
 				{:else if member}
@@ -80,7 +80,9 @@
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on again', again, true)}
 			</div>
 		{:else if standing === 'ok'}
-			<p class="small muted"><Sender from={messages.from} /> DMs you about:</p>
+			<p class="small muted">
+				<Sender from={messages.from} /> DMs you about these, three times a day at most:
+			</p>
 			<KindPicker
 				{kinds}
 				{member}

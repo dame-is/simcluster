@@ -79,6 +79,7 @@
 		{moderator}
 		signedIn={account.status === 'in'}
 		busy={push.busy}
+		roomsOften="once an hour at most"
 		choose={(kinds) => push.choose(kinds)}
 	/>
 
