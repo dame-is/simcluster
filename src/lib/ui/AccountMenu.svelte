@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
@@ -21,9 +22,12 @@
 	import YourCard from './YourCard.svelte';
 
 	/**
-	 * What your disc among the site's tools opens (./Header.svelte holds the
-	 * popover, and on a phone it is a sheet). Signed out, it is the box for
-	 * signing in. Signed in, it is who you are, from the top:
+	 * Who you are, and the ways to what is yours. In a wide window it is what
+	 * your disc among the site's tools opens, a popover (./Header.svelte). A
+	 * phone's dock has no disc: there the site's mark opens it, at the head of
+	 * the overview (./Overview.svelte), and the popover is the box for signing
+	 * in alone. Signed out, it is that box. Signed in, it is who you are, from
+	 * the top:
 	 *
 	 * Your card in small (./YourCard.svelte): a band with the site's mark lit
 	 * for your community, your number and your label, then your picture, name
@@ -52,17 +56,28 @@
 	 * One row is unfolded at a time, and putting the sheet away folds both, so
 	 * it opens short.
 	 *
-	 * `open` says whether the popover is open, `target` is its id, for the
-	 * button that puts a sheet away, and `onpick` is called when a row is
-	 * followed. `looking` (bound) says whether how the site looks is unfolded,
-	 * since what holds this may have to make room for it.
+	 * `open` says whether what holds this is open, and `onpick` is called when
+	 * a row is followed. `target` is the id of the popover it is in, for the
+	 * button that puts a sheet away: the overview has a way out of its own, so
+	 * it gives none, and the band has no button. `looking` (bound) says
+	 * whether how the site looks is unfolded, since what holds this may have
+	 * to make room for it. `children` come last in the box that scrolls, after
+	 * signing out and under a rule of their own: the overview puts what the
+	 * site is there, and where this tab has been.
 	 */
 	let {
 		open,
 		target,
 		onpick,
-		looking = $bindable(false)
-	}: { open: boolean; target: string; onpick: () => void; looking?: boolean } = $props();
+		looking = $bindable(false),
+		children
+	}: {
+		open: boolean;
+		target?: string;
+		onpick: () => void;
+		looking?: boolean;
+		children?: Snippet;
+	} = $props();
 
 	const id = $props.id();
 	const now = $derived(access());
@@ -242,7 +257,7 @@
 {#if account.status === 'in'}
 	<div class="top">
 		<YourCard part="band" {open}>
-			<SheetClose {target} />
+			{#if target}<SheetClose {target} />{/if}
 		</YourCard>
 	</div>
 
@@ -356,6 +371,10 @@
 				<span>Sign out</span>
 			</button>
 		</div>
+
+		{#if children}
+			<div class="after">{@render children()}</div>
+		{/if}
 	</div>
 {:else}
 	<!-- Until it is unfolded and scrolls, the box lets the handle suggestions hang below it. -->
@@ -610,6 +629,25 @@
 	.foot .link {
 		width: calc(100% + 16px);
 		margin-inline: -8px;
+	}
+
+	/*
+	 * What the holder adds after signing out, under a rule of its own. It
+	 * reaches as far to either side as the rows do, so rows of its own line up
+	 * with them.
+	 */
+	.after {
+		display: grid;
+		gap: 4px;
+		margin: 8px -8px 0;
+	}
+
+	/* Its rule stops where what is written does, as the one over the rows does. */
+	.after::before {
+		content: '';
+		height: var(--edge);
+		margin: 0 8px 10px;
+		background: var(--border-subtle);
 	}
 
 	@media (max-width: 760px) {

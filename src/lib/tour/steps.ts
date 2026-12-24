@@ -104,7 +104,7 @@ export const TASKS: readonly Task[] = [
 		id: 'status',
 		name: 'Set a status',
 		did: 'Set a status',
-		how: 'An emoji and a few words that show beside your name. It’s under Presence in Settings, and in the menu under your picture.',
+		how: 'An emoji and a few words that show beside your name. It’s under Presence in Settings, and in the menu your picture opens, or the site’s mark on a phone.',
 		room: null,
 		path: '/settings/presence'
 	}
