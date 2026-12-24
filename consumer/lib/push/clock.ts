@@ -85,6 +85,17 @@ export type PushOptions = {
 type Store_ = Pick<Store, 'rpc' | 'select' | 'selectAll'>;
 type Relay = { id: number; proof: string; items: unknown; at: string };
 
+/** One thing written in a room, as it is counted: where, and what sort, and not whose. */
+type Wrote = { room: string; what?: string };
+
+/** What a relay says was written. A report, or a member saying that they are here, is nothing written. */
+function writesIn(items: unknown): Wrote[] {
+	const all = Array.isArray(items) ? (items as ({ why?: unknown } & Wrote)[]) : [];
+	return all
+		.filter((item) => item?.why === 'news')
+		.map(({ room, what }) => (what === undefined ? { room } : { room, what }));
+}
+
 /** What `asking` comes to, or `otherwise` when that takes longer than a round waits. */
 const inTime = <T>(asking: Promise<T>, otherwise: T): Promise<T> =>
 	Promise.race([asking, sleep(ROUND_WAIT_MS).then(() => otherwise)]);
@@ -304,6 +315,7 @@ export class PushClock {
 			let n = 0;
 			let refused = 0;
 			let told = 0;
+			const wrote: Wrote[] = [];
 			const due: { did: string; items: RelayRow[] }[] = [];
 			for (const relay of fresh) {
 				const checked = checks[proofs.indexOf(relay.proof)];
@@ -315,6 +327,7 @@ export class PushClock {
 					refused++;
 					continue;
 				}
+				wrote.push(...writesIn(relay.items));
 				try {
 					const items =
 						(await this.#store.rpc<RelayRow[]>('push_relay_claim', {
@@ -345,6 +358,7 @@ export class PushClock {
 					this.#log.warn(`push: a relay not sent: ${(e as Error)?.message ?? e}`);
 				}
 			}
+			await this.#count(wrote);
 			const held = this.#held.length;
 			if (taken.length || held < waiting.length) {
 				this.#log.info(
@@ -356,6 +370,18 @@ export class PushClock {
 			}
 			return n;
 		});
+	}
+
+	/** Add what was written to the day's totals (docs/usage.md). Nobody waits on it, so it is tried once. */
+	async #count(wrote: Wrote[]) {
+		if (!wrote.length) return;
+		try {
+			await this.#store.rpc('site_wrote', { p_items: wrote });
+		} catch (e) {
+			// Without 013 there is nowhere to count it.
+			if (e instanceof StoreError && e.status === 404) return;
+			this.#log.warn(`push: what was written not counted: ${(e as Error)?.message ?? e}`);
+		}
 	}
 
 	/** People's devices, and what each wants. */

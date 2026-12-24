@@ -925,7 +925,7 @@ function fakeStore(options: { missing?: boolean } = {}) {
 				const sender = args.p_sender as string;
 				return (args.p_items as { ref: string; to: string }[]).filter((i) => {
 					const key = `relay:${i.ref}:${i.to}`;
-					if (!i.ref.startsWith(`${sender}/`) || i.to === sender || claimed.has(key)) return false;
+					if (!i.ref?.startsWith(`${sender}/`) || i.to === sender || claimed.has(key)) return false;
 					claimed.add(key);
 					return true;
 				}) as T;
@@ -1487,6 +1487,47 @@ describe('the push clock', () => {
 		store.rpc = async (fn, args) => (fail(fn === what), rpc(fn, args));
 		await clock.relays(now);
 		expect(titles).toContain('@ada.example.com mentioned you in the chat');
+	});
+
+	it('counts what was written, once it is known to be from who it says, and not whose it is', async () => {
+		const { ada, stranger, store, relay, clock } = between({});
+		const from = (did: string, ...items: unknown[]) => ({ ...relay(did, '3lbcdefghij2a'), items });
+		const about = relay(ada.did, '3lbcdefghij2a').items[0];
+		store.relays = [
+			from(ada.did, about, { why: 'news', room: 'chat', what: 'map' }),
+			from(ada.did, { why: 'here' }),
+			from(ada.did, { ...about, why: 'report', path: '/backroom' }),
+			from(ada.did, { why: 'news', room: 'polls' }),
+			// Its proof isn't one, so it could be from anyone.
+			{ ...from(stranger, { why: 'news', room: 'arcade', what: 'score' }), proof: 'a.b.c' }
+		];
+		await clock.relays(now);
+		const counts = store.calls.filter((c) => c.fn === 'site_wrote');
+		expect(counts.map((c) => c.args.p_items)).toEqual([
+			[{ room: 'chat', what: 'map' }, { room: 'polls' }]
+		]);
+	});
+
+	it('counts nothing when nothing was written', async () => {
+		const { ada, store, relay, clock } = between({});
+		store.relays = [relay(ada.did, '3lbcdefghij2a')];
+		await clock.relays(now);
+		expect(store.calls.some((c) => c.fn === 'site_wrote')).toBe(false);
+	});
+
+	it.each([404, 503])('sends all the same when counting answers %i', async (status) => {
+		const { ada, store, relay, titles, clock } = between({});
+		const one = relay(ada.did, '3lbcdefghij2a');
+		store.relays = [
+			{ ...one, items: [...one.items, { why: 'news', room: 'chat', what: 'chat' }] } as typeof one
+		];
+		const rpc = store.rpc;
+		store.rpc = async (fn, args) => {
+			if (fn === 'site_wrote') throw new StoreError('no', status);
+			return rpc(fn, args);
+		};
+		expect(await clock.relays(now)).toBe(1);
+		expect(titles).toHaveLength(1);
 	});
 
 	it('sends what it has claimed when the database fails on a later one', async () => {

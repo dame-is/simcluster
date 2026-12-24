@@ -86,12 +86,21 @@ function analytics(): boolean {
 	return process.env.VERCEL === '1';
 }
 
+/**
+ * Whether the site counts how often its rooms are opened (src/lib/usage).
+ * A preview is on Vercel too, but trying one out is not using the site.
+ */
+function usage(): boolean {
+	return process.env.VERCEL_ENV === 'production';
+}
+
 export default defineConfig({
 	define: {
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
 		__SUPABASE__: JSON.stringify(supabase()),
 		__PUSH_KEY__: JSON.stringify(pushKey()),
-		__ANALYTICS__: JSON.stringify(analytics())
+		__ANALYTICS__: JSON.stringify(analytics()),
+		__USAGE__: JSON.stringify(usage())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },

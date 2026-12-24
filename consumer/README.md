@@ -34,6 +34,8 @@ consumer/
     009_seen_there.sql   a message is dropped only for writing in the room it is about: after 008, see docs/messages.md
     010_news_counts.sql  how much is new in a room, and what: after 009, see docs/push.md
     011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
+    012_history.sql      who was in which group and when, and what each account did each day: see docs/consumer.md
+    013_site_usage.sql   how much the site's rooms are used, as totals: see docs/usage.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -43,6 +45,8 @@ consumer/
     test_seen_there.sql  checks for 009, on a local Postgres
     test_news_counts.sql   checks for 010, on a local Postgres
     test_dm_pace.sql     checks for 011, on a local Postgres
+    test_history.sql     checks for 012, on a local Postgres
+    test_site_usage.sql  checks for 013, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -78,11 +82,15 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 
 `consumer/sql/011_dm_pace.sql` has messages on Bluesky about someone, or about the rooms, go three times a day at most, and drops what they have been on the site to see (`docs/messages.md`, "What someone sees"). It also changes what some people have ticked: whoever has exactly what was ticked for them to begin with gets replies and poll comments too (`docs/push.md`, "What a device can ask for"). It goes in after 010.
 
+`consumer/sql/012_history.sql` keeps who was in which group and when, and a row a day for each account (`docs/consumer.md`, "Looking back"). It needs only 001. When it goes in it fills the days `events` still has, about the last six, so each day it waits is a day of accounts' counts lost.
+
+`consumer/sql/013_site_usage.sql` counts how often the site's rooms are opened and how much is written in them, as totals (`docs/usage.md`). It goes in after 010.
+
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
 What the schema allows:
 
-- Anyone with the project's public (anon) key can read every table and view, and call `simcluster.pulse()`. Row level security is on for every table, with one policy each: read, for `anon` and `authenticated`.
+- Anyone with the project's public (anon) key can read every table and view of 001's and 012's, and call `simcluster.pulse()`. Row level security is on for every table, with one policy each: read, for `anon` and `authenticated`. The tables of 004, 006, 007 and 013 have no such policy and can't be read with it.
 - Only the service role can write, and only the service role can call the functions that write (`ingest`, `tick` and the rest).
 
 ### 2. The settings
@@ -200,7 +208,7 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | 30 seconds | looks up handles and hosts again for accounts the stream said changed identity                          |
 | minute     | the clock (`simcluster.tick()`): activity samples, day roll-ups, closeness, pruning                     |
 | minute     | Crossings (`simcluster.crossings_tick()`), once 003 is in: new crossings and opt-outs                   |
-| 3 seconds  | push, once 004 and the keys are in: relays from the rooms, checked and sent                             |
+| 3 seconds  | push, once 004 and the keys are in: relays from the rooms, checked, sent and (with 013) counted         |
 | 5 seconds  | push: proofs that a device is someone's, checked                                                        |
 | 15 seconds | push: Bluesky replies, quotes, mentions and follows by the cluster, for devices that want them          |
 | minute     | push: new announcements, for every device that wants them                                               |
@@ -290,5 +298,23 @@ psql -q -v ON_ERROR_STOP=1 -d sc_pace -f consumer/sql/001_simcluster.sql -f cons
 ```
 
 It ends with `pace: all checks passed`. Push's pass with 011 in too. The other five don't, since they check that a message goes at the pace before it, so run those without it.
+
+The history has its own, which load 012 themselves:
+
+```sh
+dropdb --if-exists sc_history; createdb sc_history
+psql -q -d sc_history -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_history -f consumer/sql/001_simcluster.sql -f consumer/sql/test_history.sql
+```
+
+It ends with `history: all checks passed`. The site's use has its own, on 001 and 013:
+
+```sh
+dropdb --if-exists sc_usage; createdb sc_usage
+psql -q -d sc_usage -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_usage -f consumer/sql/001_simcluster.sql -f consumer/sql/013_site_usage.sql -f consumer/sql/test_site_usage.sql
+```
+
+It ends with `usage: all checks passed`. The checks for 001, 003, 004, 010 and 011 pass with both in too.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

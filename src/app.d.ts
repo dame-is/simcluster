@@ -18,6 +18,9 @@ declare global {
 
 	/** Whether the site counts its page views with Vercel Web Analytics: built on Vercel. */
 	const __ANALYTICS__: boolean;
+
+	/** Whether the site counts how much its rooms are used: the live site only. */
+	const __USAGE__: boolean;
 }
 
 export {};
