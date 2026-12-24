@@ -49,7 +49,7 @@
 {/snippet}
 
 {#if messages.from && account.status === 'in'}
-	<Setting name="Bluesky messages" id="bluesky-messages">
+	<Setting name="Bluesky DMs" id="bluesky-messages">
 		{#if !messages.now}
 			{#if messages.error}
 				<div class="row">{@render button('Look again', () => messages.start(account.did))}</div>
@@ -59,8 +59,8 @@
 		{:else if !kinds.length}
 			<p>
 				{member
-					? 'Get a message on Bluesky for mentions and announcements, and a weekly digest.'
-					: 'Get a message on Bluesky for announcements.'}
+					? 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'
+					: 'Get a Bluesky DM for announcements.'}
 				Follow <Sender from={messages.from} /> first, so it can reach you.
 				{#if member}You can change which once they’re on.{/if}
 			</p>
@@ -74,7 +74,7 @@
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on again', again, true)}
 			</div>
 		{:else if standing === 'ok'}
-			<p class="small muted"><Sender from={messages.from} /> messages you about:</p>
+			<p class="small muted"><Sender from={messages.from} /> DMs you about:</p>
 			<KindPicker
 				{kinds}
 				{member}

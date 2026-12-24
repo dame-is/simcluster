@@ -8,12 +8,12 @@
 	/**
 	 * Content warnings, an area of Settings: how pictures under a warning are
 	 * shown in the Feed and in the rooms (src/lib/labels). The site only reads
-	 * what someone chose on Bluesky, once they allow it; changing it is done
-	 * there.
+	 * what someone chose on Bluesky; changing it is done there.
 	 *
-	 * Those choices come with the rest of the person's Bluesky settings, so the
-	 * page says what is read and what is dropped before the button that asks
-	 * for it.
+	 * Every sign-in since 23 December 2026 asks to read those choices. For one
+	 * from before, or one whose server left it out, the page has a button that
+	 * asks. They come with the rest of the person's Bluesky settings, so it
+	 * says what is read and what is dropped beside the button.
 	 */
 
 	const CHOSEN = { show: 'Shown', warn: 'Covered', hide: 'Left out' } as const;
@@ -50,9 +50,9 @@
 			</button>
 		</div>
 		<p class="small muted">
-			Those choices are private, so the site asks first. Your server hands over all of your Bluesky
-			settings at once: the site keeps the ones about warnings while the page is open, drops the
-			rest, and can’t change any of them.
+			Those choices are private, and your sign-in doesn’t let the site read them yet. Your server
+			hands over all of your Bluesky settings at once: the site keeps the ones about warnings while
+			the page is open, drops the rest, and can’t change any of them.
 		</p>
 	{:else if labelChoices.choices}
 		{const choices = $derived(labelChoices.choices)}

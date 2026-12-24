@@ -45,7 +45,8 @@ export const AREAS = [
 		path: '/settings/notifications',
 		name: 'Notifications',
 		title: 'Notification settings',
-		about: 'What reaches you when you’re not looking at the site.',
+		about:
+			'What reaches you when you’re not looking at the site, and whether your Bluesky notifications show on it.',
 		members: false
 	},
 	{

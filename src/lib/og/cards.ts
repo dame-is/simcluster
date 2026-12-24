@@ -146,7 +146,7 @@ const AREA_LINES: Record<AreaId, string> = {
 	blocks:
 		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
 	warnings:
-		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
+		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you’re signed in.',
 	notifications:
 		'What reaches you when you’re not looking at the site: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
 	rooms:
@@ -176,7 +176,7 @@ const AREA_CARDS: Card[] = AREAS.map((area) => ({
 }));
 
 const NOTIFICATIONS_LINE =
-	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone who allows it.';
+	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone signed in.';
 
 /** The pages off Home that are not rooms. About and the group say what their own pages' descriptions say. */
 const PAGE_CARDS: Card[] = [

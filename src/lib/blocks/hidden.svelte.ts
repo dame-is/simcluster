@@ -10,7 +10,8 @@
  * read from each account's own server, signed out. Only who is on a
  * moderation list is read from the AppView, signed out too, so Bluesky learns
  * that a list is being read and not by which account. Mutes are private, so
- * they are read as the member, once allowed (MUTE_SCOPES).
+ * they are read as the member, with a permission every sign-in asks for
+ * (MUTE_SCOPES).
  *
  * What someone wrote stays hidden until it is known whether there is a block
  * (`wait` in hidden.ts). A mute not read yet hides nobody: seeing someone you
