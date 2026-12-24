@@ -6,17 +6,21 @@
  * reads and writes it), so a tape on this shelf says truly who it is by,
  * which a tape in a link cannot.
  *
+ * Saving a tape is putting it here. There is no other saving: until a tape
+ * is saved, the browser it is being made in holds on to it so that nothing
+ * is lost, and that is all.
+ *
  * This file is what the shelf decides: the order it is in and how many tapes
- * of one member's it shows, what putting a tape up does (change the one it
- * was put up as, or add one, made from another or from nothing), where one of
- * a member's saved tapes stands with it, and what a tape taken from it to
- * the board is. A tape in someone's browser remembers the one it was put up
- * as (`shelved`) and the one it was made from (`source`), both by their ids
- * here (./tape.ts).
+ * of one member's it shows, what saving a tape does (change the one it was
+ * saved as, or add one, made from another or from nothing), where a tape
+ * stands with the shelf, which tapes are a member's own, and what a tape
+ * taken from the shelf to the board is. A tape in someone's browser
+ * remembers the one it was saved as (`shelved`) and the one it was made
+ * from (`source`), both by their ids here (./tape.ts).
  *
  * Pure, so it can be tested without a browser. ./GroupShelf.svelte shows the
- * shelf, ./Shelf.svelte puts a member's saved tapes on it, and
- * ./studio.svelte.ts opens a tape from it.
+ * shelf, ./group.svelte.ts saves to it, ./Shelf.svelte lists a member's own
+ * tapes, and ./studio.svelte.ts opens a tape from it.
  */
 
 import type { ShelfTape } from '#lib/data/types.ts';
@@ -57,12 +61,12 @@ export function putting(tape: Tape, shelf: readonly ShelfTape[], me: string): Pu
 }
 
 /**
- * Where one of a member's saved tapes stands with the shelf, which decides
- * what can be done about it:
+ * Where a tape in someone's browser stands with the shelf, which decides
+ * what Save does:
  *
  * - `up`: it is there as theirs, and `same` says whether it is there as it
  *   is here. Changed here since, the one there can be changed to match.
- * - `off`: it is not there, and can go up.
+ * - `off`: it is not there, and Save puts it there.
  * - `bare`: there is nothing on it that the shelf keeps. `voices` says the
  *   tape has modules all the same, and every one is a voice, whose take
  *   stays in the browser.
@@ -91,29 +95,79 @@ export function standing(tape: Tape, shelf: readonly ShelfTape[], me: string): S
 }
 
 /**
- * What a member's list of saved tapes says of where one stands with the
- * shelf. Nothing for one that can simply go up: its button says that.
+ * Why a tape cannot be saved as it stands, in words for whoever pressed
+ * Save. Nothing for one that can be.
  */
-export function standingSaid(stand: Standing): string {
+export function cannotSave(stand: Standing): string {
 	switch (stand.is) {
-		case 'up':
-			return stand.same ? 'On the group’s shelf' : 'On the group’s shelf, and changed here since';
-		case 'off':
-			return '';
 		case 'bare':
 			return stand.voices
-				? 'A voice’s take stays in this browser, so there is nothing on it for the shelf yet'
-				: 'Nothing on it for the shelf yet';
+				? 'A voice stays in this browser, so there is nothing here to save yet. Add another module.'
+				: 'There is nothing on this tape to save yet. Add a module first.';
 		case 'full':
-			return `You have ${SHELF_EACH} tapes on the shelf, which is all it holds of one person’s`;
+			return `The shelf holds ${SHELF_EACH} tapes of yours. Delete one to save another.`;
 		case 'unchanged':
-			return `The same as “${stand.of.tape.name}” by ${stand.of.by.name}, on the shelf. Change something on it and it can go up as made from theirs`;
+			return `This is “${stand.of.tape.name}” by ${stand.of.by.name}, as it is on the shelf. Change something, and Save puts yours beside it.`;
+		default:
+			return '';
 	}
 }
 
 /**
+ * How one of a member's own tapes is kept: `saved`, on the shelf as it is
+ * here; `changed`, on the shelf, and changed in this browser since; or
+ * `draft`, not on the shelf, so in this browser only.
+ */
+export type Kept = 'saved' | 'changed' | 'draft';
+
+/** What is said under one of a member's own tapes. */
+export const KEPT_SAID: Record<Kept, string> = {
+	saved: 'Saved',
+	changed: 'Changed',
+	draft: 'Not saved'
+};
+
+/**
+ * One of a member's own tapes: the tape as this browser has it, or as it is
+ * on the shelf where this browser has none (`local` says which), with the
+ * one on the shelf it was saved as, if it is there.
+ */
+export type Mine = { tape: Tape; entry: ShelfTape | null; local: boolean; kept: Kept };
+
+/**
+ * A member's own tapes: the ones this browser holds, and the ones they have
+ * saved that it does not, which is how their tapes are the same wherever
+ * they sign in. The one changed last is first. Signed out, `me` is null and
+ * every tape is a draft.
+ */
+export function yours(
+	local: readonly Tape[],
+	shelf: readonly ShelfTape[],
+	me: string | null
+): Mine[] {
+	const mine = me ? shelf.filter((entry) => entry.by.id === me) : [];
+	const held = new Set<string>();
+	const here: (Mine & { at: number })[] = local.map((tape) => {
+		const entry = mine.find((one) => one.id === tape.shelved) ?? null;
+		if (entry) held.add(entry.id);
+		const kept: Kept = !entry ? 'draft' : sameMusic(tape, entry.tape) ? 'saved' : 'changed';
+		return { tape, entry, local: true, kept, at: tape.changed };
+	});
+	const there = mine
+		.filter((entry) => !held.has(entry.id))
+		.map((entry) => ({
+			tape: entry.tape,
+			entry,
+			local: false,
+			kept: 'saved' as const,
+			at: entry.changed
+		}));
+	return [...here, ...there].sort((a, b) => b.at - a.at).map(({ at: _at, ...one }) => one);
+}
+
+/**
  * A tape from the shelf as the board opens it, with ids of the browser's
- * own. A member's own is the same tape, to change and put up again. Anyone
+ * own. A member's own is the same tape, to change and save again. Anyone
  * else's is where a new one starts: what is made of it says it came from
  * theirs.
  */

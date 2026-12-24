@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 24 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 252 files and 3,273 tests, about 25 seconds
+npm test        # Vitest, 254 files and 3,285 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 

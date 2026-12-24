@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShelfTape } from '#lib/data/types.ts';
 import {
+	cannotSave,
 	madeFrom,
 	putting,
 	remixesOf,
@@ -9,8 +10,8 @@ import {
 	shelfIn,
 	shelfOf,
 	standing,
-	standingSaid,
-	taken
+	taken,
+	yours
 } from './group.ts';
 import { blank, copyOf, tapeFrom, trackOf, type Tape } from './tape.ts';
 
@@ -97,7 +98,7 @@ describe('putting a tape up', () => {
 	});
 });
 
-describe('where a saved tape stands with the shelf', () => {
+describe('where a tape stands with the shelf', () => {
 	const shelf = [entry(ADA, KEY, NOW - 3000), entry(BO, key(3), NOW - 1000)];
 
 	it('can go up when it has not been', () => {
@@ -141,23 +142,65 @@ describe('where a saved tape stands with the shelf', () => {
 	});
 });
 
-describe('what a list of saved tapes says of the shelf', () => {
+describe('why a tape cannot be saved', () => {
 	const theirs = entry(BO, KEY, NOW - 1000);
 
-	it('says nothing of a tape that can simply go up', () => {
-		expect(standingSaid({ is: 'off', from: null })).toBe('');
+	it('says nothing of a tape that can be', () => {
+		expect(cannotSave({ is: 'off', from: null })).toBe('');
+		expect(cannotSave({ is: 'up', id: theirs.id, same: false })).toBe('');
 	});
 
-	it('says whether the one on the shelf is as it is here', () => {
-		expect(standingSaid({ is: 'up', id: theirs.id, same: true })).toBe('On the group’s shelf');
-		expect(standingSaid({ is: 'up', id: theirs.id, same: false })).toMatch(/changed here since/);
+	it('says what is in the way of one that cannot', () => {
+		expect(cannotSave({ is: 'bare', voices: false })).toMatch(/nothing on this tape/);
+		expect(cannotSave({ is: 'bare', voices: true })).toMatch(/voice stays in this browser/);
+		expect(cannotSave({ is: 'full' })).toContain(String(SHELF_EACH));
+		expect(cannotSave({ is: 'unchanged', of: theirs })).toContain('“Night bus” by Bo');
+	});
+});
+
+describe('a member’s own tapes', () => {
+	const saved = entry(ADA, KEY, NOW - 3000);
+	const other = entry(ADA, key(4), NOW - 9000);
+	const shelf = [saved, other, entry(BO, key(3), NOW - 1000)];
+	const at = (tape: Tape, changed: number): Tape => ({ ...tape, changed });
+
+	it('are the ones this browser holds, each saved, changed since or not saved', () => {
+		const same = at({ ...song('a'), shelved: saved.id }, NOW - 100);
+		const faster = at({ ...song('b'), shelved: other.id, bpm: 140 }, NOW - 200);
+		const draft = at(song('c', 'Sketch'), NOW - 300);
+		const list = yours([draft, faster, same], shelf, ADA.id);
+		expect(list.map((one) => [one.tape.id, one.kept, one.local])).toEqual([
+			['a', 'saved', true],
+			['b', 'changed', true],
+			['c', 'draft', true]
+		]);
+		expect(list[0].entry).toBe(saved);
+		expect(list[2].entry).toBeNull();
 	});
 
-	it('says why a tape cannot go up', () => {
-		expect(standingSaid({ is: 'bare', voices: false })).toMatch(/^Nothing on it/);
-		expect(standingSaid({ is: 'bare', voices: true })).toMatch(/voice’s take stays/);
-		expect(standingSaid({ is: 'full' })).toContain(String(SHELF_EACH));
-		expect(standingSaid({ is: 'unchanged', of: theirs })).toContain('“Night bus” by Bo');
+	it('are also the ones they saved that this browser has no copy of', () => {
+		const list = yours([at(song('c', 'Sketch'), NOW - 5000)], shelf, ADA.id);
+		// By when each was last changed: the two on the shelf either side of the draft.
+		expect(list.map((one) => [one.entry?.id ?? null, one.kept, one.local])).toEqual([
+			[saved.id, 'saved', false],
+			[null, 'draft', true],
+			[other.id, 'saved', false]
+		]);
+		expect(list[0].tape).toBe(saved.tape);
+	});
+
+	it('never count someone else’s tape as saved, whatever a tape says of itself', () => {
+		const claimed = { ...song('x'), shelved: shelf[2].id };
+		const list = yours([claimed], shelf, ADA.id);
+		expect(list.find((one) => one.tape.id === 'x')).toMatchObject({ kept: 'draft', entry: null });
+		expect(list.length).toBe(3);
+	});
+
+	it('are all drafts for someone signed out', () => {
+		const mine = { ...song('a'), shelved: saved.id };
+		expect(yours([mine], shelf, null)).toEqual([
+			{ tape: mine, entry: null, local: true, kept: 'draft' }
+		]);
 	});
 });
 

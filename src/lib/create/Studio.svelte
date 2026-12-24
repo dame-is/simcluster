@@ -8,11 +8,11 @@
   This component lays the board out and owns what belongs to the whole of
   it: reading what the browser kept, opening a tape that came in a link or
   from the group's shelf, the keys on the computer's keyboard, the two
-  sheets (the member's own tapes, and sending a tape), and where the tape
-  is, which it writes onto the board so that the reels and each strip's line
-  can follow it without being drawn again. Under the rack is the group's
-  shelf (./GroupShelf.svelte), which a member's tapes go on from the sheet
-  of their own (./Shelf.svelte).
+  sheets (the member's own tapes, and sharing a tape), the card that Save
+  brings up and the tape that flies from it, and where the tape is, which
+  it writes onto the board so that the reels and each strip's line can
+  follow it without being drawn again. Under the rack is the group's shelf
+  (./GroupShelf.svelte), which is where Save puts a tape.
 
   The tape and everything that changes it are in ./studio.svelte.ts, the
   sound in ./sounds.ts, and the look the parts share in ./board.css.
@@ -31,11 +31,14 @@
 	import { fold } from '#lib/ui/motion.ts';
 	import AddRow from './AddRow.svelte';
 	import Deck from './Deck.svelte';
+	import Flight from './Flight.svelte';
+	import { groupShelf } from './group.svelte.ts';
 	import { shelfIn } from './group.ts';
 	import GroupShelf from './GroupShelf.svelte';
 	import { tapeIn } from './link.ts';
 	import Module from './Module.svelte';
-	import Send from './Send.svelte';
+	import SaveCard from './SaveCard.svelte';
+	import Share from './Share.svelte';
 	import Shelf from './Shelf.svelte';
 	import { studio } from './studio.svelte.ts';
 	import { loopSteps } from './tape.ts';
@@ -43,7 +46,7 @@
 	const tape = $derived(studio.tape);
 
 	let shelf = $state(false);
-	let send = $state(false);
+	let share = $state(false);
 	let board = $state<HTMLElement>();
 
 	// What the browser kept is read once, when the board is first drawn.
@@ -51,6 +54,9 @@
 
 	// Leaving the room stops the tape: only what was handed to the site's player goes on.
 	$effect(() => () => studio.stop());
+
+	// And puts the save card away, so that it is not waiting on the way back in.
+	$effect(() => () => groupShelf.dismiss());
 
 	// One thing plays at a time. The board quiets the site's player when it starts, and gives way when the player does.
 	let playerWas = player.playing;
@@ -157,7 +163,7 @@
 		// Saving is the tape's wherever the keyboard is, the box for its name included: a browser would otherwise offer to save the page.
 		if (mod && !event.altKey && !event.shiftKey && key === 's') {
 			event.preventDefault();
-			if (!event.repeat) studio.save();
+			if (!event.repeat) groupShelf.save();
 			return;
 		}
 		if (typing(event.target)) return;
@@ -235,35 +241,22 @@
 >
 	{#if studio.visiting}
 		<aside class="visit card" transition:fold>
-			{#if studio.guest?.mine}
-				<p>
-					<strong>This is your tape, from the group’s shelf.</strong>
-					This browser has no copy of it as it is there. Keep it, or change anything, and it is with your
-					tapes here, and what you change can go back up in its place.
-				</p>
-			{:else if studio.guest}
-				<p>
-					<strong>This is {studio.guest.by}’s tape, from the group’s shelf.</strong>
-					It is not with your tapes yet. Play it, and keep it if you want it: changing anything keeps
-					it too. Yours is a copy, and theirs stays as it was.
-				</p>
-			{:else}
-				<p>
-					<strong>This tape came in a link.</strong>
-					It is not with your tapes yet. Play it, and keep it if you want it: changing anything keeps
-					it too. Yours is a copy, and the one that was sent stays as it was.
-				</p>
-			{/if}
-			<div class="cr-row">
-				<button class="btn" data-kind="primary" type="button" onclick={() => studio.keep()}>
-					Keep it
-				</button>
-				<button class="btn" type="button" onclick={() => studio.putAway()}>Put it away</button>
-			</div>
+			<p>
+				{#if studio.guest}
+					<strong>{studio.guest.by}’s tape, from the group’s shelf.</strong>
+					Change anything and it is yours, made from theirs.
+				{:else}
+					<strong>A tape from a link.</strong>
+					Save it to keep it, or change anything and it is yours.
+				{/if}
+			</p>
+			<button class="btn" data-size="small" type="button" onclick={() => studio.putAway()}>
+				Put it away
+			</button>
 		</aside>
 	{/if}
 
-	<Deck onshelf={() => (shelf = true)} onsend={() => (send = true)} />
+	<Deck onshelf={() => (shelf = true)} onshare={() => (share = true)} />
 
 	<section class="rack" aria-labelledby="cr-rack">
 		<header class="rack-head">
@@ -290,7 +283,8 @@
 	</section>
 
 	<AddRow />
-	<GroupShelf onopened={toDeck} onmine={() => (shelf = true)} />
+	<GroupShelf onopened={toDeck} />
+	<Flight />
 
 	{#if figures}
 		<p class="keys small muted">
@@ -301,13 +295,17 @@
 </div>
 
 <Shelf bind:open={shelf} />
-<Send bind:open={send} ontapes={() => ((send = false), (shelf = true))} />
+<Share bind:open={share} />
+<SaveCard />
 
 <style>
 	.visit {
-		display: grid;
-		gap: 10px;
-		padding: 12px 14px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 14px;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 14px;
 		border-color: var(--data-2);
 		border-left-width: 6px;
 	}

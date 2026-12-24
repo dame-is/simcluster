@@ -45,8 +45,8 @@ A notification that something is new on the Whiteboard opens `/whiteboard`, whic
 - A **tape** is a loop of one, two or four bars. It has a tempo, a key and a scale, and up to eight tracks.
 - Each track is played by a **module** in the rack: a drum machine, a synth, a bass, strings, a theremin, pads or a voice.
 - A module folds down to a strip that still shows what is on it, so the board can be a list of eight strips or one instrument at a time.
-- A tape is kept in the browser it was made in. The board keeps it as it goes, and **Save**, on the bar, keeps it at once and says so. From their own saved tapes its maker can put it on **the group's shelf**, under the rack. A tape on the shelf is a record in the group's rooms space, in its maker's own account, and every member can play it, keep a copy and put up what they make from it.
-- A tape can also be sent as a link that holds the whole of it, handed to the site's little player, which goes on playing it from room to room, or saved as a sound file.
+- **Save**, on the bar, puts the tape on **the group's shelf**, under the rack. A tape on the shelf is a record in the group's rooms space, in its maker's own account, and every member can play it and save what they make from it. There is no other saving. Until a tape is saved, the browser it is being made in holds it, so closing the page loses nothing.
+- **Share**, beside it, copies a link to the tape, hands it to the site's little player, which goes on playing it from room to room, or downloads it as a sound file.
 
 Playing together at the same moment is not built. [Not yet](#not-yet) says what it would take.
 
@@ -58,9 +58,9 @@ The board is drawn flat in the palette's inks, like the rest of the site, and ma
 
 **The deck** is at the head. Two reels turn while the tape plays, and the tape winds from one to the other as the loop goes by. Between them a display has the tape's name, which is a box to type in, and a line that says the board's last word, the count before recording, or the tape in short ("0:05 loop, 96 bpm, C soft, 2 tracks"). A counter says the bar and the beat. Under the display a drawer holds the tape's settings: its key and scale, its length, where notes played by hand land (on the step, the half step, or a quarter step), and its swing. The drawer is out in a wide window and folded on a phone.
 
-**The bar** under the deck has the transport: Play, Record, the click, Undo and Save, then the tempo, a meter for the whole board, and the ways to the member's own tapes (Tapes) and to sending (Send). In a wide window it stays under Music's name while the rack scrolls, so the tape can be started and stopped from any module. On a phone the transport is on the dock at the foot of the screen (`src/lib/ui/DockTools.svelte`), under the thumb whichever module is open.
+**The bar** under the deck has the transport: Play, Record, the click, Undo and Save, then the tempo, a meter for the whole board, and the ways to the member's own tapes (Tapes) and to sharing (Share). In a wide window it stays under Music's name while the rack scrolls, so the tape can be started and stopped from any module. On a phone the transport is on the dock at the foot of the screen (`src/lib/ui/DockTools.svelte`), under the thumb whichever module is open.
 
-**Save** keeps the tape with the member's own, in the browser, and its cap reads Saved until something on the tape changes. The board keeps the tape a moment after every change whether Save is pressed or not, so the button is there to be sure by. It also makes a tape that came in a link or from the shelf one of the member's own, as Keep it does on the card over the deck. It is on the bar because the first person to use the board, on 24 December 2026, looked for a way to save a tape, found only Put it up on the shelf, and took that for it.
+**Save** puts the tape on the group's shelf, and its cap reads Saved while the shelf holds the tape as it is on the board. The first time a tape is saved a card comes up with the tape as a cassette, a box for its name and one line on who will see it. Pressing Save there writes it, and the cassette flies from the card to its place on the shelf. After that, Save changes the same tape in place and asks nothing. [The group's shelf](#the-groups-shelf) has the rest, and how saving came to be one step.
 
 **The rack** is the modules, one under another. A module's heading has a light, its name, a strip that draws what is on its track with a line where the tape is, a meter, a knob for its level, and two caps: M silences it and S plays it alone. Pressing the heading unfolds the instrument under it. Inside, each part folds too (the keys, the grid for placing notes, the sound, the mix), and the last row rolls a part, clears the track or takes the module off the board. A module wears one of the palette's four inks, and what is pressed inside it wears the same ink.
 
@@ -96,13 +96,13 @@ A voice's take asks the browser for the microphone, counts a bar in, plays the t
 
 On the board:
 
-| Key          | What it does                       |
-| ------------ | ---------------------------------- |
-| Space        | Plays the tape, or stops it        |
-| R            | Records, or stops recording        |
-| 1 to 0       | Play the module whose light is on  |
-| ⌘Z or Ctrl+Z | Undoes the last change to the tape |
-| ⌘S or Ctrl+S | Saves the tape with your tapes     |
+| Key          | What it does                        |
+| ------------ | ----------------------------------- |
+| Space        | Plays the tape, or stops it         |
+| R            | Records, or stops recording         |
+| 1 to 0       | Play the module whose light is on   |
+| ⌘Z or Ctrl+Z | Undoes the last change to the tape  |
+| ⌘S or Ctrl+S | Saves the tape to the group's shelf |
 
 The figures play whatever the open module has: the six drums, the first ten pads, the first ten keys in view (held for as long as the key is), the six strings, or ten places across the theremin's pad. The page keeps these keys for itself while it is open (`PAGE_KEYS` in `src/lib/keys/actions.ts`). R and the figures are single keys, so they are off where single keys are turned off in Settings; Space, ⌘Z and ⌘S are not. ⌘S saves from the box for the tape's name too, where a browser would otherwise offer to save the page.
 
@@ -118,43 +118,49 @@ The limits are in `LIMITS` there: eight tracks, 400 notes on a track, twelve swe
 
 `tapeFrom` reads a tape from anything (what the browser kept, what a link held) and answers a whole, valid tape or nothing. It checks every field, holds every number inside its limits, drops what it does not know, and reads a date later than now as now.
 
-A tape in a browser can remember two things about the group's shelf, each as the id of a record there: `shelved`, the tape it was put up as, and `source`, the tape it was made from. `tapeFrom` keeps either only when it has the shape of such an id.
+A tape in a browser can remember two things about the group's shelf, each as the id of a record there: `shelved`, the tape it was saved as, and `source`, the tape it was made from. `tapeFrom` keeps either only when it has the shape of such an id.
 
 ## Where tapes are kept
 
-In two places.
+A saved tape is on the group's shelf. That is a record, and the next two sections are about it. There is nowhere else a tape is saved.
 
-**In the browser**, which is where a tape is made. Its tapes are in the browser's local storage under `simcluster-create-v1` (`src/lib/create/shelf.ts`): up to forty, the one changed last first, with which one was open, whether the click is on and where played notes land. It is written a moment after each change, and at once when Save is pressed (`save` in `studio.svelte.ts`). The tape a first visit starts with is not among them until something on it changes or Save is pressed, and the Tapes sheet says so while it is empty. A voice's take is kept in the browser's database (`simcluster-create`, in `src/lib/create/takes.ts`) and is at most twenty seconds long. A take no tape uses any more is dropped. Another browser, or one whose data was cleared, starts with none, and the Tapes sheet ("Your tapes") says so.
-
-**On the group's shelf**, once its maker puts it there from their saved tapes. That is a record, and the next two sections are about it.
+The browser holds the rest (`src/lib/create/shelf.ts`). Under `simcluster-create-v1` in its local storage are up to forty tapes, the one changed last first, with which one was open, whether the click is on and where played notes land, written a moment after each change. That is what keeps a tape that has not been saved yet, or one changed since it was saved, from being lost when the page is closed. Nothing on the board calls it saving: the Tapes sheet marks such a tape "Not saved" or "Changed", and says once that what is not saved is in this browser only. A voice's take is kept in the browser's database (`simcluster-create`, in `src/lib/create/takes.ts`) and is at most twenty seconds long. A take no tape uses any more is dropped. Another browser, or one whose data was cleared, starts with the member's saved tapes and no others.
 
 ## The group's shelf
 
-Under the rack is the shelf: every tape a member has put up, the newest first, each drawn as a cassette (`src/lib/create/GroupShelf.svelte` and `Cassette.svelte`). A cassette's label has the tape's name, and its window shows what is on each module, in that module's ink, between two reels. Under it are who put it up and when, and a line for what it was made from or how many tapes were made from it.
+Under the rack is the shelf: every tape a member has saved, the newest first, each drawn as a cassette (`src/lib/create/GroupShelf.svelte` and `Cassette.svelte`). A cassette's label has the tape's name, and its window shows what is on each module, in that module's ink, between two reels. Under it are who saved it and when, and a line for what it was made from or how many tapes were made from it.
 
-**Playing one.** Pressing a cassette puts that tape on the board, as a visitor: a card over the deck says whose it is, with Keep it and Put it away. The cassette is marked "On the board", and its reels turn while the tape plays. Keeping it, or changing anything on it, makes a copy in the browser, and theirs stays as it was.
+**Playing one.** Pressing a cassette puts that tape on the board, as a visitor: a short card over the deck says whose it is, with Put it away. The cassette is marked "On the board", and its reels turn while the tape plays. Changing anything on it makes a copy in the browser that is the member's own, made from theirs, and theirs stays as it was. A member's own tape is not visited: pressing it opens it as theirs, to change and save.
 
-**Putting one up.** A tape goes up from its maker's own saved tapes: the Tapes sheet ("Your tapes", `src/lib/create/Shelf.svelte`), which Put one of yours up, at the head of the shelf, also opens. Each tape there says where it stands with the shelf: nothing if it can simply go up, on the shelf as it is here, on it and changed here since, or why it cannot go up. Put on the group's shelf asks first, in the tape's own row, since it shows the tape to the whole group under the member's name. A voice module is left behind, because its take stays in the browser, and the question says so. Until 24 December 2026 a plate at the head of the shelf did this for the open tape, and the Send sheet had the same button. Saving became a button of its own that day, and the shelf moved to the saved tapes.
+**Saving one.** Save, on the bar or the dock, or ⌘S, is how a tape gets here (`save` in `src/lib/create/group.svelte.ts`). The first save of a tape brings up a card (`SaveCard.svelte`) with the tape as a cassette, its name in a box to settle, and one line: everyone in the group can play it and make their own from it, and it says it is by the member. The card is there because a save shows the tape to the whole group under the member's name, and because on a phone Save is on the dock, where the deck's display is often out of sight. A voice module is left behind, since its take stays in the browser, and the card says so when the tape has one. Not now puts the card away with nothing written.
 
-**Changing one, and taking it down.** A tape remembers the record it was put up as, so changing it in the browser and pressing Change the one on the shelf, in its row, rewrites that record in place and does not add a second. Take down, in the same row, asks first and removes the record, and the browser keeps its copy. Whoever put a tape up can also take it down from the "…" beside it on the shelf. Anyone else's "…" has Report.
+**The flight.** On a first save the cassette leaves the card and flies to its place on the shelf (`Flight.svelte`), where the one that takes over from it lands with a small bounce and a ring in the tape's ink for a moment. With the shelf out of sight, as it mostly is on a phone, the cassette grows small past the foot of the window, towards where the shelf is. For someone who asks for less motion nothing flies and nothing bounces: the tape is on the shelf at once.
 
-**When the sign-in falls short.** A sign-in from before the site kept tapes does not allow one to be written ([The tape record](#the-tape-record) has which). The site knows such a sign-in (`account.stale`), so the Tapes sheet says so at its head, with a Sign in again button, and offers nothing the member's server would refuse (`short` in `group.svelte.ts`). Signing in again comes back to the board, and the tapes are still in the browser. If a server refuses a tape for want of permission all the same, from a sign-in the site took to be enough, the tape comes back off the shelf, the sheet says the sign-in does not allow it and shows the same button, and the line under the room's name has Sign in again beside OK (`src/lib/ui/RoomNotice.svelte`, and `again` and `short` in `src/lib/atproto/rooms.svelte.ts`). That line is every room's, so a write refused for want of permission anywhere in the rooms has the button now.
+**Saving it again.** A tape remembers the record it was saved as, so Save after a change rewrites that record in place, asks nothing and adds no second tape. The cap reads Saved until something changes.
 
-This is here because of what happened on 24 December 2026, the day the shelf went in. The first tape put up with a real account was refused, and the line under the room's name told its maker to sign out and in again, with only OK to press. Nothing on the board had said beforehand that the sign-in fell short: the account menu did, and nobody looks there on the way to a button. Whether that sign-in was one the site already knew to fall short, or one a server refused all the same, was not found out. Both now end at the button.
+**Your tapes.** Tapes, on the bar, opens a sheet of the member's own (`Shelf.svelte`): each a small cassette, the one on the board marked, with a word under it for how it is kept. Saved has a tick. Changed is a saved tape changed in this browser since. Not saved has never been saved. Pressing a cassette opens it, and New tape is at the sheet's head. The sheet holds what this browser has together with what the member has saved from anywhere (`yours` in `group.ts`), so a tape saved on a phone is in the sheet on a laptop.
 
-**Making something from one.** A copy of someone else's tape remembers where it came from. Put up, it says "Made from “Night bus” by Ada", and that name opens their tape. Ada's cassette says how many were made from it. A copy with nothing changed on it cannot go up: its row asks for a change first, so the shelf does not fill with the same tape under other names. If the tape something was made from is taken down, the line reads "Made from a tape that is not on the shelf now".
+The "…" beside each (`TapeMenu.svelte`) has Make a copy, Copy link, Back to the saved one where the tape was changed since, which asks and then drops the changes, and Delete, which asks and then takes the tape off the shelf and out of the browser. A tape cannot be taken off the shelf and kept: with one kind of saving, a tape that is off the shelf is a tape that is not saved, and Make a copy is how to keep its notes first. Whoever saved a tape can also delete it from the "…" beside it on the shelf. Anyone else's "…" has Report.
 
-**A member's own tape in another browser.** Opening their own tape from the shelf, somewhere its browser copy is not, gives them the same tape to change and put up again. It still changes the one record.
+**When a tape cannot be saved.** Save brings up the same card with the reason and OK (`cannotSave` in `group.ts`): a tape with no module on it; someone else's tape with nothing changed on it, so the shelf does not fill with the same tape under other names; or 24 tapes on the shelf already, which asks the member to delete one.
+
+**When the sign-in falls short.** A sign-in from before the site kept tapes does not allow one to be written ([The tape record](#the-tape-record) has which). The site knows such a sign-in (`account.stale`), so Save brings up the card with Sign in again where saving would be, and writes nothing the member's server would refuse (`short` in `group.svelte.ts`). Signing in again comes back to the board, and the tape is still on it. If a server refuses a tape for want of permission all the same, from a sign-in the site took to be enough, the tape comes back off the shelf, the card says the server would not keep it and has the same button, and the line under the room's name has Sign in again beside OK (`src/lib/ui/RoomNotice.svelte`, and `again` and `short` in `src/lib/atproto/rooms.svelte.ts`). That line is every room's, so a write refused for want of permission anywhere in the rooms has the button.
+
+This is here because of what happened on 24 December 2026, the day the shelf went in. The first tape put up with a real account was refused, and the line under the room's name told its maker to sign out and in again, with only OK to press. Nothing on the board had said beforehand that the sign-in fell short: the account menu did, and nobody looks there on the way to a button. Whether that sign-in was one the site already knew to fall short, or one a server refused all the same, was not found out. Both now end at the button. Later that day the same member put a tape on the shelf, and it is in the group's rooms space.
+
+**How saving came to be one step.** The shelf had three arrangements on its first day. A plate at the head of the shelf put the open tape up. Then Save went on the bar, because the first person to use the board had looked for a way to save, found only Put it up on the shelf, and taken that for it. That Save kept a tape in the browser, and the Tapes sheet put a saved tape on the shelf from its row, with words under each row for where it stood. The same person found two kinds of saving confusing, the sheet wordy and its buttons unlike buttons, and asked whether saving could simply be saving to the room. So it is.
+
+**Making something from one.** A copy of a tape on the shelf remembers where it came from. Saved, it says "Made from “Night bus” by Ada", and that name opens their tape. The card says so before the save. Ada's cassette says how many were made from it. If the tape something was made from is deleted, the line reads "Made from a tape that is not on the shelf now".
 
 **Its address.** `/create/music?shelf=` and the tape's id opens it on the board, which is what Copy link in a tape's "…" gives. Said in a chat, the link reads as the tape's name and who it is by (`src/lib/talk/spots.ts`). If the tape has gone, the board says so. The address goes back to `/create/music` once the tape is on the board.
 
-The shelf shows the newest 24 tapes of any one member (`SHELF_EACH` in `src/lib/create/group.ts`), and at 24 a tape's row says so, and asks them to take one down before putting another up. `group.ts` holds these rules as plain functions, with a test beside it: `standing` is where a saved tape stands with the shelf, and `putting` is what putting it up does. `group.svelte.ts` is where the board asks them.
+The shelf shows the newest 24 tapes of any one member (`SHELF_EACH` in `src/lib/create/group.ts`). `group.ts` holds these rules as plain functions, with a test beside it: `standing` is where a tape stands with the shelf, `putting` is what saving it does, `cannotSave` is the words when it cannot be saved, and `yours` is the list in the Tapes sheet. `group.svelte.ts` is where the board asks them.
 
 Tapes by someone hidden from a member, by a block either way or by a mute the member has chosen to count, are left out for that member, as that person's scores and drawings are (`src/lib/blocks/hidden.ts`). A tape made from one of theirs stays, and reads as made from a tape that is not on the shelf. A tape the group hides is left out for everyone.
 
 ## The tape record
 
-A tape on the shelf is a `net.simcluster.tape` record in the group's rooms space, in the repo of whoever put it up, with a TID for its key (`lexicons/net/simcluster/tape.json`). It was added on 24 December 2026, as the fourteenth kind of record in that space.
+A tape on the shelf is a `net.simcluster.tape` record in the group's rooms space, in the repo of whoever saved it, with a TID for its key (`lexicons/net/simcluster/tape.json`). It was added on 24 December 2026, as the fourteenth kind of record in that space.
 
 The record is the tape written out so that another program could read it, not packed text: its name, tempo, swing, key, scale and length, and up to eight tracks. A track has its kind, name, ink, level, pan, sends and mute, then its part. Notes are a flat list of whole numbers, four a note: when it starts in quarter steps, which note or drum it is, how long it lasts in quarter steps, and how loud out of 100. A synth's sound is its wave and its knobs, each out of 100. A theremin's sweeps are lists of points, three numbers a point. Every number is whole because an atproto record holds no fractions.
 
@@ -166,31 +172,29 @@ What is left out: voice modules, since a take stays in the browser it was record
 
 Who made a tape is whose repo it is in, which the member's own server vouches for. A tape in a link cannot say that.
 
-**Signing in again.** A sign-in from 22 December 2026 or later asked for all of the group's spaces at once, and covers the new collection. A sign-in from before that day named each collection, so it does not cover tapes ([Growing the list](atproto.md#growing-the-list)). The site marks such a sign-in: the account menu says so, with Sign in again, and so does the Tapes sheet, where a tape goes up ([The group's shelf](#the-groups-shelf), "When the sign-in falls short").
+**Signing in again.** A sign-in from 22 December 2026 or later asked for all of the group's spaces at once, and covers the new collection. A sign-in from before that day named each collection, so it does not cover tapes ([Growing the list](atproto.md#growing-the-list)). The site marks such a sign-in: the account menu says so, with Sign in again, and so does the card Save brings up ([The group's shelf](#the-groups-shelf), "When the sign-in falls short").
 
-## Sending a tape
+## Sharing a tape
 
-Send, on the bar, opens a sheet with three ways, under a line about the fourth place a tape can go.
+Share, on the bar, opens a short sheet of three ways (`src/lib/create/Share.svelte`). Until 24 December 2026 it was called Send and drawn as a paper dart, and the first person to use it could not tell what it did.
 
-**To the group's shelf.** A tape goes there from the member's own saved tapes, so the sheet says that, says whether the open tape is on the shelf already, and has a button that opens Your tapes ([The group's shelf](#the-groups-shelf)).
+**Copy link.** For a tape that is on the shelf as it is on the board, the link is its address on the shelf, which opens it for a member under its maker's name. For any other tape the whole tape is written into the link's address (`src/lib/create/link.ts`): as lean JSON with short names and whole numbers, squeezed with the browser's own deflate, and written in letters that are safe in an address. The link is `/create/music?tape=` and that text. In the trials on 24 December 2026 a two-bar tape with a part on each of seven modules came to between about 850 and 970 characters as a whole link, so it fits in one line of a room's chat, which holds 2,000. In the chat the link reads as a spot named "A tape", under Music's name and in its ink (`src/lib/talk/spots.ts`).
 
-**As a link.** The whole tape is written into the link's address (`src/lib/create/link.ts`): as lean JSON with short names and whole numbers, squeezed with the browser's own deflate, and written in letters that are safe in an address. The link is `/create/music?tape=` and that text. In the trials on 24 December 2026 a two-bar tape with a part on each of seven modules came to between about 850 and 970 characters as a whole link, so it fits in one line of a room's chat, which holds 2,000. In the chat the link reads as a spot named "A tape", under Music's name and in its ink (`src/lib/talk/spots.ts`).
+A link that holds the tape carries the notes and the settings and no name of who made it. Anyone can write a link by hand, so a link cannot say whose a tape is, and the board does not pretend it can. It is the way to hand a tape to someone outside the group, or one that is not saved. A voice's take is far too big for an address, so a link leaves voice modules behind, and the sheet says so when the tape has one.
 
-A link carries the notes and the settings and no name of who made it. Anyone can write a link by hand, so a link cannot say whose a tape is, and the board does not pretend it can. It is the way to send a tape to someone outside the group, or without putting it on the shelf. A voice's take is far too big for an address, so a link leaves voice modules behind, and the sheet says so when the tape has one.
+**Play it around the site.** The tape is drawn into sound in the browser, going round four times, and handed to the one player the site has (`src/lib/listening/player.svelte.ts`). It goes on playing from room to room and in the Listening room, named by the tape's name and "A tape from Create", and its cover is a link back to the board. The sound is kept for as long as the tab is open. Nothing is put up on plyr.fm or anywhere else, and nobody else hears it.
 
-**To the site's player.** The tape is drawn into sound in the browser, going round four times, and handed to the one player the site has (`src/lib/listening/player.svelte.ts`). It goes on playing from room to room and in the Listening room, named by the tape's name and "A tape from Create", and its cover is a link back to the board. The sound is kept for as long as the tab is open. Nothing is put up on plyr.fm or anywhere else, and nobody else hears it.
-
-**As a sound file.** The same four rounds, saved as a WAV file.
+**Download the sound.** The same four rounds, saved as a WAV file.
 
 One thing plays at a time: starting the tape pauses the player, and starting the player stops the tape. Leaving Music stops the tape too.
 
 ## A tape that arrives in a link
 
-Opening `/create/music?tape=…` puts the tape on the board as a visitor, as a tape from the shelf is: a card over the deck says it came in a link and is not with the browser's tapes yet, with Keep it and Put it away. Changing anything keeps it too. The address goes back to `/create/music` once the tape is on the board, so that a reload does not open the link again over whatever was made since.
+Opening `/create/music?tape=…` puts the tape on the board as a visitor, as a tape from the shelf is: a card over the deck says it came in a link, with Put it away. Saving it puts it on the shelf as the member's own, and changing anything makes it theirs in the browser. The address goes back to `/create/music` once the tape is on the board, so that a reload does not open the link again over whatever was made since.
 
 The tape in a link is somebody else's writing and is treated that way. The text is refused if it is longer than 16,000 characters or opens out to more than 160,000 bytes, and what it opens out to goes through `tapeFrom`, the same as what the browser kept. Its tracks get new ids. A tape is numbers and short names: there is no markup in it and nothing in it is run.
 
-Copy the open one, in the Tapes sheet, makes a remix: a copy named "Remix of …" that can be changed without changing the one it came from. A copy of a tape that is on the shelf remembers that tape as what it was made from.
+Make a copy, in a tape's "…" in the Tapes sheet, makes a remix: a copy named "Remix of …" that can be changed without changing the one it came from. A copy of a tape that is on the shelf remembers that tape as what it was made from.
 
 ## The sound
 
@@ -202,36 +206,37 @@ A sound file is drawn with the same engine running ahead of time (`src/lib/creat
 
 ## On a phone
 
-At 760px and under, the transport is on the dock, the deck's drawer starts folded, a module's heading goes onto two lines with its strip under its name, grids show half a bar at a time, the keys are as many as fit a finger, and caps are at least 40px tall. Keys, strings and the theremin's pad are played by touch without moving the page.
+At 760px and under, the transport is on the dock, the deck's drawer starts folded, a module's heading goes onto two lines with its strip under its name, grids show half a bar at a time, the keys are as many as fit a finger, caps are at least 40px tall, and the Tapes sheet has two cassettes across. Keys, strings and the theremin's pad are played by touch without moving the page.
 
 ## Less motion
 
-For someone who asks for less motion the reels stand still, the meters stay unlit, a plucked string is lit for a moment and does not shake, the dice do not tumble and nothing eases. The step that is sounding is still lit, the counter still counts, and the line on each strip moves a step at a time.
+For someone who asks for less motion the reels stand still, the meters stay unlit, a plucked string is lit for a moment and does not shake, the dice do not tumble, a saved cassette does not fly to the shelf and nothing eases. The step that is sounding is still lit, the counter still counts, and the line on each strip moves a step at a time.
 
 ## The files
 
 All in `src/lib/create/`:
 
-| File                                                     | What it is                                                                            |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `tape.ts`                                                | The tape: its shape, its limits, the scales, kits and sounds, and reading one safely  |
-| `patterns.ts`                                            | The parts the dice write                                                              |
-| `clock.ts`                                               | Where the tape is, and what is due                                                    |
-| `link.ts`                                                | A tape into a link and out of one                                                     |
-| `shelf.ts`, `takes.ts`                                   | What the browser keeps                                                                |
-| `record.ts`                                              | A tape as the record on the group's shelf, and a record back into a tape              |
-| `group.ts`, `group.svelte.ts`                            | The shelf's rules, and where a saved tape stands with it                              |
-| `wav.ts`, `render.ts`                                    | A tape as a sound file                                                                |
-| `sounds.ts`                                              | The engine                                                                            |
-| `studio.svelte.ts`                                       | The board's state: the open tape and everything that changes it, playing or recording |
-| `Studio.svelte`                                          | The board, the keyboard, a tape or a shelf tape in the address                        |
-| `Deck.svelte`, `Module.svelte`, `AddRow.svelte`          | The deck and its bar, a module, the row that adds one                                 |
-| `Steps`, `Synth`, `Strings`, `Theremin`, `Pads`, `Voice` | The instruments                                                                       |
-| `Keys`, `Notes`, `Grid`, `Pager`, `Sound`, `Channel`     | Their parts: a row of keys, a grid of steps and its pages, a sound's knobs, the mix   |
-| `Knob`, `Meter`, `Lane`, `Section`, `Glyph`              | A knob, a meter, a track's strip, a part that folds, the small drawings               |
-| `Shelf.svelte`, `Send.svelte`                            | The two sheets: a member's own tapes, where one goes on the shelf, and sending        |
-| `GroupShelf.svelte`, `Cassette.svelte`                   | The group's shelf under the rack, and a tape on it                                    |
-| `board.css`                                              | The look the parts share                                                              |
+| File                                                     | What it is                                                                                                       |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tape.ts`                                                | The tape: its shape, its limits, the scales, kits and sounds, and reading one safely                             |
+| `patterns.ts`                                            | The parts the dice write                                                                                         |
+| `clock.ts`                                               | Where the tape is, and what is due                                                                               |
+| `link.ts`                                                | A tape into a link and out of one                                                                                |
+| `shelf.ts`, `takes.ts`                                   | What the browser keeps                                                                                           |
+| `record.ts`                                              | A tape as the record on the group's shelf, and a record back into a tape                                         |
+| `group.ts`, `group.svelte.ts`                            | The shelf's rules, and saving: where a tape stands with the shelf, a member's own tapes, the card and the flight |
+| `wav.ts`, `render.ts`                                    | A tape as a sound file                                                                                           |
+| `sounds.ts`                                              | The engine                                                                                                       |
+| `studio.svelte.ts`                                       | The board's state: the open tape and everything that changes it, playing or recording                            |
+| `Studio.svelte`                                          | The board, the keyboard, a tape or a shelf tape in the address                                                   |
+| `Deck.svelte`, `Module.svelte`, `AddRow.svelte`          | The deck and its bar, a module, the row that adds one                                                            |
+| `Steps`, `Synth`, `Strings`, `Theremin`, `Pads`, `Voice` | The instruments                                                                                                  |
+| `Keys`, `Notes`, `Grid`, `Pager`, `Sound`, `Channel`     | Their parts: a row of keys, a grid of steps and its pages, a sound's knobs, the mix                              |
+| `Knob`, `Meter`, `Lane`, `Section`, `Glyph`              | A knob, a meter, a track's strip, a part that folds, the small drawings                                          |
+| `Shelf.svelte`, `TapeMenu.svelte`, `Share.svelte`        | The two sheets: a member's own tapes, with the "…" beside each, and sharing                                      |
+| `SaveCard.svelte`, `Flight.svelte`                       | The card Save brings up, and the cassette's flight to the shelf                                                  |
+| `GroupShelf.svelte`, `Cassette.svelte`                   | The group's shelf under the rack, and a tape on it                                                               |
+| `board.css`                                              | The look the parts share                                                                                         |
 
 `CreateFront.svelte`, in the same folder, is Create's front page. The pages are `src/routes/create/+page.svelte` (the front), `src/routes/create/music/+page.svelte` and `src/routes/create/whiteboard/+page.svelte`. The record's lexicon is `lexicons/net/simcluster/tape.json`, and it is read and written in `src/lib/atproto/records.ts`. The share cards' drawings are in `src/lib/og/scenes.ts`: `create` is the two doors, and `music` is the board.
 
@@ -239,8 +244,9 @@ All in `src/lib/create/`:
 
 - **Opening Music to members.** It is for the group's admins while it is tried. Taking `music` out of `UNDER_CONSTRUCTION` opens it.
 - **News of a tape.** A new tape on the shelf does not count on Create's tile, in the summary of what happened while someone was away, or towards a notification, and nobody is told when something is made from their tape. While only admins can go into Music, a count would point most members at a page that is shut to them. The room's news is what is new on the Whiteboard, as it was.
+- **A tape kept to oneself.** Every saved tape is on the shelf, for the whole group. A tape that is not saved stays in the browser it was made in, and a link hands one to someone without saving it.
 - **A voice on the shelf.** A take is sound, not numbers, and stays in the browser it was recorded in. Sharing one would mean putting the sound up on the member's server as a blob, which the site has no permission for in this space and which was not looked into.
-- **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns, which the shelf already allows in a plain way: one member puts a tape up, another makes something from it and puts that up, and each says what it came from. One tape that several members can change in place is not built: a member can write only to their own account, so it would have to be a tape whose parts are separate records by different people, put together when read. Playing in time with each other over a network is further off than that, and was not looked into.
+- **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns, which the shelf already allows in a plain way: one member saves a tape, another makes something from it and saves that, and each says what it came from. One tape that several members can change in place is not built: a member can write only to their own account, so it would have to be a tape whose parts are separate records by different people, put together when read. Playing in time with each other over a network is further off than that, and was not looked into.
 - **Putting a tape up on plyr.fm**, so that it shows in the Listening room for everyone. It would need a permission to write there, and was not looked into.
 - **Longer tapes, and more than one part.** A tape is one loop of at most four bars.
 - **Sounds from a file.** Every sound is made by the engine.
@@ -261,26 +267,31 @@ All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a 
 - the list of places and the overview, with the Whiteboard and Music under Create;
 - `G` then `W` to the Whiteboard, `G` then `B` to Create, and `U` from Create to Home.
 
-**The group's shelf**, in a window 1280 wide and at a phone's width (390), in light and in dark, with five tapes by four made-up members stood in:
+**The group's shelf**, in a window 1280 wide and at a phone's width (390), in light and in dark, with five tapes by four made-up members stood in. Some of this was tried in the shelf's first arrangement, where a tape went up from a row in the Tapes sheet. What is listed here is what still holds, and what was tried again after saving became one step is under the next heading:
 
-- the shelf in order, with each cassette's name, strips, length, tempo and key, who put it up, and the lines for what a tape was made from;
-- a tape saved, then put up from its row in the Tapes sheet after the question, written as a record and marked "On the board" on the shelf, and the browser's copy remembering it;
-- the tape changed and the one on the shelf changed from its row, as the same record with a later `updatedAt`, and the tape taken down from its row after the question;
+- the shelf in order, with each cassette's name, strips, length, tempo and key, who saved it, and the lines for what a tape was made from;
 - the reels of the cassette on the board turning while the tape played, and no other's;
-- someone else's tape opened as a visitor, with the page moving up to the deck; saved unchanged, with its row saying it is the same as theirs and offering nothing; changed, put up as made from theirs, with their cassette saying two tapes were made from it;
+- someone else's tape opened as a visitor, with the page moving up to the deck;
 - the name in "Made from …" opening that tape;
-- a member's own tape with no copy in the browser, opened, saved, changed and changed on the shelf as the same record;
-- the "…" beside a tape, with Copy link and Report on someone else's and Copy link and Delete on the member's own, and a tape taken down;
-- the Send sheet opening the Tapes sheet;
+- the "…" beside a tape, with Copy link and Report on someone else's and Copy link and Delete on the member's own, and a tape deleted from there;
 - an address with a tape's id opening it, and one for a tape that is gone saying so;
 - less motion asked for: reels still while the tape played.
 
-**Save, and a sign-in that falls short**, the same day and the same way, wide and at a phone's width in light and in dark:
+**Saving, Your tapes and Share**, later the same day and the same way, in a window 1280 wide and at a phone's width (390, by touch), in light and in dark:
 
-- Save on the bar and on a phone's dock: the cap reading Saved, the display saying "Saved with your tapes.", the cap reading Save again after a change, and Ctrl+S doing the same from the board and from the box for the tape's name;
-- a first visit's tape missing from the Tapes sheet until it was saved, with the sheet saying to save it;
-- a sign-in marked as falling short (`account.stale` set by hand): the sheet's head saying so, no button to put a tape up, Sign in again asking the account to, and nothing written;
-- a server refusing a tape for want of permission, stood in for by the page: the tape on the shelf at once and off it a moment later, the sheet saying the sign-in does not allow it and showing Sign in again, and the line under the room's name with Sign in again beside OK.
+- Save on the bar and on a phone's dock bringing up the card for a first save; the name changed there; Save, and Enter in the name box, writing the tape as a record; Not now and Escape writing nothing;
+- the cap reading Saved and the display saying so, the cap reading Save again after a change, and Save and Ctrl+S then changing the same record, with a later `updatedAt` and no card;
+- the cassette flying from the card: onto its place with the shelf in view, ending within a pixel or two of the cassette that takes over from it, and off the foot of the window with the shelf out of view; the ring gone a little after;
+- less motion asked for: nothing flying and nothing bouncing, with the tape on the shelf at once;
+- the Tapes sheet with Saved, Changed and Not saved under its cassettes, the line about this browser there only with an unsaved tape in the sheet, and two cassettes across on a phone with nothing wider than the screen;
+- a member's own tape with no copy in the browser: in the sheet, opened as theirs with no card over the deck, changed, and put back as it was saved from its "…";
+- the "…" under a cassette: Make a copy opening a "Remix of …" that reads Not saved; Copy link copying the shelf's address; Delete asking, then taking a saved tape off the shelf and out of the sheet, with different words for a tape never saved;
+- Save on a tape with no module, and on someone else's unchanged tape, each bringing up the reason with OK and writing nothing;
+- someone else's tape changed and saved, with the card saying what it was made from, the record naming it, and their cassette saying two tapes were made from it;
+- a tape opened from a link in a second browser, visited, and saved as it came;
+- Share: a link holding the whole tape copied for an unsaved one, the shelf's address copied for a saved one, and a saved tape handed to the site's player;
+- a sign-in marked as falling short (`account.stale` set by hand): Save bringing up Sign in again, the button asking the account to, and nothing written;
+- a server refusing a tape for want of permission, stood in for by the page: the tape on the shelf and off it a moment later, the card saying the server would not keep it with Sign in again, the cap back to Save, and the line under the room's name with Sign in again beside OK.
 
 **Music's board**, the same day and the same way, before the shelf was added:
 
@@ -301,8 +312,8 @@ No errors were logged in any of these.
 
 Not tried:
 
-- **Anything with a real account.** No tape has been written to the group's rooms space. Whether a member's server and the group's host take a record of a kind new to that space, and one of a tape's size, is not known: a full tape, eight tracks of 400 notes each, is larger than most records the rooms write. The first tape an admin puts up will show it. On 24 December 2026 the first one was put up from a phone and refused, with the line that means the sign-in does not allow it; what came of that is under [The group's shelf](#the-groups-shelf), "When the sign-in falls short". No tape has been seen to go up with a real account yet. A refusal is run against a stand-in server in `src/lib/atproto/rooms.test.ts`, and in a browser with the refusal stood in for.
-- **Signing in again** for a member whose sign-in is from before 22 December 2026: the button was pressed with the account stood in for, so going to a real server and coming back to the board with the tapes still there has not been seen.
+- **The new saving with a real account.** One tape is on the shelf: on 24 December 2026 the member who had been refused that morning ([The group's shelf](#the-groups-shelf), "When the sign-in falls short") put "First tape" up from a phone, in the arrangement before this one, and the record is in the group's rooms space, with four modules and 77 notes. So a member's server and the group's host do take a tape. Nothing since has been tried with a real account: the card, the flight, saving a change in place, deleting, and a member's own tape opening as theirs in a browser that has no copy of it have been seen against stand-ins only. Whether a full tape is taken, eight tracks of 400 notes each, which is larger than most records the rooms write, is not known. A refusal is run against a stand-in server in `src/lib/atproto/rooms.test.ts`, and in a browser with the refusal stood in for.
+- **Signing in again** from the card: the button was pressed with the account stood in for. The member who was refused did sign in again and then put a tape up, from the button the Tapes sheet had that day, but coming back to the board from the card with the tape still on it has not been seen.
 - **The Whiteboard with its drawings, its notes and its real chat** at the new address, and Create's tile counting people and what is new. Those go by the room's id, which did not change, and the tests cover the lists they are read from, but nobody has looked.
 - **Reporting a tape, and the group hiding one**, with a real report. The tests cover a hidden tape being left out.
 - **A notification about the Whiteboard**, pressed on a phone, to see it land on the board.
