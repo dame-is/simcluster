@@ -102,12 +102,16 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 	const parent = ROOMS.find((room) => room.id === sub.parent)!;
 	return {
 		path: sub.path,
-		image: `${parent.id}-${sub.id}`,
+		// Named for its address: `landmarks-museum`, `create-whiteboard`.
+		image: sub.path.slice(1).replace('/', '-'),
 		name: sub.name,
 		line: sub.blurb,
 		title: titled(sub.name),
 		description: sub.blurb,
-		alt: `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
+		alt:
+			parent.id === 'landmarks'
+				? `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`
+				: `${sub.name}, in ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
 		within: parent.name,
 		room: parent.id,
 		ink: `data-${sub.ink}`,
@@ -146,9 +150,9 @@ const AREA_LINES: Record<AreaId, string> = {
 	blocks:
 		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
 	warnings:
-		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
+		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you’re signed in.',
 	notifications:
-		'What is sent to this device while the site is closed: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
+		'What reaches you when you’re not looking at the site: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
 	rooms:
 		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, what you’re told when you come back, and the tour.',
 	appearance:
@@ -175,8 +179,7 @@ const AREA_CARDS: Card[] = AREAS.map((area) => ({
 	open: true
 }));
 
-const NOTIFICATIONS_LINE =
-	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone who allows it.';
+const NOTIFICATIONS_LINE = 'Announcements for everyone, and what happens in the rooms for members.';
 
 /** The pages off Home that are not rooms. About and the group say what their own pages' descriptions say. */
 const PAGE_CARDS: Card[] = [
@@ -282,26 +285,6 @@ const HOSTS_CARD: Card = {
 	open: OPEN_ROOMS.has('directory')
 };
 
-/** Guests, the group's guests (src/routes/directory/guests). The card names nobody: who they are is for members. */
-const GUESTS_LINE =
-	'The people the group has asked in by hand, each with a guest pass. Who they are is for members to see.';
-
-const GUESTS_CARD: Card = {
-	path: '/directory/guests',
-	image: 'directory-guests',
-	name: 'Guests',
-	line: GUESTS_LINE,
-	title: titled('Guests'),
-	description: GUESTS_LINE,
-	alt: `Guests, a page in the Directory room on ${SITE_NAME}. ${GUESTS_LINE}`,
-	within: 'Directory',
-	room: 'directory',
-	ink: 'room-directory',
-	on: 'on-room-directory',
-	scene: 'directory',
-	open: false
-};
-
 /** Every page with a card that does not depend on who it is about, Home first. */
 export const CARDS: Card[] = [
 	HOME_CARD,
@@ -310,7 +293,6 @@ export const CARDS: Card[] = [
 	...GAME_CARDS,
 	CROSSINGS_CARD,
 	HOSTS_CARD,
-	GUESTS_CARD,
 	...PAGE_CARDS
 ];
 

@@ -2,7 +2,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, doorBuilding, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -172,13 +172,14 @@
 					words: `${room.name} ${sub.blurb}`,
 					href: sub.path,
 					color: subColor(sub),
+					building: doorBuilding(sub),
 					here: place.sub?.id === sub.id,
 					doing: `in ${room.name}`
 				});
 			}
 		}
 		const words: Record<string, string> = {
-			'/notifications': 'announcements bell alerts inbox replies mentions bluesky'
+			'/notifications': 'announcements bell alerts inbox replies mentions'
 		};
 		for (const p of PAGES) {
 			list.push({

@@ -4,16 +4,27 @@
 	import { moved, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { standings } from './board.ts';
+	import { ELSEWHERE, ELSEWHERE_IDS } from './elsewhere.ts';
+	import { elsewhere } from './elsewhere.svelte.ts';
 	import { period } from './period.svelte.ts';
+	import { bones as rowBones } from './Rows.svelte';
 
 	/**
 	 * The whole Arcade as one table: the top three on each game's board come
 	 * first, second and third there, and players are ranked by how many of
-	 * each they hold. It counts the same stretch of time as the boards.
+	 * each they hold. It counts the same stretch of time as the boards. The
+	 * scores at games made elsewhere are read after the rest
+	 * (elsewhere.svelte.ts) and join the table when they come, and it says so
+	 * if they don't.
 	 */
 	let { limit = 10 }: { limit?: number } = $props();
 
-	const rows = $derived(standings(store.db.scores, period.since, limit));
+	const rows = $derived(standings(store.db.scores, period.since, limit, elsewhere.boards));
+	const absent = $derived(
+		ELSEWHERE_IDS.filter((id) => elsewhere.status(id) === 'failed')
+			.map((id) => ELSEWHERE[id].name)
+			.join(' and ')
+	);
 	const PLACES = ['1st', '2nd', '3rd'] as const;
 </script>
 
@@ -54,12 +65,17 @@
 			{/each}
 		</tbody>
 	</table>
+{:else if elsewhere.all === 'reading'}
+	{@render rowBones(3)}
 {:else}
 	<p class="small muted">
 		{period.span === 'week'
 			? 'Nobody has played in the last 7 days.'
 			: 'Nobody has played yet. The table fills in as scores come in.'}
 	</p>
+{/if}
+{#if absent}
+	<p class="small muted">New scores at {absent} didn’t load, so some may be missing here.</p>
 {/if}
 
 <style>

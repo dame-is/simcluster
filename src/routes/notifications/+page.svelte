@@ -15,8 +15,7 @@
 	 * Every notification, with a way to narrow them (the same choice as in the
 	 * bell's panel), and for the site's announcers, the place to post an
 	 * announcement and take one down (src/lib/notifications). While the page is
-	 * open, what is on it counts as read here; nothing is marked as read on
-	 * Bluesky.
+	 * open, what is on it counts as read.
 	 */
 
 	const now = $derived(access());
@@ -261,22 +260,6 @@
 				threads and polls show here too, without adding to it. All from the last 30 days.
 				{#if !member}Only members see these.{/if}
 			</li>
-			<li>
-				<strong>Bluesky</strong>: all your Bluesky notifications. Those from people in the Directory
-				or the group are marked <span class="tag mono">simcluster</span> and count on the bell; the
-				rest are listed, quieter, without counting.
-				{#if notifications.bluesky === 'live'}
-					Read from your account every minute while the site is open.
-				{:else if notifications.bluesky === 'ask'}
-					Not allowed for this sign-in yet.
-				{:else if notifications.bluesky === 'error'}
-					{notifications.blueskyError ?? 'Bluesky did not answer just now.'} It will be tried again.
-				{:else if !signedIn}
-					Sign in to see these.
-				{/if}
-				The site only reads them. It never marks anything as read on Bluesky, and its permission wouldn’t
-				let it. What you’ve already seen in your Bluesky app doesn’t show as new here.
-			</li>
 		</ul>
 		<p class="small muted">
 			{#if signedIn}
@@ -385,16 +368,6 @@
 		background: var(--bg-secondary);
 		border-radius: var(--radius-control);
 		user-select: all;
-	}
-
-	.tag {
-		padding: 1px 6px;
-		font-size: calc(0.78rem * var(--mono-scale));
-		font-weight: 600;
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border: 1px solid var(--accent-soft-border);
-		border-radius: 999px;
 	}
 
 	.sources {

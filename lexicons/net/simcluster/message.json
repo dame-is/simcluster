@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A line of chat, in one room's channel.",
+			"description": "A line of chat, in one room's channel, with any pictures that go with it.",
 			"record": {
 				"type": "object",
 				"required": ["text", "createdAt"],
@@ -43,10 +43,60 @@
 						"format": "at-uri",
 						"description": "The line this one replies to, as a space record URI (net.simcluster.message), in the same channel. Left out, it replies to nothing."
 					},
+					"images": {
+						"type": "array",
+						"maxLength": 4,
+						"items": {
+							"type": "ref",
+							"ref": "#image"
+						},
+						"description": "Pictures that go with the line, in the order they are shown. A line may be pictures alone, with `text` empty."
+					},
+					"labels": {
+						"type": "unknown",
+						"description": "Content warnings its writer put on its pictures, as atproto self-labels: an object of the type com.atproto.label.defs#selfLabels, as a Bluesky post carries. It means nothing on a line with no pictures."
+					},
 					"createdAt": {
 						"type": "string",
 						"format": "datetime"
 					}
+				}
+			}
+		},
+		"image": {
+			"type": "object",
+			"description": "A picture with a line of chat. The picture itself is a blob in its writer's repo, which only members of the space can fetch.",
+			"required": ["image", "aspectRatio"],
+			"properties": {
+				"image": {
+					"type": "blob",
+					"accept": ["image/*"],
+					"maxSize": 2000000
+				},
+				"alt": {
+					"type": "string",
+					"maxLength": 20000,
+					"maxGraphemes": 2000,
+					"description": "What the picture shows, for anyone who can't see it."
+				},
+				"aspectRatio": {
+					"type": "ref",
+					"ref": "#aspectRatio"
+				}
+			}
+		},
+		"aspectRatio": {
+			"type": "object",
+			"description": "The picture's shape, so that room can be kept for it before it is fetched. Its size in pixels will do.",
+			"required": ["width", "height"],
+			"properties": {
+				"width": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"height": {
+					"type": "integer",
+					"minimum": 1
 				}
 			}
 		}

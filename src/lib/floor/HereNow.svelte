@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import { passHref } from '#lib/directory/passes.ts';
 	import PresenceFold from '#lib/settings/PresenceFold.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -17,8 +15,8 @@
 	import { seek } from './seek.svelte.ts';
 
 	/**
-	 * Who is in a room, at the head of its page: their discs, the first six,
-	 * and how many more. Pressed, they open who is here by name, with their
+	 * Who is in a room, at the head of its page: their discs, the first six
+	 * (or as many as `most` says), and how many more. Pressed, they open who is here by name, with their
 	 * statuses, each a way to their profile; the minimap, for who is
 	 * everywhere else and a way there; under it, how many in the cluster are
 	 * active on Bluesky now, and the way to the Map (ActiveNow.svelte); and,
@@ -27,7 +25,7 @@
 	 * (src/lib/settings/PresenceFold.svelte).
 	 *
 	 * A profile is a page in the Directory for someone in the list it reads,
-	 * a guest's pass for a guest who isn't, and otherwise their profile in the app this visitor reads Bluesky with.
+	 * and otherwise their profile in the app this visitor reads Bluesky with.
 	 * The list is read the first time this opens (the Directory's code with
 	 * it, not with every room), and until then the names are not links.
 	 *
@@ -35,7 +33,7 @@
 	 * whoever else may be here, so being shown alone is not taken for being
 	 * alone.
 	 */
-	let { here, name }: { here: Person[]; name: string } = $props();
+	let { here, name, most = 6 }: { here: Person[]; name: string; most?: number } = $props();
 
 	const id = $props.id();
 	const people = $derived(presence.people);
@@ -49,9 +47,9 @@
 	function profileOf(did: string) {
 		if (!slugs) return undefined;
 		const slug = slugs.get(did);
-		if (slug) return { href: resolve('/directory/[account]', { account: slug }), outside: false };
-		if (group.guests?.has(did)) return { href: passHref(did), outside: false };
-		return { href: client.profile(did), outside: true };
+		return slug
+			? { href: resolve('/directory/[account]', { account: slug }), outside: false }
+			: { href: client.profile(did), outside: true };
 	}
 
 	/**
@@ -93,7 +91,7 @@
 	bind:this={button}
 >
 	<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
-	{#each here.slice(0, 6) as person (person.key)}
+	{#each here.slice(0, most) as person (person.key)}
 		<span
 			class="one"
 			data-sought={seek.did === person.did || undefined}
@@ -104,8 +102,8 @@
 			<Disc {person} size={26} />
 		</span>
 	{/each}
-	{#if here.length > 6}
-		<span class="more">+<Roll value={here.length - 6} /></span>
+	{#if here.length > most}
+		<span class="more">+<Roll value={here.length - most} /></span>
 	{/if}
 	{#if !presence.known}
 		<span class="one"><i class="bone" data-shape="disc" style:--bone-s="26px"></i></span>

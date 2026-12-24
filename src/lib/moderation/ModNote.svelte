@@ -5,8 +5,9 @@
 	/**
 	 * The line at the foot of the window after acting for the group: what
 	 * was done, with Undo where it can be taken back, or what went wrong.
-	 * The back room says these in its own page as well; this is for a room's
-	 * menu, which has nowhere to say them once it is put away.
+	 * A room's menu has nowhere to say them once it is put away, and the back
+	 * room (src/routes/backroom) says them here too, since its lists can be
+	 * long and this shows however far down one the page is.
 	 */
 </script>
 

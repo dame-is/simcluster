@@ -15,6 +15,7 @@
 
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
+import { pageTitle } from '#lib/notifications/title.ts';
 import {
 	addressOf,
 	arrive,
@@ -42,7 +43,7 @@ const hrefOf = (url: Pick<URL, 'pathname' | 'search' | 'hash'>) =>
  * in may not be that tall yet, so it is tried again each frame, until it gets
  * there or the person scrolls, presses or types.
  */
-function settle(y: number) {
+export function settle(y: number) {
 	const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 	let frames = 0;
 	let stopped = false;
@@ -75,6 +76,11 @@ class Trail {
 		return this.recent(1)[0] ?? null;
 	}
 
+	/** How far down the page a jump under way is to land, for a page that is loaded instead (src/lib/update/NewVersion.svelte). */
+	get landing(): number | undefined {
+		return this.#jumping?.y;
+	}
+
 	/** Whether there is anywhere at all to go back to from here, the way up included. */
 	get any(): boolean {
 		return backFrom(this.stops, page.url.pathname) !== null;
@@ -94,7 +100,7 @@ class Trail {
 			const href = hrefOf(from.url);
 			const at = placeOf(from.url.pathname);
 			this.#keep(
-				leave(this.stops, href, window.scrollY, at ? titleIn(document.title, at) : undefined)
+				leave(this.stops, href, window.scrollY, at ? titleIn(pageTitle(), at) : undefined)
 			);
 		});
 

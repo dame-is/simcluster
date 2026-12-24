@@ -1,19 +1,34 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { HOST } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { gistOf, hiddenOf } from '#lib/atproto/moderation.ts';
-	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
-	import QueueItem from '#lib/moderation/QueueItem.svelte';
+	import {
+		partOf,
+		partSearch,
+		partsFor,
+		sortQueue,
+		tally,
+		type PartId
+	} from '#lib/moderation/backroom.ts';
+	import Labelled from '#lib/moderation/Labelled.svelte';
+	import MemberList from '#lib/moderation/MemberList.svelte';
+	import Queue from '#lib/moderation/Queue.svelte';
+	import { waitingReports } from '#lib/moderation/waiting.svelte.ts';
 	import { pinnedUntil } from '#lib/talk/pins.ts';
 	import { GROUP_URL, SITE_NAME } from '#lib/site.ts';
+	import DockTools from '#lib/ui/DockTools.svelte';
+	import Lock from '#lib/ui/Lock.svelte';
+	import { thumb } from '#lib/ui/motion.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 
 	/**
@@ -23,6 +38,16 @@
 	 * group, through a sign-in as the group's own account
 	 * (src/lib/atproto/moderation.svelte.ts). The page offers only what the
 	 * group's host says each person's roles allow.
+	 *
+	 * It shows one of those parts at a time (src/lib/moderation/backroom.ts
+	 * has which, and the address names it: `/backroom?show=members`). The
+	 * parts are a row of tiles under the heading, each with its count, and on
+	 * a phone they are on the dock, so the way to another part is in reach
+	 * from the foot of a long list. The parts themselves are in
+	 * src/lib/moderation: Queue.svelte, Labelled.svelte and MemberList.svelte.
+	 * What was done, with Undo, and what went wrong are said at the foot of
+	 * the window (ModNote.svelte there), where they show however far down
+	 * the page is.
 	 */
 
 	const checking = $derived(access().kind === 'checking');
@@ -31,6 +56,10 @@
 	const groupName = $derived(group.face?.displayName ?? 'the group');
 	const console_ = new URL(GROUP_URL).host;
 	const host = new URL(HOST.origin).host;
+
+	const parts = $derived(partsFor(powers));
+	const open = $derived(partOf(page.url.search, parts));
+	const roomsOpen = $derived(store.shared?.status === 'live');
 
 	/** What the group has hidden, latest first, each with what it is as far as the rooms still have it. */
 	const hidden = $derived(
@@ -45,14 +74,29 @@
 			return { pin, gist: valid ? gistOf(valid, 160) : null };
 		})
 	);
-	const members = $derived(
-		[...(group.members ?? [])].sort((a, b) =>
-			nameOf(a.did).localeCompare(nameOf(b.did), undefined, { sensitivity: 'base' })
-		)
-	);
 
-	/** The member whose Remove was pressed once: pressed again, they are put out. */
-	let ejecting = $state<string | null>(null);
+	/**
+	 * How many each part has, for its tile: a count, null where it can't be
+	 * known from here (the reports, without the group's sign-in), or undefined
+	 * while it is on its way. The reports count what members reported and
+	 * nobody has resolved: from the open list while that is what is read, and
+	 * otherwise from the count the bell keeps (waiting.svelte.ts), once that
+	 * has been read.
+	 */
+	const counts = $derived.by((): Record<PartId, string | null | undefined> => {
+		let reports: string | null | undefined = null;
+		if (asGroup && moderation.queueStatus !== 'open') {
+			reports = waitingReports.known ? tally(waitingReports.list.length) : undefined;
+		} else if (asGroup && moderation.queue) {
+			reports = tally(sortQueue(moderation.queue).reported.length, !!moderation.queueMore);
+		} else if (asGroup && !moderation.queueError) reports = undefined;
+		return {
+			reports,
+			hidden: roomsOpen ? tally(hidden.length) : undefined,
+			pinned: roomsOpen ? tally(pinned.length) : undefined,
+			members: group.members ? tally(group.members.length) : group.membersFailed ? null : undefined
+		};
+	});
 
 	$effect(() => {
 		if (asGroup && powers.read && moderation.queue === null && !moderation.queueError) {
@@ -61,16 +105,28 @@
 	});
 
 	$effect(() => {
-		if (powers.eject && group.members === null) untrack(() => void group.loadMembers());
+		if (powers.eject && group.members === null && !group.membersFailed) {
+			untrack(() => void group.loadMembers());
+		}
 	});
 
-	async function eject(did: string) {
-		if (ejecting !== did) {
-			ejecting = did;
-			return;
+	/** The part that is open, on the page. */
+	let showing = $state<HTMLElement>();
+
+	/**
+	 * Open another part, in place. The address changes with it, so a reload
+	 * or the way back comes to the same part. Pressed from the dock with the
+	 * page scrolled down a list, the part is brought to its start.
+	 */
+	async function show(id: PartId) {
+		if (id === open) return;
+		await goto(`${resolve('/backroom')}${partSearch(id, parts)}`, {
+			replaceState: true,
+			reset: false
+		});
+		if (showing && showing.getBoundingClientRect().top < 0) {
+			showing.scrollIntoView({ block: 'start', behavior: 'instant' });
 		}
-		ejecting = null;
-		await moderation.eject(did);
 	}
 </script>
 
@@ -84,53 +140,69 @@
 		<p class="kicker mono">Admins and moderators</p>
 		<h1 class="display">Back room</h1>
 		<p class="lede">
-			Reports from members, what has been hidden in the rooms, and the member list. What you do here
-			is done as {groupName}.
+			Reports from members, what the group has hidden and pinned in the rooms, and who is in it.
 		</p>
 	</section>
 
 	{#if checking}
-		<p role="status">
+		<div class="card waiting" role="status">
 			<span class="sr-only">Reading what you can do in the group…</span>
-			<i class="bone" aria-hidden="true"></i>
-			<i class="bone" style:--bone-w="60%" aria-hidden="true"></i>
-		</p>
+			<i class="bone" style:--bone-w="11em" aria-hidden="true"></i>
+			<i class="bone" style:--bone-w="72%" aria-hidden="true"></i>
+		</div>
+		<div class="tiles waiting-tiles" aria-hidden="true">
+			{#each [0, 1, 2, 3] as i (i)}
+				<i class="bone" data-shape="block" style:--bone-h="68px"></i>
+			{/each}
+		</div>
+		<div class="card waiting" aria-hidden="true">
+			<i class="bone" style:--bone-w="9em"></i>
+			<i class="bone" style:--bone-w="84%"></i>
+			<i class="bone" data-shape="block" style:--bone-h="36px"></i>
+		</div>
 	{:else if account.status !== 'in'}
 		<SignIn line="This room is for the group’s admins and moderators. Sign in to come in." />
 	{:else if !moderation.moderates}
-		<section class="card">
+		<section class="card box">
 			<h2>Not for your roles</h2>
 			<p>
 				The back room is for the group’s admins and moderators, and your roles in the group don’t
 				include it. If something in the rooms is wrong, open its menu (the three dots beside it) and
-				report it, and they’ll see it here.
+				report it, and they’ll see it here. On the whiteboard, press it with the Move tool first.
 			</p>
 			<p class="small"><a href={resolve('/group')}>The group</a></p>
 		</section>
 	{:else}
-		<section class="card" aria-labelledby="as-title">
-			<h2 id="as-title">Acting as the group</h2>
-			{#if asGroup}
-				<p>
-					You’re signed in as {groupName} as well as yourself. Hiding, resolving reports and putting someone
-					out are done as the group, and the group’s host keeps a record that you did them.
+		{#if asGroup}
+			<section class="card acting" aria-label="Acting as the group">
+				<i class="lamp" aria-hidden="true"></i>
+				<p class="acting-words">
+					<strong>Acting as {groupName}</strong>
+					<span class="small muted">
+						<span class="wide-only">What you do here is done as the group, and its</span>
+						<span class="phone-only">Its</span>
+						host keeps a record that it was you.
+					</span>
 				</p>
-				<div class="row">
-					<button
-						class="btn"
-						data-kind="quiet"
-						type="button"
-						disabled={account.busy}
-						onclick={() => account.signOutOfGroup()}
-					>
-						Stop acting as the group
-					</button>
-				</div>
-			{:else}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-label="Stop acting as the group"
+					disabled={account.busy}
+					onclick={() => account.signOutOfGroup()}
+				>
+					Stop
+				</button>
+			</section>
+		{:else}
+			<section class="card box" aria-labelledby="as-title">
+				<h2 id="as-title">Sign in as the group</h2>
 				<p>
-					To act for the group, sign in as {groupName} at {host}. You prove it’s you with your own
-					account there, and the host lets you do what your roles allow and nothing more. You stay
-					signed in as yourself in the rooms.
+					Reading reports, showing something again, unpinning and putting someone out are done as
+					{groupName}. Sign in as it at {host}: you prove it’s you with your own account there, and
+					the host lets you do what your roles allow and nothing more. You stay signed in as
+					yourself in the rooms.
 				</p>
 				<div class="row">
 					<button
@@ -143,243 +215,136 @@
 						{account.busy ? 'Opening…' : 'Sign in as the group'}
 					</button>
 				</div>
-			{/if}
-			{#if account.error}
-				<p class="error" role="alert">{account.error}</p>
-			{/if}
-			{#if moderation.error}
-				<p class="error" role="alert">{moderation.error}</p>
-			{/if}
-		</section>
-
-		{#if powers.read}
-			<section class="card" aria-labelledby="reports-title">
-				<div class="title-row">
-					<h2 id="reports-title">Reports</h2>
-					{#if asGroup}
-						<div class="tabs" role="group" aria-label="Which reports">
-							<button
-								class="btn"
-								data-size="small"
-								type="button"
-								aria-pressed={moderation.queueStatus === 'open'}
-								onclick={() => moderation.loadQueue('open')}
-							>
-								Open
-							</button>
-							<button
-								class="btn"
-								data-size="small"
-								type="button"
-								aria-pressed={moderation.queueStatus === 'resolved'}
-								onclick={() => moderation.loadQueue('resolved')}
-							>
-								Resolved
-							</button>
-						</div>
-					{/if}
-				</div>
-				{#if !asGroup}
-					<p class="muted">Sign in as the group to read the reports.</p>
-				{:else if moderation.queueError}
-					<p class="error" role="alert">{moderation.queueError}</p>
-					<div class="row">
-						<button
-							class="btn"
-							data-size="small"
-							type="button"
-							onclick={() => moderation.loadQueue()}
-						>
-							Try again
-						</button>
-					</div>
-				{:else if moderation.queue === null}
-					<p role="status">
-						<span class="sr-only">Reading the reports…</span>
-						<i class="bone" aria-hidden="true"></i>
-						<i class="bone" style:--bone-w="70%" aria-hidden="true"></i>
-					</p>
-				{:else if moderation.queue.length === 0}
-					<p class="muted">
-						{moderation.queueStatus === 'open'
-							? 'Nothing is waiting. When a member reports something, it comes here.'
-							: 'Nothing has been resolved yet.'}
-					</p>
-				{:else}
-					<ol class="queue">
-						{#each moderation.queue as subject (subject.subject)}
-							<QueueItem {subject} />
-						{/each}
-					</ol>
-					{#if moderation.queueMore}
-						<div class="row">
-							<button
-								class="btn"
-								data-size="small"
-								type="button"
-								disabled={moderation.queueLoading}
-								onclick={() => moderation.loadQueue(moderation.queueStatus, true)}
-							>
-								{moderation.queueLoading ? 'Reading…' : 'More'}
-							</button>
-						</div>
-					{/if}
-				{/if}
 			</section>
 		{/if}
+		{#if account.error}
+			<p class="error" role="alert">{account.error}</p>
+		{/if}
 
-		<section class="card" aria-labelledby="hidden-title">
-			<h2 id="hidden-title">Hidden in the rooms</h2>
-			{#if !powers.hide}
-				<p class="small muted">
-					Your roles don’t let you hide things in the rooms. An admin can give your role that in the
-					group’s console.
-				</p>
-			{/if}
-			{#if store.shared?.status !== 'live'}
-				<p class="muted">The rooms aren’t open yet.</p>
-			{:else if hidden.length === 0}
-				<p class="muted">Nothing is hidden.</p>
-			{:else}
-				<ul class="hidden">
-					{#each hidden as { item, gist } (item.uri)}
-						<li>
-							<div class="gist">
-								<p>
-									{#if gist}
-										{gist.what}, by <b>{nameOf(gist.by)}</b>
-									{:else}
-										Something the rooms no longer have
-									{/if}
-								</p>
-								{#if gist?.says}<p class="small says">{gist.says}</p>{/if}
-								<p class="small muted">Hidden {timeAgo(item.at, clock.now)}</p>
-							</div>
-							{#if powers.hide && asGroup}
-								<button
-									class="btn"
-									data-kind="quiet"
-									data-size="small"
-									type="button"
-									disabled={moderation.busy}
-									onclick={() => moderation.unhide(item)}
-								>
-									Show again
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				{#if powers.hide && !asGroup}
-					<p class="small muted">Sign in as the group to show something again.</p>
-				{/if}
-			{/if}
-		</section>
-
-		<section class="card" aria-labelledby="pinned-title">
-			<h2 id="pinned-title">Pinned in the rooms</h2>
-			{#if !moderation.canPin}
-				<p class="small muted">
-					Your roles don’t let you pin things in the rooms. Pinning goes with hiding: an admin can
-					give your role that in the group’s console.
-				</p>
-			{/if}
-			{#if store.shared?.status !== 'live'}
-				<p class="muted">The rooms aren’t open yet.</p>
-			{:else if pinned.length === 0}
-				<p class="muted">
-					Nothing is pinned. Pin a line in the chat, a thread, a reply to a thread, or a poll from
-					its “…” menu.
-				</p>
-			{:else}
-				<ul class="hidden">
-					{#each pinned as { pin, gist } (pin.uri)}
-						<li>
-							<div class="gist">
-								<p>
-									{#if gist}
-										{gist.what}, by <b>{nameOf(gist.by)}</b>
-									{:else}
-										Something the rooms no longer have
-									{/if}
-								</p>
-								{#if gist?.says}<p class="small says">{gist.says}</p>{/if}
-								<p class="small muted">
-									Pinned {timeAgo(pin.at, clock.now)}, {pinnedUntil(pin.until, clock.now)}.
-									{#if gist?.href}<a href={gist.href}>Go to it</a>{/if}
-								</p>
-							</div>
-							{#if moderation.canPin && asGroup}
-								<button
-									class="btn"
-									data-kind="quiet"
-									data-size="small"
-									type="button"
-									disabled={moderation.busy}
-									onclick={() => moderation.unpin(pin.uri)}
-								>
-									Unpin
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				{#if moderation.canPin && !asGroup}
-					<p class="small muted">Sign in as the group to unpin something.</p>
-				{/if}
-			{/if}
-		</section>
-
-		{#if powers.eject}
-			<section class="card" aria-labelledby="members-title">
-				<h2 id="members-title">Members</h2>
-				{#if group.members === null}
-					<p role="status">
-						<span class="sr-only">Reading the member list…</span>
-						<i class="bone" aria-hidden="true"></i>
-					</p>
-				{:else}
-					<ul class="members">
-						{#each members as member (member.did)}
-							<li>
-								<span class="who">
-									<span class="name">{nameOf(member.did)}</span>
-									{#if member.handle && member.handle !== nameOf(member.did)}
-										<span class="small muted mono">@{member.handle}</span>
-									{/if}
+		<!-- On a phone these go to the dock, in reach from anywhere down a list. -->
+		<DockTools label="Back room">
+			<div class="tiles switch" role="group" aria-label="Show" {@attach thumb}>
+				{#each parts as part (part.id)}
+					{const n = $derived(counts[part.id])}
+					<button
+						class="btn tile"
+						type="button"
+						aria-pressed={part.id === open}
+						onclick={() => show(part.id)}
+					>
+						<span class="name">{part.name}</span>
+						<span class="n">
+							{#if n === undefined}
+								<i class="bone" style:--bone-w="1.1em"></i>
+							{:else if n === null}
+								<Lock size={13} />
+								<span class="sr-only">
+									{part.id === 'reports' ? ', for the group to read' : ', not read'}
 								</span>
-								{#each member.roles.filter((role) => role !== 'member') as role (role)}
-									<span class="pill">{role}</span>
-								{/each}
-								{#if member.did === account.did}
-									<span class="small muted">You</span>
-								{:else if asGroup}
-									<button
-										class={['btn', ejecting === member.did && 'danger']}
-										data-kind={ejecting === member.did ? undefined : 'quiet'}
-										data-size="small"
-										type="button"
-										disabled={moderation.busy}
-										onclick={() => eject(member.did)}
-										onblur={() => {
-											if (ejecting === member.did) ejecting = null;
-										}}
-									>
-										{ejecting === member.did ? 'Press again to put them out' : 'Put out'}
-									</button>
-								{/if}
-							</li>
-						{/each}
-					</ul>
+							{:else}
+								{n}
+							{/if}
+						</span>
+					</button>
+				{/each}
+			</div>
+		</DockTools>
+
+		<div class="showing" bind:this={showing}>
+			{#if open === 'reports'}
+				<Queue />
+			{:else if open === 'hidden'}
+				<section class="part" aria-labelledby="hidden-title">
+					<div class="head">
+						<h2 id="hidden-title">Hidden in the rooms</h2>
+					</div>
+					{#if !roomsOpen}
+						<p class="card box">The rooms aren’t open yet.</p>
+					{:else if hidden.length === 0}
+						<p class="card box">
+							Nothing is hidden. Hide something from its “…” menu, or from a report of it.
+						</p>
+					{:else}
+						<ul class="card list">
+							{#each hidden as { item, gist } (item.uri)}
+								<Labelled uri={item.uri} {gist} when="Hidden {timeAgo(item.at, clock.now)}">
+									{#if powers.hide && asGroup}
+										<button
+											class="btn"
+											data-size="small"
+											type="button"
+											disabled={moderation.busy}
+											onclick={() => moderation.unhide(item)}
+										>
+											Show again
+										</button>
+									{/if}
+								</Labelled>
+							{/each}
+						</ul>
+					{/if}
 					<p class="small muted">
-						Putting someone out ends their membership: they can’t read or write in the group’s
-						spaces after that, and only an invitation brings them back.{asGroup
-							? ''
-							: ' Sign in as the group to do it.'}
+						{#if !powers.hide}
+							Your roles don’t let you hide things in the rooms. An admin can give your role that in
+							the group’s console.
+						{:else if !asGroup && hidden.length}
+							Sign in as the group to show something again.
+						{/if}
+						{#if powers.read}
+							What is hidden on redth.at, in Photos or on the Rainshare board isn’t listed here. It
+							is among the reports, with its own Show again.
+						{/if}
 					</p>
-				{/if}
-			</section>
-		{/if}
+				</section>
+			{:else if open === 'pinned'}
+				<section class="part" aria-labelledby="pinned-title">
+					<div class="head">
+						<h2 id="pinned-title">Pinned in the rooms</h2>
+					</div>
+					{#if !roomsOpen}
+						<p class="card box">The rooms aren’t open yet.</p>
+					{:else if pinned.length === 0}
+						<p class="card box">
+							Nothing is pinned. Pin a line in the chat, a thread, a reply to a thread, or a poll
+							from its “…” menu.
+						</p>
+					{:else}
+						<ul class="card list">
+							{#each pinned as { pin, gist } (pin.uri)}
+								<Labelled
+									uri={pin.uri}
+									{gist}
+									link
+									when="Pinned {timeAgo(pin.at, clock.now)}, {pinnedUntil(pin.until, clock.now)}"
+								>
+									{#if moderation.canPin && asGroup}
+										<button
+											class="btn"
+											data-size="small"
+											type="button"
+											disabled={moderation.busy}
+											onclick={() => moderation.unpin(pin.uri)}
+										>
+											Unpin
+										</button>
+									{/if}
+								</Labelled>
+							{/each}
+						</ul>
+					{/if}
+					{#if !moderation.canPin}
+						<p class="small muted">
+							Your roles don’t let you pin things in the rooms. Pinning goes with hiding: an admin
+							can give your role that in the group’s console.
+						</p>
+					{:else if !asGroup && pinned.length}
+						<p class="small muted">Sign in as the group to unpin something.</p>
+					{/if}
+				</section>
+			{:else if open === 'members'}
+				<MemberList />
+			{/if}
+		</div>
 
 		<p class="small muted foot">
 			Roles, rules, invitations and the group’s profile are run in the group’s console at
@@ -389,8 +354,10 @@
 </div>
 
 <style>
+	/* One column that is never wider than the window, whatever is in it. */
 	.page {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 20px;
 		width: min(720px, calc(100% - 2 * var(--page-edge)));
 		margin: 0 auto;
@@ -417,85 +384,204 @@
 		font-size: 1.1rem;
 	}
 
-	.card {
-		display: grid;
-		gap: 12px;
-		padding: 20px;
-	}
-
 	h2 {
 		font-size: 1.15rem;
 	}
 
-	.title-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
+	.box,
+	.waiting {
+		display: grid;
+		gap: 12px;
+		padding: 18px 20px;
 	}
 
-	.tabs,
+	p.box {
+		padding: 14px 18px;
+		color: var(--text-secondary);
+	}
+
 	.row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: 8px;
 	}
 
 	.error {
 		color: var(--danger);
 	}
 
-	.queue {
+	/*
+	 * ─── Acting as the group ───
+	 * One line while it is so: a lamp that is lit, the words, and the way to stop.
+	 */
+	.acting {
 		display: grid;
-	}
-
-	.hidden,
-	.members {
-		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: 12px;
+		align-items: center;
+		padding: 12px 14px 12px 18px;
 	}
 
-	.hidden li,
-	.members li {
+	.lamp {
+		width: 8px;
+		height: 8px;
+		background: var(--status-live);
+		border-radius: 50%;
+	}
+
+	.acting-words {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+		line-height: 1.35;
+	}
+
+	/* The line under it says less on a phone, where it would run to three. */
+	.phone-only {
+		display: none;
+	}
+
+	/*
+	 * ─── The parts ───
+	 * A tile to a part, as wide as each other: its count, large, over its
+	 * name. They are a switch, so the pressed look slides to the part that is
+	 * open (src/motion.css).
+	 */
+	.tiles {
+		display: grid;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		gap: 6px;
+	}
+
+	.tile {
+		flex-direction: column-reverse;
+		gap: 6px;
+		align-items: flex-start;
+		min-width: 0;
+		min-height: 68px;
+		padding: 10px 14px;
+	}
+
+	.n {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-	}
-
-	.gist,
-	.who {
-		display: grid;
-		flex: 1;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.says {
-		overflow-wrap: anywhere;
+		min-height: 1.6rem;
+		font-family: var(--font-display);
+		font-variation-settings: var(--display-axes);
+		font-size: 1.6rem;
+		font-weight: var(--display-weight);
+		line-height: 1;
+		letter-spacing: var(--display-tracking);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.name {
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		font-size: 0.86rem;
+		color: var(--text-secondary);
 	}
 
-	.danger {
-		color: var(--danger);
-		border-color: var(--danger-border);
+	.tile[aria-pressed='true'] .name {
+		color: inherit;
 	}
 
-	@media (hover: hover) {
-		.danger:hover {
-			color: var(--danger);
-			background: var(--danger-soft);
-			border-color: var(--danger-border);
-		}
+	/* ─── The part that is open ─── */
+
+	.showing,
+	.part {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+
+	/* A part brought to its start stops clear of the tools, and of the top of a phone. */
+	.showing {
+		scroll-margin-top: 12px;
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		min-height: 40px;
+	}
+
+	.list {
+		padding: 16px 18px;
 	}
 
 	.foot {
 		padding-top: 8px;
+	}
+
+	/*
+	 * A phone: the tiles are on the dock, a strip 52px tall, so each is its
+	 * name with its count over it, small.
+	 */
+	@media (max-width: 760px) {
+		.page {
+			gap: 16px;
+			padding-top: calc(28px + var(--inset-top));
+		}
+
+		.lede {
+			font-size: 1rem;
+		}
+
+		.box,
+		.waiting {
+			padding: 16px;
+		}
+
+		.acting {
+			padding: 10px 10px 10px 14px;
+		}
+
+		.wide-only {
+			display: none;
+		}
+
+		.phone-only {
+			display: inline;
+		}
+
+		.tiles {
+			flex: 1;
+			gap: 4px;
+		}
+
+		/* The tiles wait on the dock, not on the page. */
+		.waiting-tiles {
+			display: none;
+		}
+
+		.tile {
+			gap: 3px;
+			align-items: center;
+			min-height: 40px;
+			padding: 0 2px;
+		}
+
+		.n {
+			min-height: 0;
+			font-family: var(--font-mono);
+			font-variation-settings: var(--mono-axes);
+			font-size: calc(0.86rem * var(--mono-scale));
+			font-weight: 700;
+			letter-spacing: var(--mono-tracking);
+			word-spacing: var(--mono-word);
+		}
+
+		.name {
+			font-size: 0.76rem;
+			color: var(--text-secondary);
+		}
+
+		.tile[aria-pressed='true'] .name {
+			color: inherit;
+		}
+
+		.list {
+			padding: 14px;
+		}
 	}
 </style>

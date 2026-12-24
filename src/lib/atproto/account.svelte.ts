@@ -18,12 +18,20 @@
  * them signed in, and the page tries again: every new sign-in means their
  * server's permission screen again. Letting go clears what this browser keeps
  * of the rooms too (./saved.ts).
+ *
+ * Someone this browser keeps signed in is taken as signed in as soon as the
+ * page opens, before the session has been picked up (./kept-sign-in.ts), so
+ * what was kept of the rooms shows without waiting for it. Whatever is asked
+ * of their server waits until it has. If it turns out to have run out, they
+ * show as signed out a moment after the page opened, and what was kept goes.
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
 import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { countWrites } from '#lib/update/stake.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
+import { KeptSignIn } from './kept-sign-in.ts';
 import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
@@ -34,7 +42,6 @@ import {
 	MODERATE_SCOPES,
 	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
-	NOTIFY_SCOPES,
 	PUSH_SCOPES,
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
@@ -43,7 +50,8 @@ import {
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
-	WHOLE_SCOPES
+	SCORE_SCOPES,
+	SIGN_IN_SCOPES
 } from './config.ts';
 import {
 	coversSignIn,
@@ -51,18 +59,19 @@ import {
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
-	grantsNotifying,
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
 	grantsReadingLabelPrefs,
-	grantsReadingMutes
+	grantsReadingMutes,
+	grantsReadingScores
 } from './scope.ts';
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 import { endSession } from './sign-out.ts';
+import { reached } from './timing.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -100,11 +109,11 @@ const ASKING_REACT = 'simcluster:asking-react';
 const ASKING_FOLLOW = 'simcluster:asking-follow';
 const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
-const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
 const ASKING_LABELS = 'simcluster:asking-labels';
+const ASKING_SCORES = 'simcluster:asking-scores';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
@@ -149,12 +158,12 @@ type More =
 	| 'follow'
 	| 'declare'
 	| 'announce'
-	| 'notify'
 	| 'optout'
 	| 'push'
 	| 'file'
 	| 'mutes'
 	| 'labels'
+	| 'scores'
 	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
@@ -162,12 +171,12 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	follow: { key: ASKING_FOLLOW, scopes: FOLLOW_SCOPES },
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
-	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
 	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
 	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
+	scores: { key: ASKING_SCORES, scopes: SCORE_SCOPES },
 	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
@@ -177,12 +186,12 @@ const NOT_ASKED: Asked = {
 	follow: false,
 	declare: false,
 	announce: false,
-	notify: false,
 	optout: false,
 	push: false,
 	file: false,
 	mutes: false,
 	labels: false,
+	scores: false,
 	photos: false
 };
 
@@ -243,7 +252,7 @@ export type Posting = 'unknown' | 'yes' | 'no';
 const allowed = (granted: boolean, asked: boolean): Posting =>
 	granted ? 'yes' : asked ? 'unknown' : 'no';
 
-/** The Bluesky parts the sign-in screen offers, each a box the person can untick. */
+/** The Bluesky parts the sign-in screen offers on top, each a box the person can untick. */
 export type Choice = 'post' | 'react' | 'follow';
 export type Choices = Partial<Record<Choice, boolean>>;
 const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
@@ -270,7 +279,11 @@ export function cleanHandle(raw: string): string {
 }
 
 class Account {
-	/** `starting` until the page knows whether this browser is signed in. */
+	/**
+	 * `starting` until the page knows whether this browser is signed in. It
+	 * keeps a sign-in or it does not, so that is known as the page opens,
+	 * but for one coming back from their server.
+	 */
 	status = $state<Status>('starting');
 	did = $state<string | null>(null);
 	/** Whose sign-in this browser keeps, picked up yet or not: undefined until the page has looked. */
@@ -290,12 +303,12 @@ class Account {
 	following = $state<Posting>('unknown');
 	declaring = $state<Posting>('unknown');
 	announcing = $state<Posting>('unknown');
-	notifying = $state<Posting>('unknown');
 	optingOut = $state<Posting>('unknown');
 	pushing = $state<Posting>('unknown');
 	filing = $state<Posting>('unknown');
 	readingMutes = $state<Posting>('unknown');
 	readingLabelPrefs = $state<Posting>('unknown');
+	readingScores = $state<Posting>('unknown');
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
@@ -318,6 +331,10 @@ class Account {
 	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
 	#tries = 0;
 	#stopWaiting: (() => void) | null = null;
+	/** The kept sign-in the page goes by until its session is picked up (./kept-sign-in.ts). */
+	#standIn: KeptSignIn | null = null;
+	/** Goes up when that session comes, for what can be read of it only then. */
+	#arrivals = $state(0);
 
 	get handle(): string | null {
 		return (this.did && profiles.get(this.did)?.handle) || null;
@@ -343,8 +360,11 @@ class Account {
 
 	/** The host name of the server that signs this person in (bsky.social, say), once signed in. */
 	get server(): string | null {
+		// Not known of a kept sign-in until its session has been picked up.
+		void this.#arrivals;
+		const issuer = this.session?.serverMetadata?.issuer;
 		try {
-			return this.session ? new URL(this.session.serverMetadata.issuer).host : null;
+			return issuer ? new URL(issuer).host : null;
 		} catch {
 			return null;
 		}
@@ -373,7 +393,8 @@ class Account {
 				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
 				onSessionDeleted: (sub, cause) => {
 					if (sub === GROUP.did) this.#forgetGroup();
-					else if (sub === this.did) {
+					// One still being picked up is `#resume`'s to let go of, which says why.
+					else if (sub === this.did && !this.#standIn) {
 						this.#forget();
 						// Their server refused it. Signed out here or in another tab, there is nothing to say.
 						if (cause instanceof lib.TokenRefreshError || cause instanceof lib.TokenInvalidError)
@@ -423,8 +444,9 @@ class Account {
 		if (!returning) {
 			// Signed out in another tab while this one is still picking them up.
 			window.addEventListener('storage', ({ key }) => {
-				if (key === KEY && this.whose && !this.did) this.#gone(this.whose);
+				if (key === KEY && this.whose && (!this.did || this.#standIn)) this.#gone(this.whose);
 			});
+			this.#goBy(kept!);
 			return this.#resume(kept!);
 		}
 		try {
@@ -444,7 +466,9 @@ class Account {
 			} else {
 				this.#use(result.session, SCOPE, asked);
 				await this.#pickUpGroup(client, result.session.did);
-				this.arrived = true;
+				// Someone signed in already who went for their scores has been told where they
+				// stand, and is back on the page that shows them.
+				this.arrived = !(asked.scores && kept?.did === result.session.did);
 			}
 			await goto(backTo(result.state), { replaceState: true });
 		} catch (e) {
@@ -462,6 +486,35 @@ class Account {
 				await goto(backTo(state), { replaceState: true });
 			}
 		}
+	}
+
+	/**
+	 * Take them as signed in at once, on the sign-in this browser keeps
+	 * (./kept-sign-in.ts). What it kept of the rooms can show from here, and
+	 * what is asked of their server waits for `#resume` to pick the session up.
+	 */
+	#goBy(kept: Kept) {
+		const standIn = new KeptSignIn(kept.did);
+		this.#standIn = standIn;
+		this.#use(standIn.asSession(), kept.scope);
+		reached('Sign-in: taken as this browser kept it');
+	}
+
+	/**
+	 * Stop going by the kept sign-in, which could not be picked up: they show
+	 * as signed out, and what waited for the session fails. The sign-in stays
+	 * kept, and so does what the browser kept of the rooms.
+	 */
+	#standDown() {
+		const standIn = this.#standIn;
+		if (!standIn) return;
+		this.#standIn = null;
+		standIn.fail(new Error('The sign-in could not be picked up'));
+		this.session = null;
+		this.did = null;
+		this.status = 'out';
+		this.stale = false;
+		this.#clearAllowed();
 	}
 
 	/**
@@ -489,7 +542,8 @@ class Account {
 				return;
 			}
 			this.#tries += 1;
-			if (this.#tries > PATIENCE && this.status === 'starting') {
+			if (this.#tries > PATIENCE && (this.status === 'starting' || this.#standIn)) {
+				this.#standDown();
 				this.status = 'out';
 				this.error =
 					'Your sign-in could not be picked up just now. The site is still trying, or you can sign in again.';
@@ -500,7 +554,16 @@ class Account {
 		// Renewing it can put it back in the browser after another tab has taken it out.
 		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
-		this.#use(session, kept.scope);
+		reached('Sign-in: picked up');
+		const standIn = this.#standIn;
+		if (standIn) {
+			// The page has gone by it since it opened: what waited for the session goes ahead.
+			this.#standIn = null;
+			standIn.arrive(session);
+			this.#arrivals++;
+		} else {
+			this.#use(session, kept.scope);
+		}
 		await this.#pickUpGroup(client, session.did);
 	}
 
@@ -509,6 +572,7 @@ class Account {
 		const now = readKept()?.did ?? null;
 		if (now === did) return false;
 		this.whose = now;
+		this.#standDown();
 		if (this.status === 'starting') this.status = 'out';
 		return true;
 	}
@@ -540,18 +604,19 @@ class Account {
 		this.following = 'unknown';
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
-		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		this.readingLabelPrefs = 'unknown';
+		this.readingScores = 'unknown';
 		this.photos = 'unknown';
 	}
 
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		countWrites(session);
 		this.session = session;
 		this.did = session.did;
 		this.whose = session.did;
@@ -574,12 +639,12 @@ class Account {
 				this.following = allowed(grantsFollowing(info.scope), asked.follow);
 				this.declaring = allowed(grantsDeclaring(info.scope), asked.declare);
 				this.announcing = allowed(grantsAnnouncing(info.scope), asked.announce);
-				this.notifying = allowed(grantsNotifying(info.scope), asked.notify);
 				this.optingOut = allowed(grantsOptingOut(info.scope), asked.optout);
 				this.pushing = allowed(grantsPushing(info.scope), asked.push);
 				this.filing = allowed(grantsFiling(info.scope), asked.file);
 				this.readingMutes = allowed(grantsReadingMutes(info.scope), asked.mutes);
 				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
+				this.readingScores = allowed(grantsReadingScores(info.scope), asked.scores);
 				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
 			},
 			() => {}
@@ -640,6 +705,7 @@ class Account {
 
 	#useGroup(session: OAuthSession, by: string) {
 		const held = readAsGroup();
+		countWrites(session);
 		this.groupSession = session;
 		this.groupScope = held?.by === by ? held.scope : '';
 		writeAsGroup({ by, scope: this.groupScope });
@@ -698,6 +764,9 @@ class Account {
 	async #forget(ending: OAuthSession | null = null) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		// Whatever waited for a session still being picked up has nothing to wait for.
+		this.#standIn?.fail(new Error('Signed out'));
+		this.#standIn = null;
 		const loaded = this.#client;
 		const group = this.groupSession;
 		// The library's client goes with whoever was signed in: an answer still on its way to it
@@ -754,7 +823,7 @@ class Account {
 
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
-	 * a DID, or their server's address, asking for the Bluesky parts in
+	 * a DID, or their server's address, asking for what is in
 	 * `choices` as well as SCOPES. The page comes back to /oauth/callback, then
 	 * to where they were.
 	 */
@@ -771,7 +840,8 @@ class Account {
 	signInAgain() {
 		const who = this.handle ?? this.did;
 		if (!who) return;
-		const kept = (Object.keys(MORE) as More[]).filter((one) => this.#has(one));
+		// Every sign-in asks for their scores, and a trip marked as for those isn't greeted (start).
+		const kept = (Object.keys(MORE) as More[]).filter((one) => one !== 'scores' && this.#has(one));
 		for (const one of Object.keys(MORE) as More[]) asking(MORE[one].key, kept.includes(one));
 		return this.#go(who, { scope: this.#scopeOf(kept) });
 	}
@@ -808,10 +878,6 @@ class Account {
 		return this.#allow('announce');
 	}
 
-	allowNotifying() {
-		return this.#allow('notify');
-	}
-
 	#allow(more: More) {
 		const who = this.handle ?? this.did;
 		if (!who) return;
@@ -826,12 +892,12 @@ class Account {
 			follow: this.following,
 			declare: this.declaring,
 			announce: this.announcing,
-			notify: this.notifying,
 			optout: this.optingOut,
 			push: this.pushing,
 			file: this.filing,
 			mutes: this.readingMutes,
 			labels: this.readingLabelPrefs,
+			scores: this.readingScores,
 			photos: this.photos
 		}[more];
 		return state === 'yes';
@@ -857,6 +923,10 @@ class Account {
 		return this.#allow('labels');
 	}
 
+	allowReadingScores() {
+		return this.#allow('scores');
+	}
+
 	allowPhotos() {
 		return this.#allow('photos');
 	}
@@ -873,9 +943,7 @@ class Account {
 
 	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
-		return [
-			...new Set([...SCOPES, ...WHOLE_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])
-		].join(' ');
+		return [...new Set([...SIGN_IN_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
 	}
 
 	/** The server refused that part: this sign-in may not after all. */
@@ -899,10 +967,6 @@ class Account {
 		this.announcing = 'no';
 	}
 
-	cannotNotify() {
-		this.notifying = 'no';
-	}
-
 	cannotOptOut() {
 		this.optingOut = 'no';
 	}
@@ -921,6 +985,10 @@ class Account {
 
 	cannotReadLabelPrefs() {
 		this.readingLabelPrefs = 'no';
+	}
+
+	cannotReadScores() {
+		this.readingScores = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

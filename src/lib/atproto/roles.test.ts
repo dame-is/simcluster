@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ROLE_MAX, rolesWorn } from './roles.ts';
+import { moderatorsAmong, ROLE_MAX, rolesWorn } from './roles.ts';
+
+it('finds the group’s admins and moderators among its members', () => {
+	expect(
+		moderatorsAmong([
+			{ did: 'did:plc:ada', roles: ['member', 'admin'] },
+			{ did: 'did:plc:bo', roles: ['member'] },
+			{ did: 'did:plc:cy', roles: ['moderator'] },
+			{ did: 'did:plc:di', roles: ['member', 'moderator-to-be', 'guest'] },
+			{ did: 'did:plc:eve', roles: [] }
+		])
+	).toEqual(['did:plc:ada', 'did:plc:cy']);
+});
 
 describe('rolesWorn', () => {
 	it('leaves out the role every member holds, and keeps the host’s order', () => {

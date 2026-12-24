@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Score } from '#lib/data/types.ts';
-import { bestFor, GAME_IDS, GAMES, leaderboard, showScore, standings } from './board.ts';
+import {
+	bestFor,
+	GAME_IDS,
+	GAMES,
+	leaderboard,
+	showScore,
+	standings,
+	type OtherBoard
+} from './board.ts';
 
 const score = (id: string, game: Score['game'], who: string, value: number, at = 0): Score => ({
 	id,
@@ -109,6 +117,29 @@ describe('standings', () => {
 	it('stops at the limit, and is empty with no scores', () => {
 		expect(standings(scores, 0, 2)).toHaveLength(2);
 		expect(standings([])).toEqual([]);
+	});
+
+	describe('with a game made elsewhere', () => {
+		const board = (...times: [who: string, value: number, at?: number][]): OtherBoard => ({
+			game: 'cube',
+			better: 'lower',
+			scores: times.map(([who, value, at = 0]) => ({ value, at, by: { id: who, name: who } }))
+		});
+
+		it('counts each of its boards, and the game once', () => {
+			const others = [board(['b', 500], ['b', 300], ['a', 400]), board(['b', 900], ['e', 950])];
+			const table = standings([score('1', 'circle', 'a', 90)], 0, 10, others);
+			expect(table.map((row) => [row.by.id, row.medals, row.played])).toEqual([
+				['b', [2, 0, 0], 1],
+				['a', [1, 1, 0], 2],
+				['e', [0, 1, 0], 1]
+			]);
+		});
+
+		it('counts the same stretch of time there', () => {
+			const others = [board(['a', 100, 100], ['b', 200, 900])];
+			expect(standings([], 500, 10, others).map((row) => row.by.id)).toEqual(['b']);
+		});
 	});
 });
 

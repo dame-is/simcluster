@@ -111,7 +111,13 @@ As it answered in testing (with the sample shortened):
 }
 ```
 
-`fresh` is false when the consumer's heartbeat is more than three minutes old; the site should then say the number is stale rather than show a quiet cluster. The chart of the pulse over time is `activity`.
+`fresh` is false, and the site should then say the number is stale rather than show a quiet cluster, when any of these is so:
+
+- the consumer's heartbeat is more than three minutes old;
+- its stream has brought no record from anyone for five minutes. Between 19 and 22 December 2026 the longest the whole cluster went without one was 2 minutes 35 seconds;
+- one of its lanes is more than an hour behind (`seen_us`), so the accounts on it aren't counted. A lane with nothing new looks the same as one that has stopped until its next record, and in the same four days the longest a lane went without one was 48 minutes. So a lane that stops can leave the count low for up to an hour before it is called stale.
+
+The chart of the pulse over time is `activity`.
 
 The Map's live layer sends `{"p_minutes": 30, "p_sample": 0}` when it opens and once a minute while it is open and the page is in view. The Map opens on the live layer, so every visit to `/map` makes this call, from the browser, with the publishable key; until then only a visitor who chose the layer did. Leaving the layer, or hiding the page, stops the calls. It shows `active` of `members` and the count for each community, greys the number and says "stale" when `fresh` is false, and keeps the last answer if a later call fails. During testing on 20 December 2026 it read between 181 and 189 active of 536.
 
@@ -147,6 +153,8 @@ All of it lives in the same Supabase project as the site's other tables, so it s
 **A week behind it at the start, and partly.** The first run reads the last 7 days of posts, reposts, likes, follows and blocks from each account's own server. Other Bluesky collections, and other apps' if any are in the list, aren't read back, so `daily_records` for those days has posts, reposts, likes, follows and blocks only. `activity` starts 36 hours before the first run, from what Jetstream still has, and there is nothing before that.
 
 **Gaps.** Jetstream keeps about 36 hours. If the consumer is down for longer, the stretch it couldn't replay goes in `outages`, once for each of the consumer's lanes, and has no activity samples. Follows and blocks made or undone during it are found by the next daily read of every account's follows and blocks (from 04:00 UTC): one made in the gap is stored at its own time, one undone in the gap at the time the read noticed.
+
+**A stream that stops while the consumer runs.** From 22:46 UTC on 22 December 2026 the consumer stored nothing from the stream, though it was running and its heartbeat was fresh, and the Map said 0 members were active while its own lines, which come from Jetstream in the browser, went on being drawn. Bluesky's us-east Jetstream had stopped for about four minutes. When it came back, a replay from before the stop ended at 22:51 with the socket still open, and it was still doing so 11 hours later, while us-west replayed the whole stretch in under a minute. The consumer reopened a silent lane on the same host, each try brought one record it already had, and that counted as the host working, so it never went to us-west. A lane now leaves a silent host for the other at once: after half a minute if it is well behind, since a replay doesn't pause, and after ten minutes if it had caught up. It also no longer waits for a dead socket to say it has closed. Tried against the two real hosts from that same cursor on 23 December: all four lanes left us-east and had caught up in 85 seconds. The site didn't call that 0 stale, because `fresh` in the pulse looked only at the heartbeat; it now looks at the stream as well. `fresh` in Crossings' `crossings_board()` still looks only at the heartbeat.
 
 **Accounts Bluesky's Jetstream leaves out.** The consumer hears only what Bluesky's two hosts send, and on 21 December 2026 they sent nothing from two of the 537 accounts, though both were active (`docs/feed.md` has what was found). What the consumer has of their posts, likes and reposts ends with the first run, on 20 December, and so do the counts made from them. Their follows and blocks still come with the daily read. Nothing here notices when an account goes missing like this.
 

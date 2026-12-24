@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A line of chat, in one room's channel. */
+/** A line of chat, in one room's channel, with any pictures that go with it. */
 type Main = {
 	$type: 'net.simcluster.message';
 	text: string;
@@ -41,12 +41,22 @@ type Main = {
 	 * The line this one replies to, as a space record URI (net.simcluster.message), in the same channel. Left out, it replies to nothing.
 	 */
 	parent?: l.AtUriString;
+
+	/**
+	 * Pictures that go with the line, in the order they are shown. A line may be pictures alone, with `text` empty.
+	 */
+	images?: Image[];
+
+	/**
+	 * Content warnings its writer put on its pictures, as atproto self-labels: an object of the type com.atproto.label.defs#selfLabels, as a Bluesky post carries. It means nothing on a line with no pictures.
+	 */
+	labels?: l.LexMap;
 	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** A line of chat, in one room's channel. */
+/** A line of chat, in one room's channel, with any pictures that go with it. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
@@ -76,6 +86,10 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 			}>({ maxLength: 64 })
 		),
 		parent: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'at-uri' })),
+		images: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Image>((() => image) as any), { maxLength: 4 })
+		),
+		labels: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.lexMap()),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -99,3 +113,47 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+/** A picture with a line of chat. The picture itself is a blob in its writer's repo, which only members of the space can fetch. */
+type Image = {
+	$type?: 'net.simcluster.message#image';
+	image: l.BlobRef;
+
+	/**
+	 * What the picture shows, for anyone who can't see it.
+	 */
+	alt?: string;
+	aspectRatio: AspectRatio;
+};
+
+export type { Image };
+
+/** A picture with a line of chat. The picture itself is a blob in its writer's repo, which only members of the space can fetch. */
+const image = /*#__PURE__*/ l.typedObject<Image>(
+	$nsid,
+	'image',
+	/*#__PURE__*/ l.object({
+		image: /*#__PURE__*/ l.blob({ accept: ['image/*'], maxSize: 2000000 }),
+		alt: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ maxLength: 20000, maxGraphemes: 2000 })),
+		aspectRatio: /*#__PURE__*/ l.ref<AspectRatio>((() => aspectRatio) as any)
+	})
+);
+
+export { image };
+
+/** The picture's shape, so that room can be kept for it before it is fetched. Its size in pixels will do. */
+type AspectRatio = { $type?: 'net.simcluster.message#aspectRatio'; width: number; height: number };
+
+export type { AspectRatio };
+
+/** The picture's shape, so that room can be kept for it before it is fetched. Its size in pixels will do. */
+const aspectRatio = /*#__PURE__*/ l.typedObject<AspectRatio>(
+	$nsid,
+	'aspectRatio',
+	/*#__PURE__*/ l.object({
+		width: /*#__PURE__*/ l.integer({ minimum: 1 }),
+		height: /*#__PURE__*/ l.integer({ minimum: 1 })
+	})
+);
+
+export { aspectRatio };

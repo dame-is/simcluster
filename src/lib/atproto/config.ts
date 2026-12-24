@@ -54,7 +54,9 @@ export const COLLECTIONS = {
 	note: `${NS}.note`,
 	poll: `${NS}.poll`,
 	ballot: `${NS}.ballot`,
-	question: `${NS}.question`
+	question: `${NS}.question`,
+	/** A tape from the music board in Create, on the group's shelf. Added on 24 December 2026. */
+	tape: `${NS}.tape`
 } as const;
 
 /** The group's rooms space. */
@@ -203,14 +205,18 @@ export const MEMBERSHIP = 'org.atgrp.membership';
  * that person's roles allow. It is never part of a person's own sign-in.
  *
  * The moderation set covers labels in the meta and members spaces, putting a
- * member out, and the queue of reports. Labels in the rooms space and the
- * redth.at community are asked for by name, since it doesn't cover those.
+ * member out, and the queue of reports. Labels in the rooms space, the
+ * redth.at community, the Grain pool and the Rainshare board are asked for by
+ * name, since it doesn't cover those. Someone signed in as the group from
+ * before one of them was asked for signs in as it again the first time they
+ * hide something there (`readyFor` in ./moderation.svelte.ts).
  */
 export const MODERATE_SCOPES: string[] = [
 	'atproto',
 	'include:org.atgrp.authModerate',
-	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&collection=${LABEL}`,
-	`space:${REDTHAT.type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+	...[ROOMS_TYPE, REDTHAT.type, GRAIN.type, RAINSHARE.type].map(
+		(type) => `space:${type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+	)
 ];
 
 /** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
@@ -263,8 +269,8 @@ export const NEEDED_SPACES: { type: string; collections: string[] }[] = [
  *   not look the lexicon up to know what it is granting.
  * - Making any space needs `manage=create`, which the settings space has.
  *   With no `authority` it means their own spaces only.
- * - `blob:image/*` is for the pictures in a redth.at post or comment, and in
- *   an album.
+ * - `blob:image/*` is for the pictures in a redth.at post or comment, in an
+ *   album, and with a line of chat.
  *
  * The optional permissions below are never in it. Liking, following and
  * posting have a box on the sign-in screen; the rest, and any left unticked,
@@ -295,11 +301,93 @@ export const WHOLE_SCOPES: string[] = [
 	`rpc:${WHOLE_METHOD}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 ];
 
-/** What every sign-in asks for. */
-export const SCOPE = [...SCOPES, ...WHOLE_SCOPES].join(' ');
+/**
+ * The labeler that gives out the simcluster and simfriends labels, and its
+ * method for how far an account is from each (src/lib/closeness). The
+ * labeler tells a person about themselves only, so the question goes through
+ * their own server, signed as them.
+ */
+export const LABELER = {
+	did: 'did:plc:oz2totnf4oo4sj3n7yxvot57',
+	handle: 'mods.ver.ooo'
+} as const;
+export const LABELER_AUDIENCE = `${LABELER.did}#atproto_labeler`;
+export const SCORES_METHOD = 'ooo.ver.mods.temp.getScores';
+
+/**
+ * Asking the labeler for the person's own scores. Like WHOLE_SCOPES, every
+ * sign-in asks for this and none needs it, so it is not in SCOPES and adding
+ * it sent nobody back to sign in again. Someone who signed in before it was
+ * asked for can allow it on the Group page.
+ */
+export const SCORE_SCOPES: string[] = [
+	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
+];
+
+/**
+ * Push notifications (src/lib/push, docs/push.md): short-lived tokens from
+ * their server for the push service, for two things only. One shows that a
+ * device, or a request for Bluesky messages, is theirs; the other asks for
+ * the people a line of theirs mentions or answers to be told.
+ *
+ * Every sign-in asks for these too, and none needs them. The second is only
+ * any use when the person writing has allowed it, and it is the person they
+ * mention who misses out, so waiting for each writer to find the button
+ * under Settings meant that nobody was told.
+ */
+export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
+	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
+);
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
 const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
+
+/**
+ * The accounts someone mutes, and the lists they mute everyone on, read as
+ * them through their server. Both are about the person alone, so asking tells
+ * Bluesky nothing about who is in the rooms.
+ */
+export const MUTE_METHODS = {
+	accounts: 'app.bsky.graph.getMutes',
+	lists: 'app.bsky.graph.getListMutes'
+} as const;
+
+/**
+ * Hiding the people someone mutes on Bluesky from them in the rooms
+ * (src/lib/blocks). Mutes are private, so they can only be read as the
+ * person; blocks are public records and need nothing.
+ *
+ * Hiding them is how the rooms start out, so every sign-in asks for this,
+ * and none needs it. Someone who signed in before it was asked for can allow
+ * it on Blocks and mutes, under Settings.
+ */
+export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
+
+/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
+export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
+
+/**
+ * Doing the same here with pictures under a warning as the person has chosen
+ * on Bluesky (src/lib/labels). Bluesky has no way to ask for less than all
+ * their settings, so the site keeps the choices about warnings and drops the
+ * rest.
+ *
+ * Every sign-in asks for this too, and none needs it: without it, everything
+ * with a warning is covered. Someone who signed in before it was asked for
+ * can allow it on Content warnings, under Settings.
+ */
+export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
+
+/** What every sign-in asks for. */
+export const SIGN_IN_SCOPES: string[] = [
+	...SCOPES,
+	...WHOLE_SCOPES,
+	...SCORE_SCOPES,
+	...PUSH_SCOPES,
+	...MUTE_SCOPES,
+	...LABEL_PREFS_SCOPES
+];
+export const SCOPE = SIGN_IN_SCOPES.join(' ');
 
 /**
  * Liking and reposting from the Feed. The two AppView methods come with it so
@@ -320,35 +408,6 @@ export const FOLLOW_SCOPES: string[] = [
 	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
 	...Object.values(BSKY_METHODS).map(appview)
 ];
-
-/**
- * The accounts someone mutes, and the lists they mute everyone on, read as
- * them through their server. Both are about the person alone, so asking tells
- * Bluesky nothing about who is in the rooms.
- */
-export const MUTE_METHODS = {
-	accounts: 'app.bsky.graph.getMutes',
-	lists: 'app.bsky.graph.getListMutes'
-} as const;
-
-/**
- * Hiding the people someone mutes on Bluesky from them in the rooms
- * (src/lib/blocks). Mutes are private, so they can only be read as the
- * person; blocks are public records and need nothing. Asked for by Blocks and
- * mutes, under Settings.
- */
-export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
-
-/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
-export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
-
-/**
- * Doing the same here with pictures under a warning as the person has chosen
- * on Bluesky (src/lib/labels). Asked for by Content warnings, under Settings.
- * Bluesky has no way to ask for less than all their settings, so the site
- * keeps the choices about warnings and drops the rest.
- */
-export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
 /**
  * Posting to Bluesky (src/lib/bluesky/): making posts and replies, editing
@@ -406,24 +465,6 @@ export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [
 export const ANNOUNCE_SCOPES: string[] = [`repo:${ANNOUNCEMENT}?action=create&action=delete`];
 
 /**
- * Reading the person's Bluesky notifications, through their server. Asked for
- * by the Bluesky part of the notifications panel. It only reads: nothing is
- * marked as seen on Bluesky, so the Bluesky app's own count is untouched.
- */
-export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
-export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
-
-/**
- * Push notifications (src/lib/push, docs/push.md): short-lived tokens from
- * their server for the push service, for two things only. One shows that a
- * device is theirs; the other asks for the people a line of theirs mentions
- * or answers to be told. Asked for by Notifications, under Settings.
- */
-export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
-	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
-);
-
-/**
  * Filing an issue on the site's repository on Tangled
  * (src/lib/forge/file.ts). Asked for the first time someone files one.
  *
@@ -456,20 +497,15 @@ export const PHOTO_SCOPES: string[] = [GROUP_SPACES, 'blob:image/*'];
  */
 export const ALL_SCOPE = [
 	...new Set([
-		...SCOPES,
-		...WHOLE_SCOPES,
+		...SIGN_IN_SCOPES,
 		...REACT_SCOPES,
 		...FOLLOW_SCOPES,
 		...POST_SCOPES,
 		...DECLARE_SCOPES,
 		...ANNOUNCE_SCOPES,
-		...NOTIFY_SCOPES,
 		...OPTOUT_SCOPES,
-		...PUSH_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-		...MUTE_SCOPES,
-		...LABEL_PREFS_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

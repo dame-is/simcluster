@@ -13,11 +13,15 @@
 	import { completeMention, MAX_GRAPHEMES, partialMention, runs } from './richtext.ts';
 
 	/**
-	 * One post's editor. What is written is marked as it will be in the post
-	 * (mentions, links, tags) and counted as Bluesky counts it. Typing @ and a
-	 * few letters lists accounts to mention. Pictures come from the button,
+	 * One post's editor: a box with the words at its head, the pictures and
+	 * the card or embedded record under them, and a strip of tools at its
+	 * foot, so a post is one thing to look at and a thread is a row of them.
+	 * What is written is marked as it will be in the post (mentions, links,
+	 * tags) and counted as Bluesky counts it. Typing @ and a few letters
+	 * lists accounts to mention. Pictures come from the button in the strip,
 	 * or are pasted or dropped in. The first link gets a card, or embeds the
-	 * post, feed, list or starter pack it points to.
+	 * post, feed, list or starter pack it points to. What the box has to say
+	 * about any of that goes under it.
 	 *
 	 * In an edit only the words and the pictures' descriptions can change, so
 	 * there is no picture button and nothing new is embedded.
@@ -260,6 +264,13 @@
 		post.target?.kind === 'card' && (post.pictures.length > 0 || post.preparing > 0)
 	);
 	const firstLink = $derived(post.spans.some((span) => span.kind === 'link'));
+	const embedding = $derived(
+		!!preview && !cardHidden && (preview.status === 'loading' || !!preview.got)
+	);
+	/** Whether the box holds anything under the words. */
+	const attached = $derived(
+		post.pictures.length > 0 || post.preparing > 0 || !!post.quote || embedding
+	);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -272,20 +283,9 @@
 	}}
 	{ondrop}
 >
-	{#if count > 1}
-		<div class="post-head">
-			<span class="mono small muted">{index + 1}/{count}</span>
-			{#if onremove}
-				<button class="link-btn small" type="button" {disabled} onclick={onremove}>
-					Take out<span class="sr-only"> {which}</span>
-				</button>
-			{/if}
-		</div>
-	{/if}
-
 	<div class="editor">
 		<div class="scroller" bind:this={scroller} {@attach fades}>
-			<div class="stack" data-later={index > 0 || undefined}>
+			<div class="stack" data-short={index > 0 || attached || undefined}>
 				<div class="mirror" aria-hidden="true">
 					{#each pieces as piece, i (i)}
 						{#if piece.span}
@@ -367,6 +367,138 @@
 				</li>
 			{/each}
 		</ul>
+
+		{#if attached}
+			<div class="attached">
+				<Pictures {post} {editing} {disabled} />
+
+				{#if post.quote}
+					<Embedded
+						record={post.quote}
+						onremove={disabled ? undefined : () => (post.quote = null)}
+						removeLabel="Stop quoting this post"
+					/>
+				{/if}
+
+				{#if preview && embedding}
+					{#if preview.got}
+						{const linkUri = $derived(preview.uri)}
+						<Embedded
+							card={preview.got.kind === 'card' ? preview.got.card : null}
+							record={preview.got.kind === 'record' ? preview.got.record : null}
+							onremove={disabled ? undefined : () => post.dismissed.add(linkUri)}
+							removeLabel={preview.got.kind === 'card' ? 'Take the card away' : 'Don’t embed this'}
+						/>
+					{:else}
+						<div class="loading" aria-live="polite">
+							<span class="small muted">
+								{post.target?.kind === 'record'
+									? 'Finding what the link points to…'
+									: `Making a card for ${hostOf(preview.uri)}…`}
+							</span>
+						</div>
+					{/if}
+				{/if}
+			</div>
+		{/if}
+
+		<!-- A press on the strip beside its buttons goes to the words, like one anywhere else in the box. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			class="tools"
+			onclick={(event) => {
+				if (!(event.target as Element).closest('button')) field?.focus();
+			}}
+		>
+			{#if !editing}
+				<input
+					class="sr-only"
+					type="file"
+					accept="image/*"
+					multiple
+					tabindex="-1"
+					bind:this={picker}
+					onchange={(event) => {
+						const files = [...(event.currentTarget.files ?? [])];
+						event.currentTarget.value = '';
+						void addPictures(files);
+					}}
+				/>
+				<button
+					class="btn tool"
+					data-kind="quiet"
+					data-size="small"
+					type="button"
+					disabled={!canAdd}
+					title={post.room > 0 ? 'Add pictures' : 'A post can have 4 pictures'}
+					onclick={() => picker?.click()}
+				>
+					<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+						<rect
+							x="2.5"
+							y="3.5"
+							width="15"
+							height="13"
+							rx="2"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+						/>
+						<circle cx="7.2" cy="8" r="1.5" fill="currentColor" />
+						<path
+							d="m3 15 4.5-4.5 3 3 2.5-2.5 4 4"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+						/>
+					</svg>
+					<span class="sr-only">Add pictures{count > 1 ? ` to ${which}` : ''}</span>
+				</button>
+			{/if}
+
+			<span class="spacer"></span>
+
+			{#if onremove}
+				<button
+					class="btn out"
+					data-kind="quiet"
+					data-size="small"
+					type="button"
+					{disabled}
+					onclick={onremove}
+				>
+					Take out<span class="sr-only"> {which}</span>
+				</button>
+			{/if}
+
+			<span
+				id="{uid}-count"
+				class="count mono"
+				data-over={post.prepared.over || undefined}
+				data-near={(!post.prepared.over && left <= 20) || undefined}
+				title="Counted as Bluesky counts it: a link counts as its short form"
+			>
+				<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+					<circle class="track" cx="10" cy="10" r="8" />
+					<circle
+						class="fill"
+						cx="10"
+						cy="10"
+						r="8"
+						pathLength="100"
+						stroke-dasharray="{ring * 100} 100"
+					/>
+				</svg>
+				{#if post.prepared.over && post.prepared.graphemes <= MAX_GRAPHEMES}
+					Too long to post
+				{:else if post.prepared.over}
+					{-left} over
+				{:else}
+					{post.prepared.graphemes}/{MAX_GRAPHEMES}
+				{/if}
+				<span class="sr-only">characters</span>
+			</span>
+		</div>
 	</div>
 
 	{#if missing.length}
@@ -380,35 +512,10 @@
 		</p>
 	{/if}
 
-	<Pictures {post} {editing} {disabled} />
 	{#if pictureNote}<p class="problem small" role="alert">{pictureNote}</p>{/if}
 
-	{#if post.quote}
-		<Embedded
-			record={post.quote}
-			onremove={disabled ? undefined : () => (post.quote = null)}
-			removeLabel="Stop quoting this post"
-		/>
-	{/if}
-
 	{#if preview && !cardHidden}
-		{#if preview.status === 'loading'}
-			<div class="loading" aria-live="polite">
-				<span class="small muted">
-					{post.target?.kind === 'record'
-						? 'Finding what the link points to…'
-						: `Making a card for ${hostOf(preview.uri)}…`}
-				</span>
-			</div>
-		{:else if preview.got}
-			{const linkUri = $derived(preview.uri)}
-			<Embedded
-				card={preview.got.kind === 'card' ? preview.got.card : null}
-				record={preview.got.kind === 'record' ? preview.got.record : null}
-				onremove={disabled ? undefined : () => post.dismissed.add(linkUri)}
-				removeLabel={preview.got.kind === 'card' ? 'Take the card away' : 'Don’t embed this'}
-			/>
-		{:else}
+		{#if preview.status === 'none'}
 			<p class="note small">
 				{post.target?.kind === 'record'
 					? 'What the link points to could not be found, so it will be posted as a plain link.'
@@ -424,126 +531,40 @@
 			Show the card for the link again
 		</button>
 	{/if}
-
-	<div class="tools">
-		{#if !editing}
-			<input
-				class="sr-only"
-				type="file"
-				accept="image/*"
-				multiple
-				tabindex="-1"
-				bind:this={picker}
-				onchange={(event) => {
-					const files = [...(event.currentTarget.files ?? [])];
-					event.currentTarget.value = '';
-					void addPictures(files);
-				}}
-			/>
-			<button
-				class="btn tool"
-				data-kind="quiet"
-				data-size="small"
-				type="button"
-				disabled={!canAdd}
-				title={post.room > 0 ? 'Add pictures' : 'A post can have 4 pictures'}
-				onclick={() => picker?.click()}
-			>
-				<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-					<rect
-						x="2.5"
-						y="3.5"
-						width="15"
-						height="13"
-						rx="2"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.4"
-					/>
-					<circle cx="7.2" cy="8" r="1.5" fill="currentColor" />
-					<path
-						d="m3 15 4.5-4.5 3 3 2.5-2.5 4 4"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.4"
-					/>
-				</svg>
-				<span class="tool-name">Pictures<span class="sr-only"> for {which}</span></span>
-			</button>
-		{/if}
-
-		<span class="spacer"></span>
-
-		<span
-			id="{uid}-count"
-			class="count mono"
-			data-over={post.prepared.over || undefined}
-			data-near={(!post.prepared.over && left <= 20) || undefined}
-			title="Counted as Bluesky counts it: a link counts as its short form"
-		>
-			<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-				<circle class="track" cx="10" cy="10" r="8" />
-				<circle
-					class="fill"
-					cx="10"
-					cy="10"
-					r="8"
-					pathLength="100"
-					stroke-dasharray="{ring * 100} 100"
-				/>
-			</svg>
-			{#if post.prepared.over && post.prepared.graphemes <= MAX_GRAPHEMES}
-				Too long to post
-			{:else if post.prepared.over}
-				{-left} over
-			{:else}
-				{post.prepared.graphemes}/{MAX_GRAPHEMES}
-			{/if}
-			<span class="sr-only">characters</span>
-		</span>
-	</div>
 </div>
 
 <style>
 	.post {
-		position: relative;
 		display: grid;
-		gap: 10px;
-		border-radius: var(--radius-card);
-	}
-
-	.post[data-dragging] {
-		outline: 2px dashed var(--text-accent);
-		outline-offset: 6px;
-	}
-
-	.post-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
 		gap: 8px;
-		margin-bottom: -4px;
 	}
 
 	/*
-	 * The field and the text behind it. The textarea is see-through, over a
-	 * copy of its text set the same way, in which the mentions, links and
-	 * tags are marked. The copy also gives the field its height, so it grows
-	 * as it is written in.
+	 * The box: the words, then what goes under them in the post, then the
+	 * tools. It has the edge and the focus ring that a field has, round all of
+	 * it.
 	 */
 	.editor {
 		position: relative;
+		min-width: 0;
 		background: var(--bg-primary);
 		border: var(--edge) solid var(--border-medium);
-		border-radius: var(--radius-control);
+		border-radius: var(--radius-card);
 	}
 
-	.editor:hover {
-		border-color: var(--border-strong);
+	@media (hover: hover) {
+		.editor:hover {
+			border-color: var(--border-strong);
+		}
 	}
 
 	.editor:has(.input:focus-visible) {
 		outline: 2px solid var(--text-accent);
+		outline-offset: 2px;
+	}
+
+	.post[data-dragging] .editor {
+		outline: 2px dashed var(--text-accent);
 		outline-offset: 2px;
 	}
 
@@ -553,22 +574,29 @@
 		overscroll-behavior: contain;
 	}
 
+	/*
+	 * The field and the text behind it. The textarea is see-through, over a
+	 * copy of its text set the same way, in which the mentions, links and
+	 * tags are marked. The copy also gives the field its height, so it grows
+	 * as it is written in.
+	 */
 	.stack {
 		position: relative;
 		display: grid;
-		--lines: 5;
+		--lines: 4;
 	}
 
-	.stack[data-later] {
-		--lines: 3;
+	/* A later post of a thread, or one with something under its words, starts shorter. */
+	.stack[data-short] {
+		--lines: 2;
 	}
 
 	.mirror,
 	.input {
 		grid-area: 1 / 1;
-		min-height: calc(1.5em * var(--lines) + 24px);
+		min-height: calc(1.5em * var(--lines) + 16px);
 		margin: 0;
-		padding: 12px 14px;
+		padding: 12px 14px 4px;
 		font-size: 1.06rem;
 		line-height: 1.5;
 		white-space: pre-wrap;
@@ -684,6 +712,13 @@
 		color: var(--text-tertiary);
 	}
 
+	/* The pictures, and the card or the record embedded: under the words, as in the post. */
+	.attached {
+		display: grid;
+		gap: 10px;
+		padding: 8px 14px 4px;
+	}
+
 	.loading {
 		padding: 14px;
 		border: var(--edge) solid var(--border-medium);
@@ -713,17 +748,33 @@
 		text-decoration: underline;
 	}
 
+	/*
+	 * The strip at the foot of the box. The picture button sits so that its
+	 * drawing starts where the words do, and the count ends where they end.
+	 */
 	.tools {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		margin-top: -2px;
+		gap: 4px;
+		min-height: 42px;
+		padding: 2px 6px 6px;
+		cursor: text;
+	}
+
+	.tool,
+	.out {
+		color: var(--text-secondary);
+	}
+
+	.out {
+		font-weight: 500;
 	}
 
 	.tool {
-		gap: 6px;
-		padding-inline: 8px;
-		color: var(--text-secondary);
+		flex: none;
+		width: 34px;
+		min-height: 34px;
+		padding: 0;
 	}
 
 	.spacer {
@@ -734,12 +785,16 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		margin: 0 8px 0 6px;
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: default;
 	}
 
 	.count svg {
+		flex: none;
 		rotate: -90deg;
 	}
 
@@ -782,15 +837,30 @@
 		}
 
 		.stack {
-			--lines: 4;
+			--lines: 3;
 		}
 
-		.stack[data-later] {
-			--lines: 3;
+		.stack[data-short] {
+			--lines: 2;
 		}
 
 		.scroller {
 			max-height: 36dvh;
+		}
+
+		.tools {
+			min-height: 44px;
+			padding: 0 4px 4px;
+		}
+
+		/* A finger's width, and the drawing still starts where the words do. */
+		.tool {
+			width: 40px;
+			min-height: 40px;
+		}
+
+		.count {
+			margin-right: 10px;
 		}
 	}
 </style>

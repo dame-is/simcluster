@@ -55,17 +55,18 @@ async function answer<T>(nsid: string, res: Response): Promise<T> {
 export async function own<T>(
 	session: Fetcher,
 	nsid: string,
-	options: { query?: Query; body?: unknown; proxy?: string } = {}
+	options: { query?: Query; body?: unknown; proxy?: string; signal?: AbortSignal } = {}
 ): Promise<T> {
 	const headers: Record<string, string> = {};
 	if (options.proxy) headers['atproto-proxy'] = options.proxy;
 	const init: RequestInit =
 		options.body === undefined
-			? { method: 'GET', headers }
+			? { method: 'GET', headers, signal: options.signal }
 			: {
 					method: 'POST',
 					headers: { ...headers, 'content-type': 'application/json' },
-					body: JSON.stringify(options.body)
+					body: JSON.stringify(options.body),
+					signal: options.signal
 				};
 	const res = await session.fetchHandler(`/xrpc/${nsid}${search(options.query)}`, init);
 	return answer<T>(nsid, res);

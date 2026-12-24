@@ -10,15 +10,21 @@
  * from the last visit, when it has that, and otherwise on what the host has
  * of the whole space (./whole.ts), and whole (./opening.svelte.ts).
  *
- * What each space's records mean, and writing them, is each one's own.
+ * What each space's records mean, and writing them, is each one's own. The
+ * group's labels are the same in all of them, so writing those is here.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { l } from '@atproto/lex-schema';
+import { clock } from '#lib/data/clock.svelte.ts';
+import { keyOf, parseIn } from './addresses.ts';
+import { GROUP, LABEL } from './config.ts';
 import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
+import { labelsOf } from './labels.ts';
 import { didResolver } from './resolver.ts';
+import { warmServers } from './servers.ts';
 import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 
@@ -33,6 +39,8 @@ export { codeOf };
 export type PoolStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
 const EVERY_MS = 20_000;
+/** How long a label written from here is kept over what a pull says. */
+const PENDING_MS = 40_000;
 const BACKOFF_MS = 90_000;
 
 /** The space's collections are left out: each room checks its records when they are read. */
@@ -74,6 +82,8 @@ export abstract class Pool {
 	protected readonly opening: Opening;
 	protected closed = false;
 
+	/** The group's labels written from here and not yet pulled back: kept over what a pull says until then. */
+	#pending = new Map<string, Copied | null>();
 	#copy: SpaceCopy;
 	#options: PoolOptions;
 	#running = false;
@@ -98,7 +108,7 @@ export abstract class Pool {
 			did: this.did,
 			name: options.name,
 			changed: (repo) => {
-				this.pulled(repo);
+				if (repo === GROUP.did) this.#reapply();
 				this.opening.changed();
 			},
 			missed: () => this.opening.changed()
@@ -106,11 +116,29 @@ export abstract class Pool {
 		this.recs = this.#copy.recs;
 	}
 
+	/** The group's labels in this space that still stand, as the rooms have theirs. */
+	labels = $derived.by(() => {
+		this.opening.watch();
+		return labelsOf(this.recs.values(), clock.now);
+	});
+
+	/**
+	 * The record at an address in this space, even if the group has hidden
+	 * it, for the back room. Nobody has checked what it says.
+	 */
+	peek(uri: string): Copied | null {
+		this.opening.watch();
+		const at = parseIn(this.#options.uri, uri);
+		return (at && this.recs.get(keyOf(at.repo, at.collection, at.rkey))) ?? null;
+	}
+
 	/** Begin reading. Each space does this at the end of its own constructor, once all of it is there. */
 	protected async start() {
 		document.addEventListener('visibilitychange', this.#onVisibility);
-		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
+		// The host is asked who has written at once, and its answer waits for this to be done: it
+		// takes the host a few trips to say, and what was kept is a while being read and drawn.
 		this.#running = true;
+		this.#copy.ask();
 		const kept = await this.#copy.restore();
 		this.#running = false;
 		if (this.closed) return;
@@ -136,9 +164,7 @@ export abstract class Pool {
 			(short) => {
 				const first = this.status === 'opening';
 				if (first && short.size) return;
-				for (const repo of new Set([...this.recs.values()].map((rec) => rec.repo))) {
-					this.pulled(repo);
-				}
+				this.#reapply();
 				this.noteWriters();
 				if (first) this.opening.from(() => this.#others(this.writers));
 				else this.opening.changed();
@@ -146,9 +172,46 @@ export abstract class Pool {
 		);
 	}
 
-	/** A repo's records have just been read: for a space that keeps something of its own over them. */
-	protected pulled(repo: string) {
-		void repo;
+	/** Put back what the group has just written, over a pull that hadn't got it yet. */
+	#reapply() {
+		for (const [key, rec] of this.#pending) this.#put(key, rec);
+	}
+
+	#put(key: string, rec: Copied | null) {
+		if (rec) this.recs.set(key, rec);
+		else this.recs.delete(key);
+	}
+
+	/**
+	 * Write one of the group's labels in the space (`record`), or delete it
+	 * (null), as the group: shown at once, and kept until a pull has it. If it
+	 * fails, what was there before comes back and the failure is passed on.
+	 * `send` makes the request, as the group (./moderation.svelte.ts).
+	 */
+	async asGroup(
+		rkey: string,
+		record: Record<string, unknown> | null,
+		send: () => Promise<unknown>
+	) {
+		const key = keyOf(GROUP.did, LABEL, rkey);
+		const before = this.recs.get(key) ?? null;
+		const rec = record && { repo: GROUP.did, collection: LABEL, rkey, value: record, cid: '' };
+		this.#pending.set(key, rec);
+		this.#put(key, rec);
+		this.opening.show();
+		try {
+			await send();
+			this.refresh();
+			// By then a pull has had it back from the group's repo, and it needn't be held over one.
+			setTimeout(() => {
+				if (this.#pending.get(key) === rec) this.#pending.delete(key);
+			}, PENDING_MS);
+		} catch (e) {
+			if (this.#pending.get(key) === rec) this.#pending.delete(key);
+			this.#put(key, before);
+			this.opening.show();
+			throw e;
+		}
 	}
 
 	/**
@@ -220,6 +283,8 @@ export abstract class Pool {
 				listed: (repos) => {
 					const who = repos.map(({ repo }) => repo).filter((repo) => repo !== this.#options.not);
 					if (this.status === 'opening') this.expected = who;
+					// Where their servers are is asked of the directory for all of them at once.
+					void warmServers(repos.map(({ repo }) => repo));
 					this.opening.begin(repos.length, this.#others(who));
 				},
 				tried: () => this.opening.step()

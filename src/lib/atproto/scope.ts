@@ -16,12 +16,13 @@ import {
 	GROUP,
 	GROUP_SPACES,
 	LABEL_PREFS_METHOD,
+	LABELER_AUDIENCE,
 	MUTE_METHODS,
 	NEEDED_SPACES,
-	NOTIFY_METHOD,
 	OPTOUT,
 	HOST_AUDIENCE,
 	SCOPES,
+	SCORES_METHOD,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE,
 	WHOLE_METHOD
@@ -107,9 +108,6 @@ export function grantsRpc(granted: string | null | undefined, nsid: string, aud:
 export const grantsAnnouncing = (granted: string | null | undefined) =>
 	grants(granted, 'create', ANNOUNCEMENT) && grants(granted, 'delete', ANNOUNCEMENT);
 
-export const grantsNotifying = (granted: string | null | undefined) =>
-	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
-
 export const grantsPushing = (granted: string | null | undefined) =>
 	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE) &&
 	grantsRpc(granted, RELAY_METHOD, PUSH_AUDIENCE);
@@ -119,6 +117,9 @@ export const grantsReadingMutes = (granted: string | null | undefined) =>
 
 export const grantsReadingLabelPrefs = (granted: string | null | undefined) =>
 	grantsRpc(granted, LABEL_PREFS_METHOD, APPVIEW_AUDIENCE);
+
+export const grantsReadingScores = (granted: string | null | undefined) =>
+	grantsRpc(granted, SCORES_METHOD, LABELER_AUDIENCE);
 
 export const grantsReadingWhole = (granted: string | null | undefined) =>
 	grantsRpc(granted, WHOLE_METHOD, HOST_AUDIENCE);
@@ -172,6 +173,18 @@ export function grantsSpace(
 	}
 	return false;
 }
+
+/**
+ * Whether a sign-in as the group was given anything in the group's spaces of
+ * this type, for telling one from before the site asked for that. It asks
+ * no more than that, since each host may write what it grants its own way:
+ * what this lets through, the host can still refuse.
+ */
+export const reachesSpace = (granted: string | null | undefined, type: string): boolean =>
+	(granted ?? '').split(/\s+/).some((scope) => {
+		const { resource, positional } = parse(scope);
+		return resource === 'space' && (positional === type || positional === '*');
+	});
 
 /** Whether `granted` lets a sign-in upload files of type `mime` (image/jpeg, say). */
 function grantsBlob(granted: string | null | undefined, mime: string): boolean {

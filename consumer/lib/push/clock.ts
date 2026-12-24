@@ -1,7 +1,8 @@
 /**
  * Push notifications, on the consumer's clock (docs/push.md): tying devices
- * to accounts, Bluesky from the cluster, announcements, and relays from the
- * rooms. consumer.ts has how often each runs.
+ * to accounts, Bluesky from the cluster, announcements, relays from the
+ * rooms, and which rooms have something new. consumer.ts has how often each
+ * runs.
  *
  * Like Crossings it is optional. Without 004_push.sql the functions are
  * missing, the Data API answers 404, and the clock says so once and asks
@@ -9,7 +10,15 @@
  * does nothing, since nothing it sent could be read.
  */
 
-import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from './names.ts';
+import {
+	atApple,
+	PUSH_AUDIENCE,
+	REGISTER_METHOD,
+	RELAY_METHOD,
+	digestEvery,
+	wanted,
+	type PushMessage
+} from './names.ts';
 import type { Log } from '../log.ts';
 import { getJson, pdsOf, REPO, sleep, type FetchJson } from '../net.ts';
 import { StoreError, type Store } from '../store.ts';
@@ -17,11 +26,16 @@ import { verifiedHandle, type HandleDeps } from './handles.ts';
 import {
 	ANNOUNCEMENT,
 	announcementMessage,
+	declared,
+	type Announcement,
+	digestPush,
 	eventMessage,
 	freshAnnouncements,
+	newsPush,
 	postUri,
 	relayMessage,
 	type EventRow,
+	type Missed,
 	type RelayRow
 } from './messages.ts';
 import { checkProof, signingKey, UNASKED, type Checked, type ProofOptions } from './proof.ts';
@@ -49,6 +63,8 @@ export const ASK_AGAIN_MS = 15_000;
  * enough to ask once more, since the page that sent it looks for half a minute.
  */
 export const PROOF_WAIT_MS = 20_000;
+/** How long before a push that its service couldn't take just then is tried again, once. */
+export const SEND_AGAIN_MS = 2000;
 /** The most relays held while their keys can't be asked for. */
 const MOST_HELD = 100;
 
@@ -56,6 +72,8 @@ export type PushOptions = {
 	vapid: VapidKeys | null;
 	subject: string;
 	announcers: readonly string[];
+	/** Told of each new announcement as it is sent, for Bluesky messages (../dm/clock.ts). */
+	announced?: (due: readonly Announcement[]) => Promise<unknown>;
 	plc: string;
 	appview: string;
 	get?: FetchJson;
@@ -153,16 +171,25 @@ export class PushClock {
 		}
 	}
 
-	async #send(subs: Subscription[], message: object, urgency: 'normal' | 'high' = 'normal') {
+	async #send(subs: Subscription[], message: PushMessage, urgency: 'normal' | 'high' = 'normal') {
 		const vapid = this.#options.vapid!;
-		const sent: Sent[] = await lanes(subs, (sub) =>
-			sendPush(sub, message, {
+		const post = (sub: Subscription) =>
+			sendPush(sub, atApple(sub.endpoint) ? declared(message) : message, {
 				keys: vapid,
 				subject: this.#options.subject,
 				urgency,
 				fetch: this.#options.fetch
-			})
+			});
+		const sent: Sent[] = await lanes(subs, post);
+		// No answer, a service in trouble or one that has had enough for now: worth one more try.
+		const again = sent.flatMap(({ ok, gone, status }, i) =>
+			!ok && !gone && (status === 0 || status === 429 || status >= 500) ? [i] : []
 		);
+		if (again.length) {
+			await sleep(SEND_AGAIN_MS);
+			const second = await lanes(again, (i) => post(subs[i]));
+			again.forEach((i, k) => (sent[i] = second[k]));
+		}
 		if (sent.length) {
 			await this.#store.rpc('push_results', {
 				p_results: sent.map(({ endpoint, ok, gone }) => ({ endpoint, ok, gone }))
@@ -183,7 +210,7 @@ export class PushClock {
 			);
 			const made = await Promise.all(
 				waiting.map(async ({ endpoint, proof, updated_at }) => {
-					const checked = await this.#check(proof, REGISTER_METHOD, now);
+					const checked = await this.check(proof, REGISTER_METHOD, now);
 					if (!('unasked' in checked)) return { endpoint, proof, ...checked };
 					// Left where it is for the next round, though not for ever.
 					if (now - Date.parse(updated_at) < PROOF_WAIT_MS) return null;
@@ -246,6 +273,9 @@ export class PushClock {
 				);
 				const due = fresh.filter((a) => claimed.has(`announcement:${a.uri}`));
 				if (!due.length) continue;
+				await this.#options.announced?.(due).catch((e) => {
+					this.#log.warn(`push: announcements not passed on: ${(e as Error)?.message ?? e}`);
+				});
 				const subs = await this.#store.selectAll<Subscription>(
 					'push_subscriptions?select=endpoint,p256dh,auth&kinds=cs.{announcements}'
 				);
@@ -270,7 +300,7 @@ export class PushClock {
 			const stale = waiting.length - fresh.length;
 			// All at once, so that one server slow to answer doesn't hold up the rest.
 			const proofs = [...new Set(fresh.map((r) => r.proof))];
-			const checks = await Promise.all(proofs.map((p) => this.#check(p, RELAY_METHOD, now)));
+			const checks = await Promise.all(proofs.map((p) => this.check(p, RELAY_METHOD, now)));
 			let n = 0;
 			let refused = 0;
 			let told = 0;
@@ -302,12 +332,10 @@ export class PushClock {
 			for (const { did, items } of due) {
 				try {
 					const handle = handles[writers.indexOf(did)];
-					const subs = await this.#store.selectAll<Subscription & { did: string }>(
-						`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
-					);
+					const subs = await this.#devicesOf(items.map((i) => i.to));
 					for (const item of items) {
 						const message = relayMessage(item, handle, now);
-						const theirs = subs.filter((s) => s.did === item.to);
+						const theirs = subs.filter((s) => s.did === item.to && wanted(s.kinds, item.why));
 						if (!message || !theirs.length) continue;
 						told++;
 						const sent = await this.#send(theirs, message, 'high');
@@ -330,11 +358,56 @@ export class PushClock {
 		});
 	}
 
+	/** People's devices, and what each wants. */
+	#devicesOf(dids: string[]) {
+		return this.#store.selectAll<Subscription & { did: string; kinds: string[] }>(
+			`push_subscriptions?select=endpoint,p256dh,auth,did,kinds&did=in.${quoted(dids)}`
+		);
+	}
+
+	/**
+	 * Rooms with something new, for the devices that want everything in them,
+	 * and digests. The database has when each is due.
+	 */
+	news(now = Date.now()) {
+		return this.#step(now, async () => {
+			const due = await this.#store
+				.rpc<({ did: string; rooms: string[] } & Missed)[] | null>('room_news_take', {
+					p_via: 'push'
+				})
+				.catch((e) => {
+					// Without 007 nobody can have asked for this, and the rest of the pushes go on.
+					if (e instanceof StoreError && e.status === 404) return null;
+					throw e;
+				});
+			if (!due?.length) return 0;
+			const subs = await this.#devicesOf(due.map((d) => d.did));
+			let n = 0;
+			for (const { did, ...missed } of due) {
+				for (const sub of subs.filter((s) => s.did === did)) {
+					const message =
+						missed.every === 'hour'
+							? newsPush(
+									missed.rooms.filter((room) => sub.kinds.includes(`room:${room}`)),
+									missed.about,
+									now
+								)
+							: digestEvery(sub.kinds) === missed.every
+								? digestPush(missed, now)
+								: null;
+					if (message) n += (await this.#send([sub], message)).filter((s) => s.ok).length;
+				}
+			}
+			this.#log.info(`push: what is new in the rooms, ${due.length} people told, ${n} sends taken`);
+			return n;
+		});
+	}
+
 	/**
 	 * Whose a proof is. When that takes longer than a round waits it counts as
 	 * not asked for yet, and the answer is there for a later round.
 	 */
-	async #check(token: string, method: string, now: number): Promise<Checked> {
+	async check(token: string, method: string, now: number): Promise<Checked> {
 		for (const [key, kept] of this.#proofs) if (kept.until <= now) this.#proofs.delete(key);
 		const key = `${method} ${token}`;
 		const kept = this.#proofs.get(key);

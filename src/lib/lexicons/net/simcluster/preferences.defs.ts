@@ -61,6 +61,11 @@ type Main = {
 	announcementsDismissed?: l.AtUriString[];
 
 	/**
+	 * No longer used. Until 24 December 2026 the site could show this person's Bluesky notifications among its own, and this was whether it did.
+	 */
+	blueskyNotifications?: 'show' | 'hide' | l.UnknownString;
+
+	/**
 	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
 	 */
 	roomsLooked?: RoomsLooked;
@@ -89,6 +94,16 @@ type Main = {
 	 * After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours.
 	 */
 	awayAfter?: '8h' | '24h' | l.UnknownString;
+
+	/**
+	 * True: this person asked for Bluesky messages about themselves or about everything in one or more rooms, or for a digest, so a browser they use the site in says when they are here, and what they could have seen meanwhile isn't sent. Missing: they haven't.
+	 */
+	roomMessages?: boolean;
+
+	/**
+	 * True: this person asked for everything in one or more rooms, or for a digest, on one of their devices, so a browser they use the site in says when they are here. Missing: they haven't.
+	 */
+	roomPushes?: boolean;
 	updatedAt: l.DatetimeString;
 };
 
@@ -133,6 +148,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		announcementsDismissed: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({ format: 'at-uri' }), { maxLength: 100 })
 		),
+		blueskyNotifications: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['show', 'hide'] }>({ maxLength: 32 })
+		),
 		roomsLooked: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
 		),
@@ -149,6 +167,8 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		awayAfter: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h'] }>({ maxLength: 32 })
 		),
+		roomMessages: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),
+		roomPushes: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -331,6 +351,11 @@ type Tour = {
 	 * When this person last brought the tour back after putting it away.
 	 */
 	broughtBack?: l.DatetimeString;
+
+	/**
+	 * When this person first answered whether they want notifications. Missing: they haven't been asked, or haven't answered.
+	 */
+	notices?: l.DatetimeString;
 };
 
 export type { Tour };
@@ -373,7 +398,8 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 		),
 		greeted: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		putAway: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
-		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
+		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		notices: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
 	})
 );
 

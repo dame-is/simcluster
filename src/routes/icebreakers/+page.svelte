@@ -312,6 +312,13 @@
 				{#if prompt.by}
 					<p class="from small">
 						<Disc author={prompt.by} size={20} /> A question from {prompt.by.name}
+						<ModMenu
+							collection={COLLECTIONS.question}
+							id={prompt.id}
+							by={prompt.by}
+							what="this question"
+							link={linkTo(prompt.id)}
+						/>
 					</p>
 				{/if}
 

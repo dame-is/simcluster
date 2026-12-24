@@ -18,5 +18,6 @@ export * as rooms from './simcluster/rooms.ts';
 export * as presence from './simcluster/presence.ts';
 export * as score from './simcluster/score.ts';
 export * as settings from './simcluster/settings.ts';
+export * as tape from './simcluster/tape.ts';
 export * as thread from './simcluster/thread.ts';
 export * as vote from './simcluster/vote.ts';

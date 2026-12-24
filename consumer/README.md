@@ -18,6 +18,7 @@ consumer/
     backfill.ts      reading follows, blocks, the last week's records and Crossings opt-outs from each account's PDS
     crossings.ts     Crossings, the game on the Map: calls its clock every minute
     push/            push notifications: encrypting and sending, proofs, what each says (docs/push.md)
+    dm/              messages on Bluesky: the account's session, what each says, STOP (docs/messages.md)
     store.ts         Supabase's Data API (PostgREST), over fetch
     net.ts           DID documents, handles, listing a repo's records
     config.ts        settings, from the environment
@@ -26,9 +27,22 @@ consumer/
     002_status_where.sql for a schema made before 20 December 2026: see Setting it up, step 1
     003_crossings.sql    Crossings, the game on the Map: optional, see docs/crossings.md
     004_push.sql         push notifications: optional, see docs/push.md
+    005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
+    006_dm.sql           messages on Bluesky: after 004, see docs/messages.md
+    007_notice_kinds.sql finer choices for both, rooms with something new, and digests: after 006, see docs/push.md
+    008_reports.sql      reports from members, for admins and moderators: after 007, see docs/push.md
+    009_seen_there.sql   a message is dropped only for writing in the room it is about: after 008, see docs/messages.md
+    010_news_counts.sql  how much is new in a room, and what: after 009, see docs/push.md
+    011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
+    test_dm.sql          checks for 006, on a local Postgres
+    test_notice_kinds.sql   checks for 007, on a local Postgres
+    test_reports.sql     checks for 008, on a local Postgres
+    test_seen_there.sql  checks for 009, on a local Postgres
+    test_news_counts.sql   checks for 010, on a local Postgres
+    test_dm_pace.sql     checks for 011, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -46,9 +60,23 @@ Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL edi
 
 A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so a unit test reads the files for them instead.
 
+A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` too. It changes one function, the pulse, so that its `fresh` is false when the stream, or a lane of it, has stopped and not only when the consumer has.
+
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
 `consumer/sql/004_push.sql` adds push notifications, and can also be run any time. They need VAPID keys as well: `docs/push.md`, "Setting it up", has the steps.
+
+`consumer/sql/006_dm.sql` adds messages on Bluesky, after 004. They need an account to send from: `docs/messages.md`, "Setting it up", has the steps.
+
+`consumer/sql/007_notice_kinds.sql` lets someone choose each kind of push or message on its own, and ask for everything in a room or for a digest (`docs/push.md`, "What a device can ask for"). It goes in after 006.
+
+`consumer/sql/008_reports.sql` lets the group's admins and moderators be told that something was reported (`docs/push.md`, "Reports"). It goes in after 007.
+
+`consumer/sql/009_seen_there.sql` changes when a message about someone is dropped as already seen: when they write in the room it is about, and not in any room (`docs/messages.md`, "How it works"). It goes in after 008.
+
+`consumer/sql/010_news_counts.sql` counts what is new in each room, for whoever asked for everything in it or for a digest (`docs/push.md`, "Everything in a room"). It goes in after 009.
+
+`consumer/sql/011_dm_pace.sql` has messages on Bluesky about someone, or about the rooms, go three times a day at most, and drops what they have been on the site to see (`docs/messages.md`, "What someone sees"). It also changes what some people have ticked: whoever has exactly what was ticked for them to begin with gets replies and poll comments too (`docs/push.md`, "What a device can ask for"). It goes in after 010.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -105,7 +133,7 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 
 ## Keeping it running
 
-**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase.
+**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than an hour old, the consumer is running and at least one of its lanes isn't bringing anything, and the pulse's `fresh` is false: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
 
 **Updating.** A push to `main` that touches the consumer goes live by itself: see Deploying. Without that set up, `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
 
@@ -176,11 +204,14 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | 5 seconds  | push: proofs that a device is someone's, checked                                                        |
 | 15 seconds | push: Bluesky replies, quotes, mentions and follows by the cluster, for devices that want them          |
 | minute     | push: new announcements, for every device that wants them                                               |
+| minute     | push, once 007 is in: rooms with something new and digests, for devices that asked for them             |
 | 2 minutes  | asks the labeler for labels newer than the last it saw                                                  |
 | 6 hours    | reads the labeler in full, in case a label was taken off without a negation to say so                   |
 | day        | from 04:00 UTC, reads every account's follows and blocks from its PDS (`RECONCILE_HOUR_UTC` changes it) |
 
 When someone gains or loses a label, the consumer closes its sockets and opens new ones with the new list of accounts, from the stored cursor; Jetstream v2 has no way to change the accounts on an open socket. A new account's follows and blocks are read from its PDS soon after.
+
+A lane whose socket closes or fails tries the same host again, then the other. One that hears nothing for ten minutes lets go of its socket and goes to the other host, without waiting for the socket to say it has closed: when the other end has died, Node never says so. One that is more than ten minutes behind waits only half a minute, since it should be hearing its replay, and goes back to waiting ten if the other host stops at the same place.
 
 If writes fall behind and 100,000 rows are waiting, it closes the stream until they are written, then opens it again from the cursor. Old records sent again in bulk (an account importing an archive, say) are dropped before they wait, apart from follows and blocks, so in testing a burst of at least 30,000 old likes from one account no longer filled the queue.
 
@@ -210,6 +241,54 @@ psql -q -d sc_push -f consumer/sql/roles.sql
 psql -q -v ON_ERROR_STOP=1 -d sc_push -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/test_push.sql
 ```
 
-It ends with `push: all checks passed`.
+It ends with `push: all checks passed`. Messages have theirs, on 001, 004 and 006:
+
+```sh
+dropdb --if-exists sc_dm; createdb sc_dm
+psql -q -d sc_dm -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_dm -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/test_dm.sql
+```
+
+It ends with `messages: all checks passed`. The finer choices have theirs, on 007 as well:
+
+```sh
+dropdb --if-exists sc_kinds; createdb sc_kinds
+psql -q -d sc_kinds -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_kinds -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/test_notice_kinds.sql
+```
+
+It ends with `kinds: all checks passed`. The checks for push and for messages pass with 007 in too. Reports have theirs, on 008 as well:
+
+```sh
+dropdb --if-exists sc_reports; createdb sc_reports
+psql -q -d sc_reports -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_reports -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/test_reports.sql
+```
+
+It ends with `reports: all checks passed`. The other three pass with 008 in too. What is dropped as already seen has its own, on 009 as well:
+
+```sh
+dropdb --if-exists sc_seen; createdb sc_seen
+psql -q -d sc_seen -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_seen -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/test_seen_there.sql
+```
+
+It ends with `seen there: all checks passed`. The other four pass with 009 in too. How much is new in a room has its own, on 010 as well:
+
+```sh
+dropdb --if-exists sc_counts; createdb sc_counts
+psql -q -d sc_counts -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_counts -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/010_news_counts.sql -f consumer/sql/test_news_counts.sql
+```
+
+It ends with `counts: all checks passed`. The other five pass with 010 in too. How often messages go has its own, on 011 as well:
+
+```sh
+dropdb --if-exists sc_pace; createdb sc_pace
+psql -q -d sc_pace -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_pace -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/010_news_counts.sql -f consumer/sql/011_dm_pace.sql -f consumer/sql/test_dm_pace.sql
+```
+
+It ends with `pace: all checks passed`. Push's pass with 011 in too. The other five don't, since they check that a message goes at the pace before it, so run those without it.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

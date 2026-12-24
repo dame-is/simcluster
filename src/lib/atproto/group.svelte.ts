@@ -9,6 +9,14 @@
  * Membership has two sides. The group writes a membership record, which is
  * what grants roles; the member writes a confirmation, which is what puts
  * them on the roster. Both live in the members space.
+ *
+ * A settled member's place is kept by the browser between visits
+ * (./standing.ts), and their next visit goes by it while the host is asked
+ * again: the rooms the browser kept open on it, and do not wait for the
+ * host. Whatever the host then says takes its place. If it says they are no
+ * longer a member, the rooms shut and what was kept of them goes, and until
+ * it says, they see nothing the browser did not already hold: the host lets
+ * nobody but a member read anything new.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -19,7 +27,9 @@ import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { guestsAmong, isGuest } from './guests.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
-import { emptySaved } from './saved.ts';
+import { emptySaved, readThing, writeThing } from './saved.ts';
+import { STANDING_KEPT_AS, standingFromKept, standingToKeep } from './standing.ts';
+import { reached } from './timing.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
 export type JoinPolicy = 'open' | 'approval' | 'invite';
@@ -198,8 +208,16 @@ class Group {
 	busy = $state(false);
 	/** What went wrong last. */
 	error = $state<string | null>(null);
-	/** Whether the person's standing has been read for who is signed in now. */
+	/** Whether the person's standing has been read for who is signed in now, or is what this browser kept of it. */
 	loadedFor = $state<string | null>(null);
+	/**
+	 * Whether the host has said where they stand on this visit. Until it has,
+	 * `standing` may be what the browser kept from the last one.
+	 */
+	checked = $state(false);
+	/** Waiting to ask the host again, after it failed while a kept standing stood in, and how long the next wait is. */
+	#recheck: ReturnType<typeof setTimeout> | undefined;
+	#recheckWait = FIRST_MS;
 	/**
 	 * Set while the person is owed the handing over of their badge, until
 	 * they have gone in (src/lib/ui/Arrival.svelte): 'new' once they have
@@ -235,29 +253,66 @@ class Group {
 		}
 	}
 
-	/** Read the group as the signed-in person sees it, with their invites. */
+	/**
+	 * Read the group as the signed-in person sees it, with their invites.
+	 * While the host is asked, a member this browser remembers from their last
+	 * visit is taken as one (./standing.ts).
+	 */
 	async loadStanding() {
 		const session = account.session;
+		clearTimeout(this.#recheck);
 		if (!session) {
 			this.standing = null;
 			this.members = null;
 			this.invites = [];
 			this.loadedFor = null;
+			this.checked = false;
 			return;
 		}
+		const did = session.did;
+		const asking = ask(session, HOST_METHODS.getGroup, { query: { group: GROUP.did } });
+		// Met below, once what was kept has been looked for.
+		asking.catch(() => {});
+		if (this.loadedFor !== did) {
+			const kept = standingFromKept(await readThing(did, STANDING_KEPT_AS));
+			if (kept && account.did === did && this.loadedFor !== did) {
+				this.standing = kept;
+				this.checked = false;
+				this.loadedFor = did;
+				reached('Group: a member, as this browser remembers from the last visit');
+			}
+		}
 		try {
-			const answer = await ask(session, HOST_METHODS.getGroup, {
-				query: { group: GROUP.did }
-			});
+			const answer = await asking;
 			this.face = readFace(answer) ?? this.face;
 			this.standing = readStanding(answer);
+			this.checked = true;
+			this.#recheckWait = FIRST_MS;
 			this.error = null;
-			// Someone the group no longer has as a member keeps nothing of its rooms here.
-			if (this.standing && !this.standing.member) emptySaved(session.did);
+			reached(
+				`Group: the host says they are ${this.standing.member ? 'a member' : 'not a member'}`
+			);
+			// Someone the group no longer has as a member keeps nothing of its rooms here, or of who is in it.
+			// Nothing more of it is kept for them either, until they are one again.
+			if (account.did === did) void known.open(this.standing.member ? did : null);
+			if (this.standing.member) {
+				void writeThing(did, STANDING_KEPT_AS, standingToKeep(this.standing));
+			} else {
+				emptySaved(did);
+			}
 		} catch (e) {
-			if (account.did !== session.did) return;
+			if (account.did !== did) return;
 			console.warn('Group standing', e);
+			// What the browser kept stands while the host cannot be reached, and it is asked again.
+			// Where it refuses, it has answered: that is not something to wait out.
+			const mayPass = !(e instanceof XrpcError) || e.status >= 500;
+			if (mayPass && !this.checked && this.loadedFor === did && this.standing?.member) {
+				this.#recheck = setTimeout(() => void this.loadStanding(), this.#recheckWait);
+				this.#recheckWait = Math.min(this.#recheckWait * 2, MOST_MS);
+				return;
+			}
 			this.standing = null;
+			this.checked = false;
 			this.error = say(e);
 		}
 		if (!this.standing?.member) {
@@ -273,7 +328,7 @@ class Group {
 		} else {
 			this.invites = [];
 		}
-		this.loadedFor = session.did;
+		this.loadedFor = did;
 	}
 
 	/** Read the member list, a page of up to 100 at a time, up to 1,000. The first time, until it is read. */
@@ -439,6 +494,9 @@ class Group {
 	forget(did: string) {
 		forgetTokens(did);
 		this.#stopWaiting();
+		clearTimeout(this.#recheck);
+		this.#recheckWait = FIRST_MS;
+		this.checked = false;
 		this.standing = null;
 		this.members = null;
 		this.membersFailed = false;

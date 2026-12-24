@@ -65,7 +65,10 @@ const GO_KEYS: Record<string, string> = {
 	icebreakers: 'Q',
 	polls: 'P',
 	directory: 'D',
-	whiteboard: 'W',
+	// Create, whose id is `whiteboard` (src/lib/rooms.ts). Every letter of its name was taken: B, for the two boards in it.
+	whiteboard: 'B',
+	// The Whiteboard, inside Create, keeps the letter it had as a room.
+	board: 'W',
 	rainshare: 'R',
 	forge: 'O',
 	landmarks: 'K',
@@ -223,6 +226,19 @@ export const PAGE_KEYS: readonly PageKeys[] = [
 			{ keys: ['Mod+Z'], does: 'Undo your last stroke' }
 		],
 		claims: ['V', 'H', 'P', 'M', 'E', 'N', 'S', 'Space', ...ZOOM, 'Mod+Z']
+	},
+	{
+		id: 'music',
+		where: 'On the board in Music',
+		letters: true,
+		keys: [
+			{ keys: ['Space'], does: 'Play the tape, or stop it' },
+			{ keys: ['R'], does: 'Record, or stop recording' },
+			{ keys: ['1', '0'], does: 'These and the figures between play the open module' },
+			{ keys: ['Mod+Z'], does: 'Undo the last change to the tape' },
+			{ keys: ['Mod+S'], does: 'Save the tape to the group’s shelf' }
+		],
+		claims: ['Space', 'R', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Mod+Z', 'Mod+S']
 	},
 	{
 		id: 'map',

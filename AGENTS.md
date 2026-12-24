@@ -13,11 +13,11 @@ npm run dev     # http://127.0.0.1:5173
 
 Open the site at `127.0.0.1`, not `localhost`. Signing in works there only, as an atproto loopback client (`vite.config.ts`).
 
-Before you call a change done, run all three of these. On 22 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
+Before you call a change done, run all three of these. On 24 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 198 files and 2,642 tests, about 25 seconds
+npm test        # Vitest, 254 files and 3,289 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -29,15 +29,16 @@ GitHub runs the same three on every pull request and on main (`.github/workflows
 
 ## Files you don't edit by hand
 
-| File                       | Made by                                                         |
-| -------------------------- | --------------------------------------------------------------- |
-| `src/palettes.css`         | `npm run palettes`, from `scripts/build-palettes.mjs`           |
-| `src/lib/lexicons/`        | `npm run lexicons`, from the JSON in `lexicons/`                |
-| `src/lib/rainshare/kit.js` | `scripts/vendor-rainshare-kit.mjs`, from Rainshare's repository |
-| `static/graph/`            | the scripts in `scripts/` (`docs/map.md` says which and how)    |
-| `static/landmarks/`        | `scripts/gather-landmarks.ts`                                   |
+| File                        | Made by                                                           |
+| --------------------------- | ----------------------------------------------------------------- |
+| `src/palettes.css`          | `npm run palettes`, from `scripts/build-palettes.mjs`             |
+| `src/lib/lexicons/`         | `npm run lexicons`, from the JSON in `lexicons/`                  |
+| `src/lib/rainshare/kit.js`  | `scripts/vendor-rainshare-kit.mjs`, from Rainshare's repository   |
+| `src/lib/talk/emojiList.ts` | `npm run emoji`, from `scripts/build-emoji.ts` and Unicode's data |
+| `static/graph/`             | the scripts in `scripts/` (`docs/map.md` says which and how)      |
+| `static/landmarks/`         | `scripts/gather-landmarks.ts`                                     |
 
-Change the source and run the command. Both `npm run palettes` and `npm run lexicons` leave a clean checkout unchanged, so whatever they change after your edit is your change. `src/lib/palettes.test.ts` fails if `palettes.css` is not what the script writes. The types for Rainshare's kit, `kit.d.ts`, are written by hand.
+Change the source and run the command. Both `npm run palettes` and `npm run lexicons` leave a clean checkout unchanged, so whatever they change after your edit is your change. `src/lib/palettes.test.ts` fails if `palettes.css` is not what the script writes. `npm run emoji` fetches its data from npm, so GitHub doesn't run it, and nothing says so if the list is edited by hand. The types for Rainshare's kit, `kit.d.ts`, are written by hand.
 
 `.graph-cache/` holds individual accounts' posts and likes, gathered when the Map's data is rebuilt. It is ignored by git and is never committed.
 
@@ -75,36 +76,36 @@ Files ported from aturi (`src/lib/map/`, and some in `scripts/`) open with a not
 
 Some things have one name on the site and another in the code.
 
-| Word              | What it is                                                                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.    |
-| simcluster.net    | The site's name (`SITE_NAME`) and the group's handle. The group's own name is simcluster (`GROUP_NAME`), and the simcluster is the scene.                 |
-| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
-| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
-| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
-| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                           |
-| Tangled           | The room for the site's code, read from Tangled. It was called the Forge, and its id and the code say `forge`.                                            |
-| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                       |
-| paper, ink        | A palette's background and its four colours.                                                                                                              |
-| bones             | What stands in for words and pictures while they arrive.                                                                                                  |
-| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                            |
-| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                              |
-| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                 |
-| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                               |
-| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                   |
-| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                      |
-| presence          | The record saying which room someone is in.                                                                                                               |
-| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                               |
-| a guest           | A member the group asked in by hand, who holds the role `guest` beside `member` and has a guest pass in place of a badge.                                 |
-| the consumer      | A separate program for a server, in `consumer/`.                                                                                                          |
+| Word              | What it is                                                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.                                                                             |
+| simcluster.net    | The site's name (`SITE_NAME`) and the group's handle. The group's own name is simcluster (`GROUP_NAME`), and the simcluster is the scene.                                                                                          |
+| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                                                                                            |
+| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. Create is the room the Whiteboard was, and its id is still `whiteboard`. |
+| subroom           | A page of a room that reads as a room inside it: the three in Landmarks, and the Whiteboard and Music in Create (`Subroom` in `rooms.ts`). It has no chat of its own.                                                              |
+| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                                                                                                    |
+| Tangled           | The room for the site's code, read from Tangled. It was called the Forge, and its id and the code say `forge`.                                                                                                                     |
+| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                                                                                                |
+| paper, ink        | A palette's background and its four colours.                                                                                                                                                                                       |
+| bones             | What stands in for words and pictures while they arrive.                                                                                                                                                                           |
+| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                                                                                                     |
+| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                                                                                                       |
+| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                                                                                          |
+| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                                                                                                        |
+| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                                                                                            |
+| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                                                                                               |
+| presence          | The record saying which room someone is in.                                                                                                                                                                                        |
+| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                                                                                                        |
+| a guest           | A member the group asked in by hand, who holds the role `guest` beside `member` and has a guest pass in place of a badge.                                                                                                          |
+| the consumer      | A separate program for a server, in `consumer/`.                                                                                                                                                                                   |
 
 ## atproto: the rules that are easiest to break
 
 `docs/atproto.md` has the whole of it. These are the parts a change can break without any test noticing.
 
-**There is no server.** The site is static (`adapter-static`, with `prerender = true` and `ssr = false` in `src/routes/+layout.ts`). Signing in and every read and write happen in the visitor's browser. `src/hooks.server.ts` only adds to each page as it is built: its share card tags, and what has it ask for the site's fonts from the start. Don't add server routes or endpoints.
+**There is no server.** The site is static (`adapter-static`, with `prerender = true` and `ssr = false` in `src/routes/+layout.ts`). Signing in and every read and write happen in the visitor's browser. `src/hooks.server.ts` only changes each page as it is built: it adds the share card tags and what has the page ask for the site's fonts from the start, and moves the stylesheets under the splash. Don't add server routes or endpoints.
 
-**A new kind of record can send members back to sign in.** Signing in asks for all of the group's spaces at once (`GROUP_SPACES` in `src/lib/atproto/config.ts`), which covers any collection in them. Sign-ins from before 22 December 2026 named each collection instead, so adding one to `NEEDED_SPACES` there asks those people to sign in again, and adding anything else to `SCOPES` asks everyone. Reuse what is there where it fits: emoji reactions are `vote` records with an `emoji`, and replies to icebreaker answers are `reply` records whose `thread` is the answer's URI. If you do need a new collection, add its lexicon in `lexicons/net/simcluster/`, list it in the space type (`rooms.json` there), run `npm run lexicons`, add it to `COLLECTIONS`, which `NEEDED_SPACES` reads, and say in the pull request who will have to sign in again. Optional permissions (posting to Bluesky, liking, following, filing on Tangled) stay out of `SCOPES`, so adding one sends nobody back. Each is asked for the first time it is wanted, or at sign-in where there is a box for it, and all are listed in `ALL_SCOPE`, since a server refuses a sign-in that asks for anything the client metadata doesn't name. One is asked for at every sign-in and still stays out of `SCOPES`, because the site works without it: `WHOLE_SCOPES`, for opening a first visit from the group's host.
+**A new kind of record can send members back to sign in.** Signing in asks for all of the group's spaces at once (`GROUP_SPACES` in `src/lib/atproto/config.ts`), which covers any collection in them. Sign-ins from before 22 December 2026 named each collection instead, so adding one to `NEEDED_SPACES` there asks those people to sign in again, and adding anything else to `SCOPES` asks everyone. Reuse what is there where it fits: emoji reactions are `vote` records with an `emoji`, and replies to icebreaker answers are `reply` records whose `thread` is the answer's URI. If you do need a new collection, add its lexicon in `lexicons/net/simcluster/`, list it in the space type (`rooms.json` there), run `npm run lexicons`, add it to `COLLECTIONS`, which `NEEDED_SPACES` reads, and say in the pull request who will have to sign in again. Optional permissions (posting to Bluesky, liking, following, filing on Tangled) stay out of `SCOPES`, so adding one sends nobody back. Each is asked for the first time it is wanted, or at sign-in where there is a box for it, and all are listed in `ALL_SCOPE`, since a server refuses a sign-in that asks for anything the client metadata doesn't name. Five are asked for at every sign-in and still stay out of `SCOPES`, because the site works without them: `WHOLE_SCOPES`, for opening a first visit from the group's host, `SCORE_SCOPES`, for the person's own simcluster score, `PUSH_SCOPES`, for notifications, and `MUTE_SCOPES` and `LABEL_PREFS_SCOPES`, for reading whom they mute on Bluesky and what they chose there about content warnings.
 
 **What is written stays written.** Records keep the collection names, field names and stored ids they were written with. Rename none of them; add optional fields instead. When the tour's last thing to try changed from Rainshare to the Forge, its stored id stayed `suggest`, so members who had already done it stayed ticked off. When the Forge was renamed Tangled, its room id stayed `forge`.
 

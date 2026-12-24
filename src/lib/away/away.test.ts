@@ -50,6 +50,7 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	tapes: [],
 	reactions: []
 });
 
@@ -296,6 +297,50 @@ describe('summaryOf', () => {
 		]);
 	});
 
+	it('counts each person once in the arcade, as Home does, and says how many games it was', () => {
+		const db = empty();
+		db.scores = [
+			{ id: 'a/2', game: 'circle', value: 60, by: ADA, at: NOW - H },
+			{ id: 'a/1', game: 'circle', value: 50, by: ADA, at: NOW - 9 * H },
+			{ id: 'b/3', game: 'circle', value: 40, by: BO, at: NOW - 2 * H },
+			{ id: 'b/2', game: 'circle', value: 30, by: BO, at: NOW - 3 * H },
+			{ id: 'b/1', game: 'circle', value: 20, by: BO, at: NOW - 4 * H }
+		];
+		db.comments = [
+			{ id: 'c/1', poll: 'x/p', body: 'C', by: CY, at: NOW - H },
+			{ id: 'c/2', poll: 'x/p', body: 'C', by: CY, at: NOW - H }
+		];
+		const all = summary(db);
+		const arcade = all.rooms.find((p) => p.room === 'arcade')!;
+		expect(arcade.count).toBe(2);
+		// Dated when each first played.
+		expect(arcade.moments).toEqual([
+			{ at: NOW - 9 * H, by: ADA },
+			{ at: NOW - 4 * H, by: BO }
+		]);
+		expect(arcade.line).toBe('5 games played by 2 people.');
+		// In the room, whoever played most comes first; over all of it, a run of games is one thing.
+		expect(arcade.people).toEqual([BO, ADA]);
+		expect(all.total).toBe(4);
+		expect(all.people).toEqual([CY, ADA, BO]);
+	});
+
+	it('counts each person once on the whiteboard, and says what they did', () => {
+		const db = empty();
+		db.drawings = [
+			{ id: 'a/1', by: ADA, at: NOW - H, strokes: [] },
+			{ id: 'a/2', by: ADA, at: NOW - 2 * H, strokes: [] }
+		];
+		db.notes = [
+			{ id: 'a/n', by: ADA, text: 'hi', x: 0, y: 0, color: 'data-1', at: NOW - 3 * H, moved: 0 }
+		];
+		expect(part(db, 'whiteboard')).toMatchObject({
+			count: 1,
+			moments: [{ at: NOW - 3 * H, by: ADA }],
+			line: '2 drawings and 1 new note from 1 person.'
+		});
+	});
+
 	it('brings up the day’s question once a new day has begun, with nothing else new', () => {
 		const db = empty();
 		const icebreakers = part(db, 'icebreakers')!;
@@ -360,7 +405,6 @@ describe('summaryOf', () => {
 			note({ id: 'mine', at: NOW - H }),
 			note({ id: 'news', personal: false, verb: 'started a thread' }),
 			note({ id: 'said', source: 'announcement', personal: false }),
-			note({ id: 'bsky', source: 'bluesky', personal: true, cluster: true }),
 			note({ id: 'old', at: SINCE - H })
 		];
 		const all = summary(empty(), notes);

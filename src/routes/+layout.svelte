@@ -32,9 +32,12 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { tabNotices } from '#lib/notifications/tell.svelte.ts';
+	import { countInTitle } from '#lib/notifications/title.ts';
 	import { sitePath } from '#lib/push/config.ts';
+	import { here } from '#lib/push/here.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
-	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
+	import { isClosed, roomById, roomForPath, subroomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { picker } from '#lib/talk/picker.svelte.ts';
@@ -42,6 +45,7 @@
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
+	import NewVersion from '#lib/update/NewVersion.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
@@ -58,8 +62,10 @@
 	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
+		if (account.whose) store.expect();
 		void group.loadFace();
 		notifications.start();
+		tabNotices.start();
 		dismissSplash();
 		homeScreen.start();
 		void push.start();
@@ -84,6 +90,9 @@
 			void (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => {});
 		});
 	});
+
+	// And before the page's name in the browser's tab.
+	$effect(() => countInTitle(notifications.unread));
 
 	onMount(countVisits);
 
@@ -122,10 +131,14 @@
 	});
 
 	// Whoever signs in, ask the group what they are to it, and find what this browser
-	// kept of everyone's names.
+	// kept of everyone's names. Someone whose kept sign-in could not be picked up after
+	// all shows as signed out, and is nobody to the group until it is.
+	let signedIn: string | null = null;
 	$effect(() => {
 		const did = account.did;
 		untrack(() => {
+			if (signedIn && !did) group.forget(signedIn);
+			signedIn = did;
 			void known.open(did);
 			if (did) {
 				void group.loadStanding();
@@ -164,13 +177,16 @@
 			() =>
 				void store.connect(session, member, {
 					mayShow: () => settings.mayShow(),
-					// Whoever a line mentions or answers can be sent a push.
+					// Whoever it mentions or answers, or who asked for everything in its room, can be told.
 					written: (written) => void push.relayWrite(written, store.db),
 					sight: (did) => hidden.sight(did),
 					named: haveNames
 				})
 		);
 	});
+
+	// For a member who asked to be told of everything in a room: say that they are here.
+	$effect(() => here.follow(group.isMember));
 
 	// For a member, the blocks either way between them and everyone who has written in
 	// the rooms are read, and whom they mute, if they want people they mute hidden
@@ -185,8 +201,8 @@
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// What the person has chosen on Bluesky about pictures under a warning, once they let
-	// the site see it (src/lib/labels).
+	// What the person has chosen on Bluesky about pictures under a warning, unless their
+	// sign-in doesn't let the site see it (src/lib/labels).
 	$effect(() => {
 		const session = account.session;
 		const allowed = account.readingLabelPrefs !== 'no';
@@ -217,14 +233,15 @@
 	});
 
 	// The shared rooms look for news more often wherever a channel is on the screen and
-	// at the whiteboard.
+	// at the whiteboard, which is a page of Create and not the whole of it.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
 		const talking = talk.viewing !== null;
+		const drawing = subroomForPath(page.url.pathname)?.id === 'board';
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(talking || place === 'chat' || place === 'whiteboard');
+			shared?.quicken(talking || place === 'chat' || drawing);
 		});
 	});
 
@@ -255,7 +272,9 @@
 		const room = roomForPath(page.url.pathname);
 		const did = account.did;
 		if (!room || isClosed(room) || !did) return;
-		if (access().kind !== 'member' || gate(room).kind !== 'open') return;
+		// A page of a room that is shut by itself, while it is built, is not the room gone into.
+		const sub = subroomForPath(page.url.pathname) ?? undefined;
+		if (access().kind !== 'member' || gate(room, sub).kind !== 'open') return;
 		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
 	});
 
@@ -319,7 +338,7 @@
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
-		void redthat.space?.status;
+		for (const room of [redthat, photos, rainshare]) void room.space?.status;
 		untrack(() => moderation.finishAsGroup());
 	});
 
@@ -365,6 +384,7 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<NewVersion />
 <!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
 	<Fetched

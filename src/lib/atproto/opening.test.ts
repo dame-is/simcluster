@@ -29,6 +29,30 @@ describe('Opening', () => {
 		opening.close();
 	});
 
+	it('says that it has opened the once, when it first has something whole to show', () => {
+		const known = new SvelteMap<string, Sight>();
+		const opened = vi.fn();
+		const opening = new Opening({ sight: (did) => known.get(did) ?? 'wait', opened });
+		opening.deal([ADA]);
+		expect(opening.ready).toBe(false);
+		expect(opened).not.toHaveBeenCalled();
+		known.set(ADA, 'mute');
+		expect(opening.ready).toBe(true);
+		expect(opening.ready).toBe(true);
+		opening.anyway();
+		expect(opened).toHaveBeenCalledTimes(1);
+		opening.close();
+	});
+
+	it('says that it has opened when it is opened with whatever there is', () => {
+		const opened = vi.fn();
+		const opening = new Opening({ opened });
+		opening.anyway();
+		expect(opening.ready).toBe(true);
+		expect(opened).toHaveBeenCalledTimes(1);
+		opening.close();
+	});
+
 	it('waits for something to call people by', () => {
 		const names = new SvelteMap<string, boolean>();
 		const opening = new Opening({ named: () => names.has('read') });

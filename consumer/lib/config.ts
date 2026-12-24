@@ -6,6 +6,8 @@
 import { fileURLToPath } from 'node:url';
 import { readCollections } from './collections.ts';
 import { HOSTS } from './jetstream.ts';
+import type { Sender } from './dm/chat.ts';
+import { didOrNull } from './parse.ts';
 import { checkVapidKeys, type VapidKeys } from './push/webpush.ts';
 
 export type Config = {
@@ -38,6 +40,8 @@ export type Config = {
 	vapid: VapidKeys | null;
 	/** Who runs the sender, as push services are told: a mailto: or https: address. */
 	vapidSubject: string;
+	/** The account Bluesky messages come from, or null when it isn't set (docs/messages.md). */
+	sender: Sender | null;
 	/** The accounts whose announcements are pushed: ANNOUNCERS in src/lib/atproto/config.ts. */
 	announcers: string[];
 };
@@ -68,6 +72,16 @@ function vapidOf(env: NodeJS.ProcessEnv): VapidKeys | null {
 	return { publicKey, privateKey };
 }
 
+/** The account Bluesky messages come from, if both halves are set. */
+function senderOf(env: NodeJS.ProcessEnv): Sender | null {
+	const did = env.DM_DID?.trim();
+	const password = env.DM_APP_PASSWORD?.trim();
+	if (!did && !password) return null;
+	if (!did || !password) throw new Error('Set both DM_DID and DM_APP_PASSWORD, or neither.');
+	if (!didOrNull(did)) throw new Error('DM_DID should be a DID (did:plc:…), not a handle.');
+	return { did, password };
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
 	const url = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
 	const rest = env.SUPABASE_REST_URL?.trim().replace(/\/+$/, '');
@@ -96,6 +110,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		logLevel: env.LOG_LEVEL?.trim() || 'info',
 		vapid: vapidOf(env),
 		vapidSubject: env.VAPID_SUBJECT?.trim() || DEFAULT_VAPID_SUBJECT,
+		sender: senderOf(env),
 		announcers:
 			env.ANNOUNCERS?.split(',')
 				.map((d) => d.trim())

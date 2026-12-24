@@ -784,7 +784,13 @@ comment on view simcluster.activity_groups is
 	'activity, one row per sample and scope: label:simcluster, community:A, subgroup:A1 and so on.';
 
 -- Who is active now: how many members made any record in the last
--- p_minutes, and a few of them at random. For the site's pulse.
+-- p_minutes, and a few of them at random. For the site's pulse. fresh is
+-- false when the count may be too low: the consumer hasn't said anything for
+-- three minutes, its stream hasn't brought a record from anyone for five, or
+-- one of its lanes is more than an hour behind. The consumer can be up with
+-- all or part of its stream stopped, so its heartbeat alone doesn't say. Over
+-- nearly four days in December 2026 the longest the whole cluster went
+-- without a record was 2 minutes 35 seconds, and one lane 48 minutes.
 create function simcluster.pulse(p_minutes integer default 30, p_sample integer default 12)
 returns jsonb
 language sql
@@ -811,7 +817,15 @@ as $$
 		'minutes', (select minutes from w),
 		'active', (select count(*) from active),
 		'members', (select count(*) from simcluster.accounts where member),
-		'fresh', coalesce((select s.heartbeat_at > now() - interval '3 minutes' from simcluster.status s), false),
+		'fresh', coalesce((
+				select s.heartbeat_at > now() - interval '3 minutes'
+					and to_timestamp(s.seen_us / 1000000.0) > now() - interval '1 hour'
+				from simcluster.status s
+			), false)
+			and exists (
+				select 1 from simcluster.events e
+				where e.source = 'live' and e.at > now() - interval '5 minutes'
+			),
 		'communities', coalesce(
 			(select jsonb_object_agg(c, n) from (
 				select coalesce(community, '?') as c, count(*) as n from active group by 1

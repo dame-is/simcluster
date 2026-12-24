@@ -69,7 +69,8 @@ export const NEEDS: Partial<Record<RoomId, readonly string[]>> = {
 	arcade: [COLLECTIONS.score],
 	icebreakers: [COLLECTIONS.question, COLLECTIONS.answer, COLLECTIONS.reply],
 	polls: [COLLECTIONS.poll, COLLECTIONS.ballot, COLLECTIONS.reply],
-	whiteboard: [COLLECTIONS.drawing, COLLECTIONS.note],
+	/** Create, which holds the Whiteboard and the group's shelf of tapes. */
+	whiteboard: [COLLECTIONS.drawing, COLLECTIONS.note, COLLECTIONS.tape],
 	forum: [COLLECTIONS.thread, COLLECTIONS.reply]
 };
 

@@ -462,6 +462,11 @@
 						one: where an account lands depends on the rest of the network.
 					</p>
 					<p>
+						You can ask how close you are. The labeler scores accounts for each label, from −1 to 1,
+						with 0 as the line to have it, and tells people only their own. Sign in and the
+						<a href={resolve('/group')}>Group page</a> can show you yours.
+					</p>
+					<p>
 						The method may change. Asked on 19 December how to get labelled, Ver answered: “First
 						pass used only mutual follows. See my thread under OP. May iterate on heuristics…”{@render cite(
 							'heuristics'
@@ -477,14 +482,13 @@
 						between two of them.{@render cite('compare')}
 					</p>
 					<p>
-						The group behind this site is a separate thing again, with members of its own. For now
-						it takes them by invitation, and the first invitations go to every account with either
-						label in the Directory, simcluster or simfriends. Sign in here and the site checks for
-						one. If an invitation is waiting, you can accept it on the spot, and a short
-						confirmation goes into your own account saying so. Invitations follow the label, so for
-						anyone else the way in is the one this section starts with. Now and then the group also
-						asks someone in by hand, as a guest. A guest can use every room a member can. How it
-						takes members now is on the <a href={resolve('/group')}> Group page </a>.
+						The group behind this site is a separate thing again, with members of its own. Its
+						private rooms are for people in the simcluster or simfriends, as the labels have it.
+						Sign in here and the site checks for an invitation. If one is waiting, you can accept it
+						on the spot, and a short confirmation goes into your own account saying so. For anyone
+						else the way in is the one this section starts with. Now and then the group also asks
+						someone in by hand, as a guest. A guest can use every room a member can. How it takes
+						members now is on the <a href={resolve('/group')}> Group page </a>.
 					</p>
 				</section>
 

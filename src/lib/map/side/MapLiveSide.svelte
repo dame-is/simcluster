@@ -111,8 +111,8 @@
 			</p>
 			{#if !pulse.fresh}
 				<p class="nx-hint nx-stale">
-					Stale: the cluster’s database hasn’t heard from its stream for more than three minutes, so
-					this count may be lower than it should be.
+					Stale: the cluster’s database hasn’t heard from all of its stream for a few minutes or
+					more, so this count may be lower than it should be.
 				</p>
 			{/if}
 			<ul class="nx-list">

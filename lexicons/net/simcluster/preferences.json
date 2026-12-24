@@ -66,6 +66,12 @@
 							"format": "at-uri"
 						}
 					},
+					"blueskyNotifications": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["show", "hide"],
+						"description": "No longer used. Until 24 December 2026 the site could show this person's Bluesky notifications among its own, and this was whether it did."
+					},
 					"roomsLooked": {
 						"type": "ref",
 						"ref": "#roomsLooked",
@@ -98,6 +104,14 @@
 						"maxLength": 32,
 						"knownValues": ["8h", "24h"],
 						"description": "After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours."
+					},
+					"roomMessages": {
+						"type": "boolean",
+						"description": "True: this person asked for Bluesky messages about themselves or about everything in one or more rooms, or for a digest, so a browser they use the site in says when they are here, and what they could have seen meanwhile isn't sent. Missing: they haven't."
+					},
+					"roomPushes": {
+						"type": "boolean",
+						"description": "True: this person asked for everything in one or more rooms, or for a digest, on one of their devices, so a browser they use the site in says when they are here. Missing: they haven't."
 					},
 					"updatedAt": {
 						"type": "string",
@@ -238,6 +252,11 @@
 					"type": "string",
 					"format": "datetime",
 					"description": "When this person last brought the tour back after putting it away."
+				},
+				"notices": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When this person first answered whether they want notifications. Missing: they haven't been asked, or haven't answered."
 				}
 			}
 		},

@@ -3,10 +3,11 @@
 	import { isAdmin as admin, type Gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
-	import type { Room } from '#lib/rooms.ts';
+	import type { Room, Subroom } from '#lib/rooms.ts';
 	import { GROUP_NAME, INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
+	import NotYou from './NotYou.svelte';
 	import SignIn from './SignIn.svelte';
 	import Wip from './Wip.svelte';
 
@@ -18,8 +19,14 @@
 	 */
 	let {
 		room,
+		sub,
 		gate
-	}: { room: Room; gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }> } = $props();
+	}: {
+		room: Room;
+		/** The page of the room this is, where it is one: it is what is named as not open yet. */
+		sub?: Subroom;
+		gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }>;
+	} = $props();
 
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const policy = $derived(group.face?.joinPolicy);
@@ -60,7 +67,7 @@
 		if (policy === 'invite')
 			return {
 				title,
-				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from how deep an account sits in the web of mutual follows.`,
+				text: `${hi} The private rooms are for people in the ${INVITED_TIERS.join(' or ')}, and that comes from how deep an account sits in the web of mutual follows.`,
 				action: 'How to join'
 			};
 		return {
@@ -98,8 +105,8 @@
 			{#if gate.kind === 'building'}
 				<h2 class="display">Still being built</h2>
 				<p>
-					{room.name} isn’t open yet. While it’s being built, only {groupName}’s admins can come in,
-					to try it out. It opens to members once it’s ready.
+					{sub?.name ?? room.name} isn’t open yet. While it’s being built, only {groupName}’s admins
+					can come in, to try it out. It opens to members once it’s ready.
 				</p>
 			{:else if gate.kind === 'outsider'}
 				<h2 class="display">{outsider.title}</h2>
@@ -120,15 +127,7 @@
 					{:else}
 						<a class="btn" data-kind="primary" href={resolve('/group')}>{outsider.action}</a>
 					{/if}
-					<button
-						class="btn"
-						data-kind="quiet"
-						type="button"
-						disabled={account.busy}
-						onclick={() => account.signOut()}
-					>
-						Not you? Sign out
-					</button>
+					<NotYou />
 				</div>
 				{#if group.error}<p class="small error" role="alert">{group.error}</p>{/if}
 			{:else if gate.kind === 'unknown'}
@@ -236,6 +235,7 @@
 	.row {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 		margin-top: 4px;
 	}

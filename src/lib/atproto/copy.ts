@@ -15,8 +15,10 @@
  * browser (./saved.ts), and `restore` brings it back. The first round of a
  * visit always asks for the whole list of writers. That is one request, it
  * says which of the kept repos have moved on, and a repo that is not on it
- * any more goes. A kept repo that no longer adds up is pulled whole again,
- * which the library does by itself.
+ * any more goes. It can be made ahead of the round (`ask`), while what was
+ * kept is still being brought back, since the host takes a few trips to
+ * answer it. A kept repo that no longer adds up is pulled whole again, which
+ * the library does by itself.
  *
  * No one server holds up the rest. One that fails is tried again at a later
  * round, less and less often while it goes on failing. One that has not
@@ -132,6 +134,8 @@ export class SpaceCopy {
 	/** Repos whose server has been failing: how many times running, and when to try again. */
 	#trouble = new Map<string, { times: number; until: number }>();
 	#cursor: string | undefined;
+	/** The whole list of writers, asked for ahead of the visit's first round, which takes it up. */
+	#ahead: { done: Promise<Writer[]>; stop: () => void } | undefined;
 	#closed = false;
 	#since = performance.now();
 
@@ -219,6 +223,18 @@ export class SpaceCopy {
 		}
 		this.#whole = this.#wholeKept = kept.whole;
 		return kept.whole && this.#held.size > 0;
+	}
+
+	/**
+	 * Ask the host who has written before the visit's first round does, which
+	 * takes up the answer: the host can be asked while `restore` is still at
+	 * work, and while the page draws what it brought back. Whether it fails is
+	 * for that round to find out.
+	 */
+	ask() {
+		if (this.#closed || this.#ahead || this.#cursor !== undefined) return;
+		this.#ahead = this.#writersSince(undefined);
+		this.#ahead.done.catch(() => {});
 	}
 
 	/**
@@ -348,6 +364,7 @@ export class SpaceCopy {
 	close() {
 		this.#closed = true;
 		this.#laying?.abort();
+		this.#ahead?.stop();
 		clearTimeout(this.#keepTimer);
 		for (const { stop } of this.#pulling.values()) stop();
 	}
@@ -361,12 +378,9 @@ export class SpaceCopy {
 	/** Ask the host who has written: everyone the first time, and after that whoever has since. */
 	async #list() {
 		const cursor = this.#cursor;
-		const writers = await within(HOST_MS, async (signal) => {
-			const all: Writer[] = [];
-			const asked = { limit: WRITERS_PAGE, signal, ...(cursor ? { cursor } : {}) };
-			for await (const writer of this.#space.writers(asked)) all.push(writer);
-			return all;
-		}).done;
+		const ahead = this.#ahead;
+		this.#ahead = undefined;
+		const writers = await (ahead ?? this.#writersSince(cursor)).done;
 		if (this.#closed) return;
 		const found = new Set<string>();
 		let top = cursor;
@@ -388,6 +402,16 @@ export class SpaceCopy {
 			}
 		}
 		this.#cursor = top;
+	}
+
+	/** Everyone the host says has written since `cursor`, or everyone there is. */
+	#writersSince(cursor: string | undefined) {
+		return within(HOST_MS, async (signal) => {
+			const all: Writer[] = [];
+			const asked = { limit: WRITERS_PAGE, signal, ...(cursor ? { cursor } : {}) };
+			for await (const writer of this.#space.writers(asked)) all.push(writer);
+			return all;
+		});
 	}
 
 	/** A repo is no longer in the space: neither are its records. */

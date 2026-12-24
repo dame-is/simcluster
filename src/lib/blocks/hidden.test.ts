@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { blank } from '#lib/create/tape.ts';
 import { rotation, dayOf } from '#lib/data/prompts.ts';
 import { MAIN } from '#lib/talk/channels.ts';
 import type { Db } from '#lib/data/types.ts';
@@ -145,6 +146,17 @@ function rooms(): Db {
 		],
 		notes: [
 			{ id: `${BO.id}/n1`, by: BO, text: 'note', x: 0, y: 0, color: 'data-1', at: NOW, moved: NOW }
+		],
+		tapes: [
+			{ id: `${BO.id}/t1`, by: BO, at: NOW, changed: NOW, tape: blank('t1', NOW), from: null },
+			{
+				id: `${ADA.id}/t2`,
+				by: ADA,
+				at: NOW,
+				changed: NOW,
+				tape: blank('t2', NOW),
+				from: `${BO.id}/t1`
+			}
 		],
 		reactions: [
 			{ id: `${ADA.id}/v1`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: ADA.id, at: NOW },
@@ -344,6 +356,28 @@ describe('screen', () => {
 		expect(JSON.stringify(db)).not.toMatch(/Bo’s|Bo asks|tea!|"hi"|"Bo"/);
 	});
 
+	it('leaves nothing of the pictures that went with a line behind a block, and keeps them behind a mute', () => {
+		const picture = {
+			repo: BO.id,
+			blob: 'bafkreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a',
+			mime: 'image/jpeg',
+			alt: 'a heron',
+			width: 4,
+			height: 3
+		};
+		const withPictures = (): Db => {
+			const db = rooms();
+			db.messages[1] = { ...db.messages[1], pictures: [picture], warnings: ['nudity'] };
+			return db;
+		};
+		const behindBlock = screen(withPictures(), blocked).messages[1];
+		expect(behindBlock.veil).toBe('block');
+		expect(behindBlock.pictures).toBeUndefined();
+		expect(behindBlock.warnings).toBeUndefined();
+		const behindMute = screen(withPictures(), muted).messages[1];
+		expect(behindMute).toMatchObject({ veil: 'mute', pictures: [picture], warnings: ['nudity'] });
+	});
+
 	it('keeps everyone else’s replies under a stub, and the stub under them', () => {
 		const db = screen(rooms(), blocked);
 		// Ada's reply to Bo's thread stays, and so does Ada's answer to Bo's reply.
@@ -370,10 +404,12 @@ describe('screen', () => {
 	it('leaves out what a stub would say nothing about', () => {
 		for (const sight of [blocked, muted, waiting]) {
 			const db = screen(rooms(), sight);
-			const authors = [...db.scores, ...db.answers, ...db.drawings, ...db.notes].map(
+			const authors = [...db.scores, ...db.answers, ...db.drawings, ...db.notes, ...db.tapes].map(
 				(item) => item.by.id
 			);
 			expect(authors).not.toContain(BO.id);
+			// A tape made from a hidden person's stays, and still says what it was made from.
+			expect(db.tapes.map((t) => t.id)).toEqual([`${ADA.id}/t2`]);
 			expect(db.scores.map((s) => s.id)).toEqual([`${ADA.id}/s1`]);
 		}
 	});

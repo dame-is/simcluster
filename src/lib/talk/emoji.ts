@@ -1,398 +1,140 @@
 /**
- * The emoji the reaction picker offers (./ReactionPicker.svelte): a few to
- * hand, and a few hundred in groups, each with the words it is found by.
- * Any other emoji can still be typed or pasted into the picker's box.
+ * The emoji the pickers offer (./EmojiPicker.svelte): the few always to hand,
+ * how the whole list is read, which of it this browser can show, and finding
+ * one by its words. Pure, so it can be tested.
  *
- * Written out here rather than taken from a package of every emoji, which
- * would be a large download for a picker that is mostly a few faces and
- * hearts.
+ * The list itself is every emoji there is, but for skin tones, and is a file
+ * of its own (./emojiList.ts, made by scripts/build-emoji.ts). It is a good
+ * deal to download for something many visits never open, so ./emojiLoad.ts
+ * fetches it when a picker first does. Any other emoji can still be typed or
+ * pasted into a picker's box.
  */
+
+import { toEmoji } from './reactions.ts';
 
 /** The ones always at the top: the reactions people reach for most. */
 export const QUICK = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🔥', '👀'] as const;
 
-/** An emoji and the words it is found by, in one string: the emoji, a space, the words. */
-type Entry = string;
+/** The groups, in the order the picker has them. scripts/build-emoji.ts says what goes in each. */
+export const GROUPS = [
+	{ id: 'faces', name: 'Faces and hearts' },
+	{ id: 'people', name: 'Hands and people' },
+	{ id: 'nature', name: 'Animals and plants' },
+	{ id: 'food', name: 'Food and drink' },
+	{ id: 'travel', name: 'Travel, places and weather' },
+	{ id: 'fun', name: 'Occasions, sport and games' },
+	{ id: 'things', name: 'Things' },
+	{ id: 'signs', name: 'Signs and symbols' },
+	{ id: 'flags', name: 'Flags' }
+] as const;
 
-export type Group = { name: string; emoji: { char: string; words: string }[] };
+export type GroupId = (typeof GROUPS)[number]['id'];
 
-const group = (name: string, entries: Entry[]): Group => ({
-	name,
-	emoji: entries.map((entry) => {
-		const space = entry.indexOf(' ');
-		return { char: entry.slice(0, space), words: entry.slice(space + 1) };
-	})
-});
+/** Each group as ./emojiList.ts has it: a line for each emoji, `emoji|name;another name|words|version`. */
+export type Written = Record<GroupId, string>;
 
-export const GROUPS: readonly Group[] = [
-	group('Faces', [
-		'😀 grinning smile happy',
-		'😃 smile happy joy',
-		'😄 smile laugh happy',
-		'😁 grin beaming teeth',
-		'😆 laughing squint',
-		'😅 sweat smile relief phew',
-		'🤣 rofl rolling laughing',
-		'😂 joy tears laughing crying lol',
-		'🙂 slight smile',
-		'🙃 upside down silly',
-		'😉 wink',
-		'😊 blush smile happy',
-		'😇 halo angel innocent',
-		'🥰 love hearts adore',
-		'😍 heart eyes love',
-		'🤩 star struck wow',
-		'😘 kiss blow',
-		'😋 yum tasty delicious',
-		'😛 tongue',
-		'😜 wink tongue silly',
-		'🤪 zany crazy goofy',
-		'🤑 money rich',
-		'🤗 hug hugging',
-		'🤭 giggle oops hand over mouth',
-		'🫢 gasp surprise hand over mouth',
-		'🤫 shush quiet secret',
-		'🤔 thinking hmm',
-		'🫡 salute respect yes sir',
-		'🤐 zipper mouth secret',
-		'🤨 raised eyebrow skeptical',
-		'😐 neutral meh',
-		'😑 expressionless blank',
-		'😶 speechless no mouth',
-		'🫠 melting',
-		'😏 smirk',
-		'😒 unamused side eye',
-		'🙄 eye roll',
-		'😬 grimace awkward yikes',
-		'😮‍💨 exhale sigh relief',
-		'🤥 lying pinocchio',
-		'😌 relieved calm',
-		'😔 pensive sad',
-		'😪 sleepy',
-		'😴 sleeping zzz tired',
-		'😷 mask sick',
-		'🤒 thermometer sick ill',
-		'🤢 nauseated sick gross',
-		'🤮 vomit gross',
-		'🥵 hot sweating',
-		'🥶 cold freezing',
-		'🥴 woozy dizzy',
-		'😵 dizzy knocked out',
-		'🤯 mind blown exploding head',
-		'🤠 cowboy yeehaw',
-		'🥳 party celebrate birthday',
-		'🥸 disguise',
-		'😎 cool sunglasses',
-		'🤓 nerd glasses',
-		'🧐 monocle curious inspect',
-		'😕 confused',
-		'🫤 diagonal mouth unsure',
-		'😟 worried',
-		'🙁 frown sad',
-		'😮 open mouth wow surprised',
-		'😯 hushed surprised',
-		'😲 astonished shocked',
-		'😳 flushed embarrassed',
-		'🥺 pleading puppy eyes please',
-		'🥹 holding back tears touched',
-		'😦 frowning open mouth',
-		'😧 anguished',
-		'😨 fearful scared',
-		'😰 anxious sweat',
-		'😥 sad relieved',
-		'😢 cry sad tear',
-		'😭 sob crying loudly',
-		'😱 scream fear shock',
-		'😖 confounded',
-		'😣 persevere',
-		'😞 disappointed',
-		'😓 downcast sweat',
-		'😩 weary tired',
-		'😫 tired exhausted',
-		'🥱 yawn bored tired',
-		'😤 triumph huff steam',
-		'😡 pouting angry mad',
-		'😠 angry mad',
-		'🤬 cursing swearing',
-		'😈 devil smiling horns',
-		'💀 skull dead lmao',
-		'🤡 clown',
-		'👻 ghost boo',
-		'👽 alien',
-		'🤖 robot bot',
-		'💩 poop',
-		'😺 cat smile',
-		'😹 cat joy laughing'
-	]),
-	group('Hands and people', [
-		'👍 thumbs up yes like agree',
-		'👎 thumbs down no dislike',
-		'👏 clap applause',
-		'🙌 raised hands celebrate hooray',
-		'🫶 heart hands love',
-		'👐 open hands',
-		'🤲 palms up',
-		'🤝 handshake deal agree',
-		'🙏 pray please thanks folded hands',
-		'✍️ writing',
-		'💪 muscle strong flex',
-		'👋 wave hello hi bye',
-		'🤚 raised back of hand',
-		'✋ raised hand stop high five',
-		'🖖 vulcan',
-		'👌 ok perfect',
-		'🤌 pinched fingers chef',
-		'🤏 pinch small tiny',
-		'✌️ peace victory',
-		'🤞 fingers crossed luck hope',
-		'🫰 snap money',
-		'🤟 love you',
-		'🤘 rock on horns metal',
-		'🤙 call me shaka',
-		'👈 point left',
-		'👉 point right',
-		'👆 point up',
-		'👇 point down',
-		'☝️ index up one',
-		'🫵 you point at viewer',
-		'✊ fist raised',
-		'👊 fist bump punch',
-		'🫂 hug people hugging',
-		'👀 eyes looking watching',
-		'👁️ eye',
-		'🧠 brain smart',
-		'🫀 heart anatomical',
-		'🗣️ speaking head shout',
-		'🙇 bow',
-		'🤷 shrug dunno',
-		'🤦 facepalm',
-		'🙋 raising hand me',
-		'💃 dance dancer',
-		'🕺 dance man disco',
-		'🏃 running run',
-		'🧘 yoga meditate calm'
-	]),
-	group('Hearts and marks', [
-		'❤️ red heart love',
-		'🩷 pink heart love',
-		'🧡 orange heart',
-		'💛 yellow heart',
-		'💚 green heart',
-		'🩵 light blue heart',
-		'💙 blue heart',
-		'💜 purple heart',
-		'🤎 brown heart',
-		'🖤 black heart',
-		'🩶 grey heart',
-		'🤍 white heart',
-		'💔 broken heart',
-		'❤️‍🔥 heart on fire',
-		'💕 two hearts',
-		'💖 sparkling heart',
-		'💗 growing heart',
-		'💘 heart arrow cupid',
-		'💯 hundred perfect',
-		'💢 anger',
-		'💥 boom collision',
-		'💫 dizzy star',
-		'💦 sweat drops',
-		'💨 dash fast',
-		'💬 speech bubble',
-		'💭 thought bubble',
-		'💤 zzz sleep',
-		'✨ sparkles magic',
-		'⭐ star',
-		'🌟 glowing star',
-		'⚡ zap lightning',
-		'🔥 fire lit hot',
-		'✅ check done yes',
-		'☑️ ballot check',
-		'✔️ check mark',
-		'❌ cross no wrong',
-		'❗ exclamation',
-		'❓ question',
-		'⁉️ exclamation question',
-		'‼️ double exclamation',
-		'⚠️ warning',
-		'🚫 prohibited no',
-		'⛔ no entry',
-		'🆗 ok',
-		'🆒 cool',
-		'🆕 new',
-		'🔔 bell',
-		'📣 megaphone call summon',
-		'📌 pin',
-		'📎 paperclip',
-		'🔗 link',
-		'🔒 locked',
-		'🔑 key',
-		'♻️ recycle',
-		'➕ plus add',
-		'➖ minus',
-		'🟢 green circle',
-		'🔴 red circle',
-		'🟡 yellow circle',
-		'🔵 blue circle'
-	]),
-	group('Things and food', [
-		'🎉 party popper tada celebrate',
-		'🎊 confetti',
-		'🎈 balloon',
-		'🎂 birthday cake',
-		'🎁 gift present',
-		'🏆 trophy win',
-		'🥇 gold medal first',
-		'🥈 silver medal second',
-		'🥉 bronze medal third',
-		'🎯 bullseye target',
-		'🎮 game controller',
-		'🕹️ joystick arcade',
-		'🎲 dice',
-		'🧩 puzzle',
-		'🎨 art palette',
-		'🎵 music note',
-		'🎶 notes music',
-		'🎧 headphones',
-		'🎤 microphone',
-		'🎸 guitar',
-		'🎹 piano keys',
-		'🥁 drum',
-		'📷 camera',
-		'🎬 clapper film',
-		'📺 tv',
-		'💻 laptop computer',
-		'⌨️ keyboard',
-		'📱 phone',
-		'💡 idea bulb',
-		'📚 books',
-		'📝 memo note',
-		'✏️ pencil',
-		'🖍️ crayon',
-		'📈 chart up',
-		'📉 chart down',
-		'🗓️ calendar',
-		'⏰ alarm clock',
-		'⌛ hourglass',
-		'🧪 test tube lab',
-		'🔭 telescope',
-		'🔬 microscope',
-		'🛠️ tools',
-		'🔧 wrench',
-		'🪄 magic wand',
-		'🧲 magnet',
-		'💸 money flying',
-		'💰 money bag',
-		'🚀 rocket ship launch',
-		'🛸 ufo',
-		'🗺️ map',
-		'🏠 house home',
-		'⛺ tent',
-		'☕ coffee tea hot',
-		'🍵 tea',
-		'🧋 bubble tea boba',
-		'🍺 beer',
-		'🍷 wine',
-		'🥂 cheers toast',
-		'🍾 champagne',
-		'🍕 pizza',
-		'🍔 burger',
-		'🌮 taco',
-		'🍜 noodles ramen',
-		'🍣 sushi',
-		'🍩 doughnut',
-		'🍪 cookie',
-		'🍰 cake',
-		'🍫 chocolate',
-		'🍿 popcorn',
-		'🧀 cheese',
-		'🥐 croissant',
-		'🍎 apple',
-		'🍓 strawberry',
-		'🍑 peach',
-		'🍋 lemon',
-		'🥑 avocado',
-		'🌶️ hot pepper spicy',
-		'🧂 salt'
-	]),
-	group('Nature', [
-		'🌈 rainbow',
-		'☀️ sun sunny',
-		'🌙 moon night',
-		'🌎 earth world globe',
-		'🌊 wave ocean sea',
-		'❄️ snowflake cold',
-		'☃️ snowman',
-		'🌧️ rain',
-		'⛈️ storm',
-		'🌪️ tornado',
-		'🌸 cherry blossom flower',
-		'🌹 rose',
-		'🌻 sunflower',
-		'🌷 tulip',
-		'🌱 seedling grow',
-		'🌿 herb',
-		'🍀 four leaf clover luck',
-		'🍄 mushroom',
-		'🌵 cactus',
-		'🌲 tree evergreen',
-		'🍂 leaves autumn fall',
-		'🐶 dog puppy',
-		'🐱 cat kitten',
-		'🐭 mouse',
-		'🐰 rabbit bunny',
-		'🦊 fox',
-		'🐻 bear',
-		'🐼 panda',
-		'🐨 koala',
-		'🐯 tiger',
-		'🦁 lion',
-		'🐮 cow',
-		'🐷 pig',
-		'🐸 frog',
-		'🐵 monkey',
-		'🙈 see no evil monkey',
-		'🙉 hear no evil monkey',
-		'🙊 speak no evil monkey',
-		'🐔 chicken',
-		'🐣 hatching chick',
-		'🦆 duck',
-		'🦉 owl',
-		'🦋 butterfly',
-		'🐝 bee',
-		'🐌 snail slow',
-		'🐢 turtle slow',
-		'🐍 snake',
-		'🐙 octopus',
-		'🦀 crab',
-		'🐳 whale',
-		'🐬 dolphin',
-		'🦈 shark',
-		'🦄 unicorn',
-		'🐉 dragon',
-		'🦕 dinosaur'
-	])
-];
+export type Emoji = {
+	char: string;
+	/** What it is called, each name as its words with a space between: "red heart", "heart". */
+	names: string[];
+	/** The other words it is found by. */
+	words: string[];
+	/** The version of Emoji it came in, or 0 for one from before every device had it. */
+	since: number;
+};
+
+export type Group = { id: GroupId; name: string; emoji: Emoji[] };
+
+/** The words in something, as a search compares them: in small letters, with no accents and no marks. */
+export const wordsOf = (text: string): string[] =>
+	text
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The list, read. */
+export function readGroups(written: Written): Group[] {
+	return GROUPS.map(({ id, name }) => ({
+		id,
+		name,
+		emoji: written[id]
+			.trim()
+			.split('\n')
+			.map((line) => {
+				const [char, names, words, since] = line.split('|');
+				return {
+					char,
+					names: names.split(';').map((n) => wordsOf(n).join(' ')),
+					words: words ? words.split(' ') : [],
+					since: Number(since ?? 0)
+				};
+			})
+	}));
+}
+
+/** What joins emoji into one: a heart, this and a fire are a heart on fire. */
+export const JOINER = '\u200D';
 
 /**
- * The emoji whose words fit what was typed in the picker's box, best first:
- * one named by that word ahead of one with it further along ("fire" finds
- * 🔥 before ❤️‍🔥, heart on fire), then words that start with it, then, past
- * two letters, words it is part of. Ties keep the order of the groups.
+ * The part of the list this browser can show and would take. It leaves out:
+ *
+ * - what isn't an emoji to it yet (toEmoji), which would not be put on;
+ * - every emoji from a version its font has none of. The first of each
+ *   version speaks for the rest, since a font takes a version up whole;
+ * - one joined out of others ("heart on fire" is a heart and a fire) that
+ *   its font has only the parts of, and would draw side by side.
+ *
+ * `draws` says whether an emoji comes out as one picture (./emojiLoad.ts).
  */
-export function findEmoji(query: string): string[] {
-	const q = query.trim().toLowerCase();
-	if (!q) return [];
-	const rank = (words: string): number => {
-		const each = words.split(' ');
-		if (each[0] === q) return 0;
-		if (each.includes(q)) return 1;
-		if (each[0].startsWith(q)) return 2;
-		if (each.some((word) => word.startsWith(q))) return 3;
-		return q.length > 2 && words.includes(q) ? 4 : -1;
+export function offered(groups: readonly Group[], draws: (emoji: string) => boolean): Group[] {
+	const versions = new Map<number, boolean>([[0, true]]);
+	const has = ({ since, char }: Emoji): boolean => {
+		let known = versions.get(since);
+		if (known === undefined) versions.set(since, (known = draws(char)));
+		return known;
 	};
-	return GROUPS.flatMap((g) => g.emoji)
-		.map((e, i) => ({ char: e.char, rank: rank(e.words), i }))
-		.filter((e) => e.rank >= 0)
-		.sort((a, b) => a.rank - b.rank || a.i - b.i)
-		.map((e) => e.char);
+	return groups.map((group) => ({
+		...group,
+		emoji: group.emoji.filter(
+			(e) => toEmoji(e.char) === e.char && has(e) && (!e.char.includes(JOINER) || draws(e.char))
+		)
+	}));
+}
+
+/**
+ * The emoji that fit what was typed in a picker's box, best first: one called
+ * just that ("fire" finds 🔥 before 🚒, a fire engine), then one with the word
+ * in its name, then one found by the word, then those with a word that starts
+ * with it. Where more than one word was typed each has to fit, and the one
+ * that fits worst says where the emoji goes. Ties keep the order of the groups.
+ *
+ * Only when none of those fits, and past two letters, is it looked for inside
+ * words: among this many, "cat" is in education and in communication too.
+ */
+export function findEmoji(groups: readonly Group[], query: string): string[] {
+	const typed = wordsOf(query);
+	if (!typed.length) return [];
+	const phrase = typed.join(' ');
+	const INSIDE = 5;
+	const rank = (e: Emoji): number => {
+		if (e.names.includes(phrase)) return 0;
+		const named = e.names.flatMap((name) => name.split(' '));
+		const fit = (q: string): number => {
+			if (named.includes(q)) return 1;
+			if (e.words.includes(q)) return 2;
+			if (named.some((word) => word.startsWith(q))) return 3;
+			if (e.words.some((word) => word.startsWith(q))) return 4;
+			const inside = q.length > 2 && [...named, ...e.words].some((word) => word.includes(q));
+			return inside ? INSIDE : Infinity;
+		};
+		return Math.max(...typed.map(fit));
+	};
+	const found = groups
+		.flatMap((g) => g.emoji)
+		.map((e) => ({ char: e.char, rank: rank(e) }))
+		.filter((e) => e.rank < Infinity)
+		.sort((a, b) => a.rank - b.rank);
+	const better = found.filter((e) => e.rank < INSIDE);
+	return (better.length ? better : found).map((e) => e.char);
 }

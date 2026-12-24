@@ -16,7 +16,14 @@
  */
 
 import type { Db } from '#lib/data/types.ts';
-import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#lib/rooms.ts';
+import {
+	roomById,
+	ROOMS,
+	UNDER_CONSTRUCTION,
+	type Room,
+	type RoomId,
+	type Subroom
+} from '#lib/rooms.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -43,8 +50,8 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 
 export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
-/** Where a thing is done: a room, or the Presence page under Settings. */
-export type TaskPath = Room['path'] | '/settings/presence';
+/** Where a thing is done: a room, a room inside one, or the Presence page under Settings. */
+export type TaskPath = Room['path'] | Subroom['path'] | '/settings/presence';
 
 /** Something to try on the way round. */
 export type Task = {
@@ -81,7 +88,7 @@ export const TASKS: readonly Task[] = [
 		id: 'score',
 		name: 'Finish a game in the arcade',
 		did: 'Finished a game in the arcade',
-		how: 'Any of the six. Your best goes on that game’s scoreboard.',
+		how: 'Any of the six made here. Your best goes on that game’s scoreboard.',
 		room: 'arcade',
 		path: '/arcade'
 	},
@@ -91,7 +98,7 @@ export const TASKS: readonly Task[] = [
 		did: 'Left a mark on the whiteboard',
 		how: 'Draw a line, or put a sticky note up.',
 		room: 'whiteboard',
-		path: '/whiteboard'
+		path: '/create/whiteboard'
 	},
 	{
 		id: 'status',
@@ -183,7 +190,9 @@ export function nextRoom(next: Next | null): RoomId | null {
 /**
  * How far someone has got, as it is kept: the rooms they have gone into and
  * the things they have done, by id, and when the tour was first shown to
- * them, last put away and last brought back, as ISO dates. Ids this copy of
+ * them, last put away and last brought back, as ISO dates. `notices` is when
+ * they answered the card that offers notifications, which comes before the
+ * tour (src/lib/push/Offer.svelte). Ids this copy of
  * the site does not know (a room or a thing a newer copy added) are kept as
  * they are, so writing from here never takes them away. Everything in it
  * only moves forward, so two of them put together, from two devices, lose
@@ -195,6 +204,7 @@ export type TourRecord = {
 	greeted?: string;
 	putAway?: string;
 	broughtBack?: string;
+	notices?: string;
 };
 
 export const NO_TOUR: TourRecord = Object.freeze({ rooms: [], tasks: [] }) as TourRecord;
@@ -234,9 +244,11 @@ export function tourOf(value: unknown, now = Date.now()): TourRecord | undefined
 	const greeted = dateOf(v.greeted, now);
 	const putAway = dateOf(v.putAway, now);
 	const broughtBack = dateOf(v.broughtBack, now);
+	const notices = dateOf(v.notices, now);
 	if (greeted) out.greeted = greeted;
 	if (putAway) out.putAway = putAway;
 	if (broughtBack) out.broughtBack = broughtBack;
+	if (notices) out.notices = notices;
 	return out;
 }
 
@@ -257,8 +269,8 @@ const later = (a?: string, b?: string) =>
 
 /**
  * Two records put together, from wherever each came: every room and thing
- * either has, the first time the tour was shown, and the last time it was
- * put away and brought back.
+ * either has, the first time the tour was shown and notifications were
+ * answered, and the last time it was put away and brought back.
  */
 export function joinTours(
 	a: TourRecord | undefined,
@@ -273,9 +285,11 @@ export function joinTours(
 	const greeted = earlier(a.greeted, b.greeted);
 	const putAway = later(a.putAway, b.putAway);
 	const broughtBack = later(a.broughtBack, b.broughtBack);
+	const notices = earlier(a.notices, b.notices);
 	if (greeted) out.greeted = greeted;
 	if (putAway) out.putAway = putAway;
 	if (broughtBack) out.broughtBack = broughtBack;
+	if (notices) out.notices = notices;
 	return out;
 }
 
@@ -289,7 +303,8 @@ export function tourAhead(mine: TourRecord, theirs: TourRecord | undefined): boo
 		!same(both.tasks, idsOf(base.tasks)) ||
 		both.greeted !== base.greeted ||
 		both.putAway !== base.putAway ||
-		both.broughtBack !== base.broughtBack
+		both.broughtBack !== base.broughtBack ||
+		both.notices !== base.notices
 	);
 }
 

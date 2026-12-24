@@ -10,6 +10,9 @@
  *     to fall back on;
  *   - the plays themselves, from each account's own host, since Slingshot
  *     doesn't list records.
+ *
+ * The Arcade reads members' scores at games made elsewhere with some of it
+ * (src/lib/arcade/elsewhere.svelte.ts).
  */
 
 import { serverOf } from '#lib/atproto/servers.ts';

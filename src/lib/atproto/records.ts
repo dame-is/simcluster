@@ -8,6 +8,15 @@
  * it is shown. What the group itself labels `!takedown` or `!hide` is left
  * out. docs/atproto.md has what each kind of record means.
  *
+ * A line of chat can carry pictures, and content warnings for them
+ * (src/lib/labels/labels.ts). Only what says where each picture is and what
+ * shape it has is read here; the picture itself is fetched when it is shown
+ * (./pictures.svelte.ts).
+ *
+ * A tape on the group's shelf is opened out of its record by
+ * src/lib/create/record.ts, which checks every part of the music past what
+ * its lexicon says.
+ *
  * The Lab has closed. Its records (an `experiment` for each project, and a
  * `vote` without an emoji for each upvote) are still checked here, so that a
  * reported one can be described (./moderation.ts); the rooms show none.
@@ -15,8 +24,11 @@
 
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
+import { shelfOf } from '#lib/create/group.ts';
+import { tapeOf, type TapeBody } from '#lib/create/record.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
-import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
+import { CHAT_LINES, LINE_PICTURES, TYPING_MODES } from '#lib/data/types.ts';
+import { selfLabels, warningsOf } from '#lib/labels/labels.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
@@ -28,6 +40,7 @@ import type {
 	Drawing,
 	GameId,
 	Ink,
+	LinePicture,
 	Message,
 	Note,
 	NoteColor,
@@ -37,6 +50,7 @@ import type {
 	Question,
 	Reply,
 	Score,
+	ShelfTape,
 	Stroke,
 	Thread,
 	TypingMode
@@ -83,6 +97,7 @@ type Checked = {
 	poll: ReturnType<typeof lex.poll.$parse>;
 	ballot: ReturnType<typeof lex.ballot.$parse>;
 	question: ReturnType<typeof lex.question.$parse>;
+	tape: ReturnType<typeof lex.tape.$parse>;
 };
 
 const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
@@ -98,7 +113,8 @@ const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
 	note: lex.note,
 	poll: lex.poll,
 	ballot: lex.ballot,
-	question: lex.question
+	question: lex.question,
+	tape: lex.tape
 };
 
 const KIND = new Map(
@@ -231,6 +247,38 @@ export function nextChange(recs: readonly Rec[], now: number): number {
 	return next;
 }
 
+/** A picture as a line's record names it: the blob as its lexicon has one, its shape and what it shows. */
+type LexPicture = {
+	image: { ref?: unknown; mimeType: string };
+	alt?: string;
+	aspectRatio: { width: number; height: number };
+};
+
+/** The longest side a picture's shape may claim. Past this it is taken as this, so a made-up shape lays nothing out wildly. */
+const MOST_SIDE = 100_000;
+
+/**
+ * The pictures a line carries, as the chat shows them. The lexicon has
+ * already held each to being a picture of some kind with a shape; one whose
+ * blob has no CID that reads as one is left out.
+ */
+function picturesOf(images: readonly LexPicture[] | undefined, repo: string): LinePicture[] {
+	const out: LinePicture[] = [];
+	for (const { image, alt, aspectRatio } of (images ?? []).slice(0, LINE_PICTURES)) {
+		const blob = String(image.ref);
+		if (!/^b[a-z2-7]{20,}$/.test(blob)) continue;
+		out.push({
+			repo,
+			blob,
+			mime: image.mimeType,
+			alt: alt?.trim() ?? '',
+			width: Math.min(aspectRatio.width, MOST_SIDE),
+			height: Math.min(aspectRatio.height, MOST_SIDE)
+		});
+	}
+	return out;
+}
+
 /** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
 const resultsOf = (value: string | undefined): PollResults =>
 	value === 'everyone' ? 'everyone' : 'voters';
@@ -273,6 +321,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
+	const tapes: ShelfTape[] = [];
 	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
@@ -294,13 +343,18 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				// A reply names a line of chat; anything else it names, it replies to nothing.
 				const to = valid.value.parent ? parseUri(valid.value.parent) : null;
 				const parent = to?.collection === COLLECTIONS.message ? idOf(to.repo, to.rkey) : undefined;
+				// Warnings are about pictures, so a line with none carries none.
+				const pictures = picturesOf(valid.value.images, repo);
+				const warnings = pictures.length ? warningsOf(valid.value.labels) : [];
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
 					at: when(valid.value.createdAt, now),
 					channel,
-					...(parent && parent !== id ? { parent } : {})
+					...(parent && parent !== id ? { parent } : {}),
+					...(pictures.length ? { pictures } : {}),
+					...(warnings.length ? { warnings } : {})
 				});
 				break;
 			}
@@ -441,6 +495,27 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
+			case 'tape': {
+				// Its key is in its id and in the address that opens it, and it is the tape's own id on the board.
+				if (!TID.test(rkey)) break;
+				const at = when(valid.value.createdAt, now);
+				const { updatedAt, from } = valid.value;
+				const changed = updatedAt ? Math.max(at, when(updatedAt, now)) : at;
+				const tape = tapeOf(valid.value, rkey, now, at, changed);
+				// A tape with no module on it is nothing to put on a shelf.
+				if (!tape?.tracks.length) break;
+				const source = from ? parseUri(from) : null;
+				const made = source?.collection === COLLECTIONS.tape && TID.test(source.rkey);
+				tapes.push({
+					id,
+					by: by(repo),
+					at,
+					changed,
+					tape,
+					from: made ? idOf(source.repo, source.rkey) : null
+				});
+				break;
+			}
 		}
 	}
 
@@ -559,6 +634,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		answerReplies: kept.answerReplies,
 		drawings,
 		notes,
+		tapes: shelfOf(tapes),
 		reactions
 	};
 }
@@ -661,25 +737,43 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 	return check({ repo: '', collection, rkey, value: record }) ? { collection, rkey, record } : null;
 }
 
+/**
+ * A picture to go with a line, once it is on its writer's server: the blob as
+ * the server handed it back (in the form a record takes it), its size in
+ * pixels, and what it shows.
+ */
+export type PictureToSend = { blob: unknown; width: number; height: number; alt: string };
+
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
 	/**
 	 * A line of chat in a room's channel. The chat room's own channel is
 	 * named by naming none. `parent` is the id of the line it replies to.
+	 * `pictures` go with it, already uploaded, and `warnings` are the content
+	 * warnings on them, which a line with no pictures is written without.
 	 */
 	message: (
 		text: string,
 		now = Date.now(),
 		channel: ChannelId = MAIN,
-		parent: string | null = null
+		parent: string | null = null,
+		pictures: readonly PictureToSend[] = [],
+		warnings: readonly string[] = []
 	) => {
 		const above = parent === null ? null : uriOfId(COLLECTIONS.message, parent);
 		if (parent !== null && !above) return null;
+		const images = pictures.map(({ blob, width, height, alt }) => ({
+			image: blob,
+			...(alt.trim() ? { alt: alt.trim() } : {}),
+			aspectRatio: { width, height }
+		}));
 		return fit(COLLECTIONS.message, tid(now), {
 			$type: COLLECTIONS.message,
 			text,
 			...(channel === MAIN ? {} : { channel }),
 			...(above ? { parent: above } : {}),
+			...(images.length ? { images } : {}),
+			...(images.length && warnings.length ? { labels: selfLabels(warnings) } : {}),
 			createdAt: stamp(now)
 		});
 	},
@@ -900,6 +994,35 @@ export const make = {
 		fit(COLLECTIONS.note, rkey, {
 			$type: COLLECTIONS.note,
 			...note,
+			updatedAt: stamp(now)
+		}),
+
+	/**
+	 * A tape for the group's shelf (src/lib/create/record.ts has its body).
+	 * `from` is the id of the tape on the shelf it was made from, if it was.
+	 */
+	tape: (body: TapeBody, from: string | null = null, now = Date.now()) => {
+		const source = from ? uriOfId(COLLECTIONS.tape, from) : null;
+		return fit(COLLECTIONS.tape, tid(now), {
+			$type: COLLECTIONS.tape,
+			...body,
+			...(source ? { from: source } : {}),
+			createdAt: stamp(now)
+		});
+	},
+
+	/** A tape on the shelf with its music changed. What it was made from and when it was put up stay. */
+	retape: (
+		rkey: string,
+		body: TapeBody,
+		was: { from?: string; createdAt: string },
+		now = Date.now()
+	) =>
+		fit(COLLECTIONS.tape, rkey, {
+			$type: COLLECTIONS.tape,
+			...body,
+			...(was.from ? { from: was.from } : {}),
+			createdAt: was.createdAt,
 			updatedAt: stamp(now)
 		})
 };

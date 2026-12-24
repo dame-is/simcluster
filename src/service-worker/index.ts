@@ -13,8 +13,9 @@
  *    loaded, or Home's, which draws whichever page was asked for: every page
  *    is the same shell (src/routes/+layout.ts).
  *
- * Nothing else is kept. Every page is asked for from the network first, so
- * a new version of the site shows as soon as it is out.
+ * Nothing else is kept. Every page is asked for from the network first, and
+ * past the browser's own cache, so a new version of the site shows as soon as
+ * it is out.
  */
 
 import { version } from '$app/env';
@@ -88,7 +89,9 @@ async function page(event: FetchEvent, url: URL): Promise<Response> {
 	const cache = await openKept();
 	let response: Response;
 	try {
-		response = await fetch(event.request);
+		// Going back, a browser is content with the copy in its own cache, however old, whose
+		// files may be gone from the server. This has it ask whether there is a newer one.
+		response = await fetch(event.request, { cache: 'no-cache' });
 	} catch (e) {
 		const copy =
 			(await cache?.match(event.request, { ignoreSearch: true })) ?? (await cache?.match(SHELL));
@@ -102,10 +105,29 @@ async function page(event: FetchEvent, url: URL): Promise<Response> {
 
 // ── Push ──
 
+/**
+ * The form Apple's devices are sent, which newer ones show without this
+ * worker (`declared` in consumer/lib/push/messages.ts): the same things under
+ * other names, with the whole address of the page.
+ */
+type Declared = { web_push: 8030; notification?: { navigate?: unknown } & Partial<PushMessage> };
+
+function plain(message: Partial<PushMessage> | Declared | null | undefined) {
+	if (!message || !('web_push' in message)) return message;
+	const { notification } = message;
+	if (typeof notification?.navigate !== 'string') return notification;
+	const { origin } = sw.location;
+	const { navigate } = notification;
+	return {
+		...notification,
+		url: navigate.startsWith(`${origin}/`) ? navigate.slice(origin.length) : undefined
+	};
+}
+
 /** What a push says, or a plain note if it says nothing readable: a browser expects every push to show something. */
 function read(event: PushEvent): PushMessage {
 	try {
-		const message = event.data?.json() as Partial<PushMessage> | undefined;
+		const message = plain(event.data?.json()) as Partial<PushMessage> | undefined;
 		if (message && typeof message.title === 'string' && message.title) {
 			return {
 				title: message.title,
@@ -126,17 +148,11 @@ const pathOf = (url: unknown): string => (sitePath(url) ? url : '/notifications'
 
 sw.addEventListener('push', (event) => {
 	const message = read(event);
-	const options: NotificationOptions & { timestamp?: number } = {
-		body: message.body,
-		icon: '/icons/icon-192.png',
-		badge: '/icons/badge-96.png',
-		tag: message.tag,
-		data: { url: pathOf(message.url) },
-		timestamp: message.at
-	};
+	const path = pathOf(message.url);
 	event.waitUntil(
 		Promise.all([
-			sw.registration.showNotification(message.title, options),
+			show(message, path),
+			hear(path, message.tag),
 			// A mark on the app's icon where the system shows one; the page sets the real count when it opens.
 			'setAppBadge' in navigator
 				? (navigator as Navigator & { setAppBadge(): Promise<void> }).setAppBadge().catch(() => {})
@@ -144,6 +160,31 @@ sw.addEventListener('push', (event) => {
 		])
 	);
 });
+
+async function show(message: PushMessage, path: string) {
+	const { tag } = message;
+	// One with the same tag takes the last one's place, and browsers do that without a sound unless
+	// told otherwise. A new mention should be heard. The same one again, which an open tab may have
+	// shown already (src/lib/notifications/tell.svelte.ts), should not.
+	const before = tag ? await sw.registration.getNotifications({ tag }).catch(() => []) : [];
+	const again = before.some((one) => (one.data as { url?: string } | null)?.url === path);
+	const options: NotificationOptions & { timestamp?: number; renotify?: boolean } = {
+		body: message.body,
+		icon: '/icons/icon-192.png',
+		badge: '/icons/badge-96.png',
+		tag,
+		renotify: !!tag && !again,
+		data: { url: path },
+		timestamp: message.at
+	};
+	await sw.registration.showNotification(message.title, options);
+}
+
+/** Say to the site's open tabs that this has been told, so that none of them tells it again. */
+async function hear(path: string, tag: string | undefined) {
+	const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+	for (const client of windows) client.postMessage({ type: 'simcluster:pushed', path, tag });
+}
 
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();

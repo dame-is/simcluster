@@ -9,12 +9,13 @@
  * SCENE_H and made to fit wherever it is put (tile.ts).
  */
 
-import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
+import { GAME_IDS, GAMES, type Art } from '#lib/arcade/board.ts';
+import { ELSEWHERE, ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
 import { GROUP } from '#lib/atproto/config.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
-import { SUBROOMS } from '#lib/rooms.ts';
+import { subColor, subOn, subroomsOf, type RoomId } from '#lib/rooms.ts';
 import { GROUP_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
@@ -137,9 +138,8 @@ function forum(t: Tone): string {
 	return out;
 }
 
-/** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts), `size` across, in one ink. */
-function gameArt(game: GameId, x: number, y: number, size: number, stroke: string, line = 5) {
-	const art = GAMES[game].art;
+/** A picture from the Arcade (src/lib/arcade/GameArt.svelte draws the same on the site), `size` across, in one ink. */
+function artwork(art: Art, x: number, y: number, size: number, stroke: string, line = 5) {
 	const s = size / 120;
 	const round = { stroke, line, cap: 'round' as const, join: 'round' as const };
 	const inner =
@@ -149,34 +149,64 @@ function gameArt(game: GameId, x: number, y: number, size: number, stroke: strin
 	return place(x, y, s, inner);
 }
 
-/** The standings across the top, and each game under them with the top of its scoreboard. */
+/** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts). */
+const gameArt = (game: GameId, x: number, y: number, size: number, stroke: string, line = 5) =>
+	artwork(GAMES[game].art, x, y, size, stroke, line);
+
+/**
+ * The Arcade's front page: the standings in one line, the wide cabinet of a
+ * game made elsewhere with its high scores on the screen, and a cabinet for
+ * each game made here.
+ */
 function arcade(t: Tone): string {
+	const screen = t.set['fill-primary'];
+	const lit = t.set['text-on-accent'];
+	const dim = mix(lit, 62, screen);
+
 	let out =
-		panel(t, 0, 0, SCENE_W, 150) + bar(20, 20, 120, 13, t.strong) + bar(330, 20, 130, 13, t.soft);
-	for (let row = 0; row < 3; row++) {
-		const y = 52 + row * 32;
+		box(0, 0, SCENE_W, 40, { fill: t.faint, stroke: t.edge, line: 1.5, r: 4 }) +
+		bar(16, 14, 84, 12, t.strong) +
+		bar(404, 15, 60, 10, t.soft);
+	for (let i = 0; i < 3; i++)
+		out += bar(120 + i * 60, 15, 8, 10, t.soft) + person(t, 146 + i * 60, 20, 10, i);
+
+	const top = 54;
+	out +=
+		box(0, top, SCENE_W, 132, { fill: screen, r: 4 }) +
+		box(1.5, top + 92, SCENE_W - 3, 38.5, { fill: t.paper, r: 2 }) +
+		box(16, top + 16, 60, 60, { fill: t.ink, r: 3 }) +
+		artwork(ELSEWHERE[ELSEWHERE_IDS[0]].art, 26, top + 26, 40, t.on, 8) +
+		bar(92, top + 26, 196, 14, lit) +
+		bar(92, top + 52, 128, 8, dim) +
+		box(16, top + 101, 56, 21, { fill: screen, r: 3 }) +
+		bar(30, top + 108, 28, 7, lit) +
+		bar(86, top + 107, 150, 9, t.soft) +
+		bar(398, top + 107, 66, 9, t.soft);
+	for (let row = 0; row < 2; row++) {
+		const y = top + 30 + row * 26;
 		out +=
-			bar(20, y + 6, 10, 10, t.soft) +
-			person(t, 52, y + 11, 11, row) +
-			bar(72, y + 6, [120, 92, 140][row], 10, row === 0 ? t.strong : t.soft);
-		for (let m = 0; m < 3; m++)
-			out += bar(352 + m * 40, y + 6, 18, 10, m <= 2 - row ? t.strong : t.faint);
+			bar(326, y, 38, 9, dim) +
+			bar(374, y, 54 - row * 6, 9, lit) +
+			person(t, 448, y + 4.5, 7, row + 1);
 	}
+
 	const gap = 12;
-	const w = (SCENE_W - gap * (GAME_IDS.length - 1)) / GAME_IDS.length;
+	const across = 3;
+	const w = (SCENE_W - gap * (across - 1)) / across;
+	const h = (SCENE_H - 198 - gap) / 2;
 	GAME_IDS.forEach((game, g) => {
-		const x = g * (w + gap);
+		const x = (g % across) * (w + gap);
+		const y = 198 + Math.floor(g / across) * (h + gap);
 		out +=
-			panel(t, x, 166, w, SCENE_H - 166) +
-			box(x + 8, 174, w - 16, w - 16, { fill: t.faint, r: 3 }) +
-			gameArt(game, x + 16, 182, w - 32, t.ink, 7) +
-			bar(x + 8, 174 + w, w - 24 - (g % 2) * 12, 10, t.strong);
-		for (let row = 0; row < 3; row++) {
-			const y = 204 + w + row * 30;
-			out +=
-				person(t, x + 16, y + 6, 7, row + g) +
-				bar(x + 28, y + 2, w - 40 - ((row + g) % 3) * 8, 8, row === 0 ? t.strong : t.soft);
-		}
+			panel(t, x, y, w, h) +
+			box(x + 1.5, y + 1.5, w - 3, 55, { fill: t.faint, r: 2 }) +
+			rule(x + 1, y + 57, x + w - 1, y + 57, t.edge, 1.5) +
+			gameArt(game, x + w / 2 - 19, y + 10, 38, t.ink, 8) +
+			disc(x + w - 15, y + 43, 6, { fill: t.ink }) +
+			bar(x + 12, y + 68, 88 - (g % 2) * 16, 10, t.strong) +
+			bar(x + 12, y + 86, 34, 8, t.soft) +
+			person(t, x + 59, y + 90, 5.5, g + 1) +
+			bar(x + 70, y + 86, 58 - (g % 3) * 9, 8, t.soft);
 	});
 	return out;
 }
@@ -301,7 +331,7 @@ function directory(t: Tone): string {
 }
 
 /** The board: its grid, a few strokes, notes stuck on it, and the tools along the bottom. */
-function whiteboard(t: Tone): string {
+function board(t: Tone): string {
 	const [violet, orange, green, slate] = t.people;
 	const pen = (d: string, stroke: string, line = 5) =>
 		path(d, { stroke, line, cap: 'round', join: 'round' });
@@ -401,6 +431,71 @@ function photos(t: Tone): string {
 	return out;
 }
 
+/**
+ * Music's board: a tape deck with its two reels, a row of knobs, a drum
+ * machine's steps with the ones that sound in the room's ink, and keys along
+ * the foot.
+ */
+function music(t: Tone): string {
+	let out = panel(t, 0, 0, SCENE_W, 112) + box(0, 0, SCENE_W, 6, { fill: t.ink, r: 3 });
+	// The deck: the tape runs from one reel to the other, with its name and the ways to play it beside.
+	[62, 150].forEach((x, i) => {
+		out +=
+			disc(x, 60, 30, { fill: t.faint, stroke: t.edge, line: 1.5 }) +
+			disc(x, 60, i ? 14 : 21, { fill: t.soft }) +
+			disc(x, 60, 5, { fill: t.paper, stroke: t.edge, line: 1.5 });
+	});
+	out +=
+		rule(62, 90, 150, 90, t.strong, 2) +
+		bar(214, 30, 150, 14, t.strong) +
+		bar(214, 54, 96, 9, t.soft) +
+		box(214, 74, 54, 24, { fill: t.ink, r: 3 }) +
+		path('M236 80v12l10-6z', { fill: t.on }) +
+		box(276, 74, 54, 24, { stroke: t.edge, line: 1.5, r: 3 }) +
+		disc(303, 86, 6, { fill: t.ink });
+	[14, 30, 22, 38, 18].forEach((h, i) => (out += bar(392 + i * 14, 98 - h, 8, h, t.soft)));
+
+	// The knobs, each turned a different way.
+	out += panel(t, 0, 124, SCENE_W, 84);
+	[-2.2, -0.9, 0.4, 1.6, -1.4, 0.9, 2.1].forEach((turn, i) => {
+		const x = 42 + i * 66;
+		out +=
+			disc(x, 158, 19, { fill: t.paper, stroke: t.edge, line: 1.5 }) +
+			rule(
+				x,
+				158,
+				x + Math.sin(turn) * 15,
+				158 - Math.cos(turn) * 15,
+				i === 2 ? t.ink : t.strong,
+				3
+			) +
+			bar(x - 16, 188, 32, 7, t.soft);
+	});
+
+	// The drum machine: four sounds down, sixteen steps across.
+	out += panel(t, 0, 220, SCENE_W, 116);
+	const beats = [[0, 4, 8, 12], [4, 12], [0, 2, 4, 6, 8, 10, 12, 14, 15], [10]];
+	beats.forEach((row, r) => {
+		for (let step = 0; step < 16; step++) {
+			const on = row.includes(step);
+			out += box(14 + step * 28.5, 232 + r * 24, 24, 19, {
+				fill: on ? t.ink : step % 4 ? t.faint : t.soft,
+				r: 2
+			});
+		}
+	});
+
+	// The keys, with the ones the scale starts on tinted.
+	for (let key = 0; key < 11; key++)
+		out += box(key * 44, 348, 40, 72, {
+			fill: key % 5 ? t.paper : t.faint,
+			stroke: t.edge,
+			line: 1.5,
+			r: 3
+		});
+	return out;
+}
+
 /** Tangled: the code's files, folders first, and the line of changes that made them, the newest in the room's ink. */
 function forge(t: Tone): string {
 	const names = [132, 96, 160, 118, 84];
@@ -429,23 +524,43 @@ function forge(t: Tone): string {
 	return out + disc(440, line, 13, { fill: t.ink });
 }
 
-/** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
-function landmarks(t: Tone): string {
+/** The name of the token a colour is: `data-2` for `var(--data-2)`. */
+const token = (color: string) => color.slice('var(--'.length, -1);
+
+/**
+ * The doors on a room's front page, each in its own ink, as they stand
+ * there: the three landmarks, or the Whiteboard and Music in Create.
+ */
+function doors(t: Tone, room: RoomId): string {
+	const list = subroomsOf(room);
+	const gap = 18;
+	const h = (SCENE_H - gap * (list.length - 1)) / list.length;
+	const widths = [
+		[330, 210],
+		[300, 240],
+		[350, 180]
+	];
 	let out = '';
-	SUBROOMS.forEach((sub, i) => {
-		const y = i * 146;
-		const ink = t.set[`data-${sub.ink}`];
-		const on = t.set[`on-data-${sub.ink}`];
+	list.forEach((door, i) => {
+		const y = i * (h + gap);
+		const ink = t.set[token(subColor(door))];
+		const on = t.set[token(subOn(door))];
 		out +=
-			box(0, y, SCENE_W, 128, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
+			box(0, y, SCENE_W, h, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
 			path(`M0 ${y + 4}a4 4 0 0 1 4 -4h${SCENE_W - 8}a4 4 0 0 1 4 4v52H0Z`, { fill: ink }) +
-			write(sub.name, { x: 20, y: y + 38, face: 'display', size: 26, fill: on }) +
-			path(`M${SCENE_W - 46} ${y + 28}h18m-7 -7 7 7 -7 7`, { stroke: on, line: 2.5 }) +
-			bar(20, y + 76, [330, 300, 350][i], 11, mix(ink, 24, t.paper)) +
-			bar(20, y + 98, [210, 240, 180][i], 11, mix(ink, 24, t.paper));
+			write(door.name, { x: 20, y: y + 38, face: 'display', size: 26, fill: on }) +
+			path(`M${SCENE_W - 46} ${y + 28}h18m-7 -7 7 7 -7 7`, { stroke: on, line: 2.5 });
+		// As many lines under the name as the door has room for.
+		for (let line = 0; y + 76 + line * 22 + 11 < y + h - 12; line++) {
+			out += bar(20, y + 76 + line * 22, widths[i % 3][line % 2], 11, mix(ink, 24, t.paper));
+		}
 	});
 	return out;
 }
+
+const landmarks = (t: Tone) => doors(t, 'landmarks');
+/** Create's front. Its id is the Whiteboard's, which was the whole room (src/lib/rooms.ts). */
+const whiteboard = (t: Tone) => doors(t, 'whiteboard');
 
 /** The reigning chicken's post under its crown, and the figures the room keeps. */
 function topChicken(t: Tone): string {
@@ -863,6 +978,8 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	forge,
 	landmarks,
 	photos,
+	board,
+	music,
 	'top-chicken': topChicken,
 	museum,
 	bisk,

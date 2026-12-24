@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { elsewhere } from '#lib/arcade/elsewhere.svelte.ts';
 	import { access, building, gate, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -21,6 +22,7 @@
 	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import NotYou from '#lib/ui/NotYou.svelte';
 	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -66,9 +68,15 @@
 	/** Nothing while the room is still opening: what has been read of it so far would be counted as all of it. */
 	const facts = $derived(
 		room && !shut && gate(room).kind !== 'opening'
-			? roomFacts(room.id, store.db, store.me, clock.now)
+			? roomFacts(room.id, store.db, store.me, clock.now, elsewhere)
 			: []
 	);
+	// The Arcade's standings count the games made elsewhere, whose scores are read when someone looks.
+	// A phone's sheet leaves out what is lately, so it has no need of them.
+	$effect(() => {
+		if (room?.id === 'arcade' && !shut && !display.phone)
+			elsewhere.open(store.me?.id, group.roster);
+	});
 	/** How many new things the room holds since the member last looked in it. */
 	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
@@ -251,16 +259,7 @@
 		<a class="btn" data-kind="primary" data-size="small" href={resolve('/group')}>
 			{group.invites.length ? 'See your invitation' : 'How to join'}
 		</a>
-		<button
-			class="btn"
-			data-kind="quiet"
-			data-size="small"
-			type="button"
-			disabled={account.busy}
-			onclick={() => account.signOut()}
-		>
-			Not you? Sign out
-		</button>
+		<NotYou />
 	</div>
 {/if}
 
@@ -388,6 +387,7 @@
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 	}
 

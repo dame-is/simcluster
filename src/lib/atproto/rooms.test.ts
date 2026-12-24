@@ -3,11 +3,14 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { COLLECTIONS } from './config.ts';
+import { LANES } from './lanes.ts';
 import { Opening } from './opening.svelte.ts';
 import { make, type Write } from './records.ts';
 import { uriOf } from './addresses.ts';
 import { labelRecord } from './labels.ts';
 import type { Stroke } from '#lib/data/types.ts';
+import { bodyOf, type TapeBody } from '#lib/create/record.ts';
+import { blank, trackOf } from '#lib/create/tape.ts';
 
 /**
  * The shared rooms against a pretend space: the space library is swapped for
@@ -40,6 +43,8 @@ const fake = vi.hoisted(() => {
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
 		refuseWrites: false,
+		/** The member's server refuses every write as one their sign-in does not allow. */
+		unscoped: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
 
@@ -136,6 +141,7 @@ const fake = vi.hoisted(() => {
 				});
 			});
 		}
+		if (state.unscoped) throw refusal('ScopeMissingError', 403);
 		if (state.refuseWrites) throw refusal('InvalidRequest', 400);
 		carryOut();
 		return {};
@@ -254,6 +260,7 @@ beforeEach(() => {
 	s.missing = false;
 	s.busy = false;
 	s.refuseWrites = false;
+	s.unscoped = false;
 	s.writes = [];
 	kept.repos = [];
 	kept.dropped = 0;
@@ -305,6 +312,31 @@ describe('SharedRooms', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(texts(rooms)).toEqual(['first', 'second']);
 		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
+	it('goes on asking once a minute in a tab out of view, and at once when it is back', async () => {
+		seed(ADA, make.message('first', Date.now() - 2000));
+		const rooms = await open();
+		rooms.quicken(true);
+		const heard = vi.mocked(document.addEventListener).mock.calls;
+		const turned = heard.find(([type]) => type === 'visibilitychange')![1] as () => void;
+		const seen = (visibilityState: string) => {
+			Object.assign(document, { visibilityState });
+			turned();
+		};
+
+		seen('hidden');
+		seed(ADA, make.message('second'));
+		await vi.advanceTimersByTimeAsync(59_000);
+		expect(texts(rooms)).toEqual(['first']);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+
+		seed(ADA, make.message('third'));
+		seen('visible');
+		await vi.advanceTimersByTimeAsync(1);
 		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
 		rooms.close();
 	});
@@ -425,6 +457,124 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	describe('a line with pictures', () => {
+		const CID = 'bafkreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a';
+		const upload = vi.mocked(session.fetchHandler);
+		const picture = (alt = '') => ({
+			blob: new Blob(['abc'], { type: 'image/jpeg' }),
+			width: 40,
+			height: 30,
+			alt
+		});
+		/** The member's server takes an upload and hands back its blob, as JSON has one. */
+		const taken = () =>
+			new Response(
+				JSON.stringify({
+					blob: { $type: 'blob', ref: { $link: CID }, mimeType: 'image/jpeg', size: 3 }
+				})
+			);
+		const refused = (error: string, status: number) =>
+			new Response(JSON.stringify({ error, message: error }), { status });
+
+		beforeEach(() => {
+			upload.mockReset();
+			upload.mockImplementation(async () => taken());
+		});
+
+		it('uploads each picture to the member’s server, then says the line with them', async () => {
+			const rooms = await open();
+			const said = await rooms.sayWith(
+				'look',
+				'polls',
+				null,
+				[picture('a heron'), picture()],
+				['nudity']
+			);
+			expect(said).toHaveProperty('id');
+			expect(upload.mock.calls.map(([path]) => path)).toEqual([
+				'/xrpc/com.atproto.repo.uploadBlob',
+				'/xrpc/com.atproto.repo.uploadBlob'
+			]);
+			expect(rooms.db.messages).toMatchObject([
+				{
+					text: 'look',
+					channel: 'polls',
+					pictures: [
+						{ repo: ME, blob: CID, mime: 'image/jpeg', alt: 'a heron', width: 40, height: 30 },
+						{ repo: ME, blob: CID, alt: '' }
+					],
+					warnings: ['nudity']
+				}
+			]);
+			expect(writes()).toEqual([
+				{ op: 'create', collection: COLLECTIONS.message, rkey: expect.any(String) }
+			]);
+			rooms.close();
+		});
+
+		it('shows the member their own pictures from memory, without fetching them back', async () => {
+			const rooms = await open();
+			await rooms.sayWith('', 'chat', null, [picture()], []);
+			const held = rooms.pictures.hold(ME, CID, 'image/jpeg');
+			expect(held.url).toMatch(/^blob:/);
+			expect(held.loading).toBe(false);
+			rooms.close();
+		});
+
+		it('writes nothing when a picture does not upload, and says why', async () => {
+			const rooms = await open();
+			upload.mockImplementationOnce(async () => refused('InvalidRequest', 500));
+			expect(await rooms.sayWith('look', 'chat', null, [picture()], [])).toEqual({
+				problem: 'A picture didn’t upload. Try again in a moment.'
+			});
+			upload.mockImplementationOnce(async () => refused('ScopeMissingError', 403));
+			const unscoped = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			expect(unscoped).toMatchObject({ problem: expect.stringContaining('Sign out and in again') });
+			upload.mockImplementationOnce(async () => refused('PayloadTooLarge', 413));
+			const large = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			expect(large).toMatchObject({ problem: expect.stringContaining('too large') });
+			expect(rooms.db.messages).toEqual([]);
+			expect(writes()).toEqual([]);
+			rooms.close();
+		});
+
+		it('tells whoever sent it when the line itself is refused, and hands back no words for pictures alone', async () => {
+			const rooms = await open();
+			fake.state.refuseWrites = true;
+			const back = vi.fn();
+			const said = await rooms.sayWith('', 'chat', null, [picture()], [], back);
+			expect(said).toHaveProperty('id');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(back).toHaveBeenCalledTimes(1);
+			expect(rooms.db.messages).toEqual([]);
+			expect(rooms.takeRefused('chat')).toMatchObject([{ text: '', channel: 'chat' }]);
+			rooms.close();
+		});
+
+		it('says nothing once the rooms have closed while the pictures were uploading', async () => {
+			const rooms = await open();
+			let pass: (answer: Response) => void = () => {};
+			upload.mockImplementationOnce(() => new Promise<Response>((done) => (pass = done)));
+			const saying = rooms.sayWith('look', 'chat', null, [picture()], []);
+			rooms.close();
+			pass(taken());
+			expect(await saying).toEqual({ problem: 'The rooms have closed.' });
+			expect(writes()).toEqual([]);
+		});
+
+		it('takes back a line of the member’s own', async () => {
+			const rooms = await open();
+			const said = await rooms.sayWith('look', 'chat', null, [picture()], []);
+			await vi.advanceTimersByTimeAsync(0);
+			const rkey = 'id' in said ? said.id.slice(said.id.lastIndexOf('/') + 1) : '';
+			rooms.removeLine(rkey);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(rooms.db.messages).toEqual([]);
+			expect(writes().map((w) => w.op)).toEqual(['create', 'delete']);
+			rooms.close();
+		});
+	});
+
 	it('says where the member is once live, under one key', async () => {
 		const rooms = await open();
 		rooms.show(true);
@@ -514,6 +664,26 @@ describe('SharedRooms', () => {
 		seed(BO, make.message('again'));
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(texts(rooms)).toEqual(['from bo', 'again']);
+		rooms.close();
+	});
+
+	it('passes on each new thing with its room once it is kept, and no vote', async () => {
+		const written: unknown[] = [];
+		const rooms = await open({ written: (what) => void written.push(what) });
+		rooms.addScore('circle', 90);
+		const answer = rooms.answer('p1', 'tea');
+		await vi.advanceTimersByTimeAsync(0);
+		const poll = rooms.startPoll('Tea?', ['yes', 'no'], 'everyone', null, 'single');
+		await vi.advanceTimersByTimeAsync(0);
+		rooms.vote(poll!, [0]);
+		rooms.replyToAnswer(answer!, 'or coffee', null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(written).toMatchObject([
+			{ kind: 'other', room: 'arcade', what: 'score' },
+			{ kind: 'other', room: 'icebreakers', what: 'answer' },
+			{ kind: 'other', room: 'polls', what: 'poll' },
+			{ kind: 'answer-reply', answer, body: 'or coffee', parent: null }
+		]);
 		rooms.close();
 	});
 
@@ -696,6 +866,141 @@ describe('SharedRooms', () => {
 		fake.state.pulls = [];
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(fake.state.pulls).toEqual([]);
+	});
+});
+
+describe('the shelf of tapes', () => {
+	const body = (name: string): TapeBody => {
+		let tape = blank('3ltapeaaaaaaa', 0, name);
+		tape = { ...tape, tracks: [trackOf('drums', tape, 'a'), trackOf('synth', tape, 'b')] };
+		return bodyOf(tape);
+	};
+	const shelf = (rooms: { db: { tapes: { tape: { name: string } }[] } }) =>
+		rooms.db.tapes.map((entry) => entry.tape.name);
+
+	it('puts a tape up at once, in the member’s own repo, as theirs', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null);
+		expect(id).toMatch(/^did:plc:me\/[a-z2-7]{13}$/);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		expect(rooms.db.tapes[0]).toMatchObject({ id, by: { id: 'did:plc:me' }, from: null });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes()).toEqual([
+			{ op: 'create', collection: COLLECTIONS.tape, rkey: id!.split('/')[1] }
+		]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		rooms.close();
+	});
+
+	it('takes a refused tape back off the shelf, says why, and tells whoever put it up', async () => {
+		const rooms = await open();
+		fake.state.refuseWrites = true;
+		const back = vi.fn();
+		const id = rooms.putTape(body('Will not keep'), null);
+		rooms.ifRefused(id!, back);
+		expect(shelf(rooms)).toEqual(['Will not keep']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual([]);
+		expect(rooms.error).toMatch(/did not save/);
+		expect(back).toHaveBeenCalledOnce();
+		// A tape is not a line of chat: no words are handed back to a box.
+		expect(rooms.refused).toEqual([]);
+		rooms.close();
+	});
+
+	it('says that signing in again mends it, when the sign-in does not allow tapes', async () => {
+		const rooms = await open();
+		expect(rooms.short).toBe(false);
+		fake.state.unscoped = true;
+		const back = vi.fn();
+		rooms.ifRefused(rooms.putTape(body('From an older sign-in'), null)!, back);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual([]);
+		expect(back).toHaveBeenCalledOnce();
+		expect(rooms.error).toMatch(/Sign in again to grant it/);
+		expect(rooms.again).toBe(true);
+		expect(rooms.short).toBe(true);
+		// Once told, the line goes, and what it found out about the sign-in stays.
+		rooms.dismiss();
+		expect(rooms.again).toBe(false);
+		expect(rooms.short).toBe(true);
+		rooms.close();
+	});
+
+	it('offers no signing in again for a write refused for another reason', async () => {
+		const rooms = await open();
+		fake.state.refuseWrites = true;
+		rooms.putTape(body('Will not keep'), null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.error).toMatch(/did not save/);
+		expect(rooms.again).toBe(false);
+		expect(rooms.short).toBe(false);
+		rooms.close();
+	});
+
+	it('says which tape one was made from', async () => {
+		const theirs = make.tape(body('Night bus'), null, Date.now() - 1000);
+		seed(ADA, theirs);
+		const rooms = await open();
+		const made = rooms.putTape(body('Night bus, slower'), `${ADA}/${theirs!.rkey}`);
+		expect(rooms.db.tapes.find((entry) => entry.id === made)?.from).toBe(`${ADA}/${theirs!.rkey}`);
+		rooms.close();
+	});
+
+	it('changes a tape in place, as the same record with when it was put up', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		const at = rooms.db.tapes[0].at;
+		await vi.advanceTimersByTimeAsync(60_000);
+		clock.now = Date.now();
+		expect(rooms.changeTape(id.split('/')[1], body('Kettle, on the boil'))).toBe(true);
+		expect(shelf(rooms)).toEqual(['Kettle, on the boil']);
+		expect(rooms.db.tapes[0]).toMatchObject({ id, at });
+		expect(rooms.db.tapes[0].changed).toBeGreaterThan(at);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes().map((w) => w.op)).toEqual(['create', 'put']);
+		expect(new Set(writes().map((w) => w.rkey)).size).toBe(1);
+		rooms.close();
+	});
+
+	it('goes back to the tape as it was when a change to it is refused', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		fake.state.refuseWrites = true;
+		const back = vi.fn();
+		rooms.changeTape(id.split('/')[1], body('Kettle, burnt'));
+		rooms.ifRefused(id, back);
+		expect(shelf(rooms)).toEqual(['Kettle, burnt']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		expect(back).toHaveBeenCalledOnce();
+		rooms.close();
+	});
+
+	it('does not change a tape that is not there, or is somebody else’s', async () => {
+		const theirs = make.tape(body('Night bus'), null, Date.now() - 1000);
+		seed(ADA, theirs);
+		const rooms = await open();
+		expect(rooms.changeTape(theirs!.rkey, body('Mine now'))).toBe(false);
+		expect(rooms.changeTape('3laaaaaaaaaaa', body('Nothing'))).toBe(false);
+		expect(shelf(rooms)).toEqual(['Night bus']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes()).toEqual([]);
+		rooms.close();
+	});
+
+	it('takes a tape down', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		rooms.removeTape(id.split('/')[1]);
+		expect(shelf(rooms)).toEqual([]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes().map((w) => w.op)).toEqual(['create', 'delete']);
+		rooms.close();
 	});
 });
 
@@ -1385,7 +1690,8 @@ describe('opening the rooms', () => {
 	});
 
 	it('does not keep a room shut for the end of a list any longer than the rooms may be', async () => {
-		const many = Array.from({ length: 40 }, (_, i) => `did:plc:many${i}`);
+		// Enough that asking each of their servers takes longer than that.
+		const many = Array.from({ length: LANES * 4 }, (_, i) => `did:plc:many${i}`);
 		for (const repo of many) {
 			seed(repo, make.score('circle', 90));
 			fake.state.holdPull.set(repo, new Promise(() => {}));
@@ -1400,7 +1706,7 @@ describe('opening the rooms', () => {
 		await vi.advanceTimersByTimeAsync(200);
 		expect(rooms.status).toBe('opening');
 		expect(rooms.readyFor('arcade')).toBe(true);
-		expect(rooms.awaitedIn('arcade')).toBe(40);
+		expect(rooms.awaitedIn('arcade')).toBe(many.length);
 		rooms.close();
 	});
 

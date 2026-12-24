@@ -161,8 +161,8 @@ export async function readAll(
  *
  * - Under a block what someone wrote is emptied and their name taken off;
  *   under a mute it is kept, for the member to show if they want.
- * - Scores, icebreaker answers, strokes and notes are left out: a stub there
- *   would say nothing.
+ * - Scores, icebreaker answers, strokes, notes and tapes on the shelf are
+ *   left out: a stub there would say nothing.
  * - Anyone not known yet (`wait`) is left out everywhere, with whatever hangs
  *   off a thread or poll of theirs.
  * - Votes in polls still count, so a poll adds up the same for every member.
@@ -212,7 +212,11 @@ export function screen(db: Db, look: (did: string) => Sight): Db {
 
 	return {
 		v: 1,
-		messages: some(db.messages.map((message) => veiled(message, { text: '' }))),
+		messages: some(
+			db.messages.map((message) =>
+				veiled(message, { text: '', pictures: undefined, warnings: undefined })
+			)
+		),
 		threads,
 		replies: some(
 			db.replies
@@ -239,6 +243,7 @@ export function screen(db: Db, look: (did: string) => Sight): Db {
 		),
 		drawings: shown(db.drawings),
 		notes: shown(db.notes),
+		tapes: shown(db.tapes),
 		// Still counted, as votes are, but marked, so nobody is named or told of them.
 		reactions: db.reactions.flatMap((reaction) => {
 			const seen = sight(reaction.by);

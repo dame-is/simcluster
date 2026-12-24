@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { declared } from '../../consumer/lib/push/messages.ts';
 
 /*
  * The service worker against a pretend browser: what it answers a page's
@@ -11,7 +12,10 @@ const HOST = 'https://simcluster.net';
 const worker = vi.hoisted(() => ({
 	listeners: {} as Record<string, (event: unknown) => void>,
 	clients: { matchAll: async () => [] as unknown[], openWindow: async (_path: string) => null },
-	registration: { showNotification: async (_title: string, _options: { data: unknown }) => {} }
+	registration: {
+		showNotification: async (_title: string, _options: { data: unknown; renotify?: boolean }) => {},
+		getNotifications: async (_filter: { tag: string }) => [] as { data: unknown }[]
+	}
 }));
 
 vi.mock('$app/env', () => ({ version: '1' }));
@@ -102,6 +106,13 @@ describe('answering a request', () => {
 		expect(await ask('/map', 'navigate')).toBe('Home');
 	});
 
+	it('asks for a page past the browser’s own cache, which going back would be content with', async () => {
+		const asked = vi.fn(async (_request: unknown, _init?: RequestInit) => new Response('new'));
+		vi.stubGlobal('fetch', asked);
+		expect(await ask('/about', 'navigate')).toBe('new');
+		expect(asked.mock.lastCall![1]).toEqual({ cache: 'no-cache' });
+	});
+
 	it.each([
 		['can’t be opened', () => vi.stubGlobal('caches', { open: () => Promise.reject(new Error()) })],
 		['can’t be read', () => cache.match.mockRejectedValue(new Error())],
@@ -127,6 +138,56 @@ describe('a notification', () => {
 		await tell('notificationclick', { notification: { data, close: () => {} } });
 		return opened.mock.lastCall![0];
 	}
+
+	it('is heard when it takes the place of another, and not when it is the same one again', async () => {
+		const shown = vi.spyOn(worker.registration, 'showNotification');
+		const push = (url: string, tag?: string) =>
+			tell('push', { data: { json: () => ({ title: 'New', url, tag }) } });
+
+		await push('/chat#line-a', 'rooms:chat');
+		expect(shown.mock.lastCall![1].renotify).toBe(true);
+		vi.spyOn(worker.registration, 'getNotifications').mockResolvedValue([
+			{ data: { url: '/chat#line-a' } }
+		]);
+		await push('/chat#line-b', 'rooms:chat');
+		expect(shown.mock.lastCall![1].renotify).toBe(true);
+		await push('/chat#line-a', 'rooms:chat');
+		expect(shown.mock.lastCall![1].renotify).toBe(false);
+		// Browsers refuse to be told to without a tag.
+		await push('/chat#line-c');
+		expect(shown.mock.lastCall![1].renotify).toBe(false);
+	});
+
+	it('is told of to the tabs that are open', async () => {
+		const postMessage = vi.fn();
+		vi.spyOn(worker.clients, 'matchAll').mockResolvedValue([{ postMessage }]);
+		await tell('push', {
+			data: { json: () => ({ title: 'New', url: '/chat#line-a', tag: 'rooms:chat' }) }
+		});
+		expect(postMessage).toHaveBeenCalledWith({
+			type: 'simcluster:pushed',
+			path: '/chat#line-a',
+			tag: 'rooms:chat'
+		});
+	});
+
+	it('reads the form Apple’s devices are sent, where the system leaves it to the worker', async () => {
+		const shown = vi.spyOn(worker.registration, 'showNotification');
+		const push = (message: object) => tell('push', { data: { json: () => message } });
+
+		const message = { title: '@ada mentioned you', url: '/chat#line-a', tag: 'rooms:chat' };
+		await push(declared(message));
+		expect(shown.mock.lastCall![0]).toBe('@ada mentioned you');
+		expect(shown.mock.lastCall![1]).toMatchObject({
+			tag: 'rooms:chat',
+			data: { url: '/chat#line-a' }
+		});
+
+		await push({ web_push: 8030, notification: { title: 'Hi', navigate: 'https://example.com/' } });
+		expect(shown.mock.lastCall![1].data).toEqual({ url: '/notifications' });
+		await push({ web_push: 8030 });
+		expect(shown.mock.lastCall![0]).toBe('simcluster.net');
+	});
 
 	it('opens the page of the site it names', async () => {
 		for (const path of [

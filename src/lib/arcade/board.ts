@@ -114,8 +114,23 @@ export const GAME_IDS = Object.keys(GAMES) as GameId[];
 /** How far back "the last seven days" reaches, in milliseconds. */
 export const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-const beats = (game: GameId, a: number, b: number) =>
-	GAMES[game].better === 'higher' ? a > b : a < b;
+/**
+ * Each player's best among `scores`, best first; ties go to whoever got
+ * there first. Every board counts this way, the ones for games made
+ * elsewhere too (./elsewhere.ts).
+ */
+export function bests<T extends { value: number; at: number; by: Author }>(
+	scores: Iterable<T>,
+	better: 'higher' | 'lower'
+): T[] {
+	const beats = (a: T, b: T) => (better === 'higher' ? a.value > b.value : a.value < b.value);
+	const best = new Map<string, T>();
+	for (const score of scores) {
+		const held = best.get(score.by.id);
+		if (!held || beats(score, held)) best.set(score.by.id, score);
+	}
+	return [...best.values()].sort((a, b) => (beats(a, b) ? -1 : beats(b, a) ? 1 : a.at - b.at));
+}
 
 /**
  * Each player's best at a game, best first; ties go to whoever got there
@@ -131,17 +146,10 @@ export function leaderboard(
 	mode?: TypingMode
 ): Score[] {
 	const way = mode ?? GAMES[game].ranked;
-	const best = new Map<string, Score>();
-	for (const score of scores) {
-		if (score.game !== game || score.at < since || (way && score.mode !== way)) continue;
-		const held = best.get(score.by.id);
-		if (!held || beats(game, score.value, held.value)) best.set(score.by.id, score);
-	}
-	return [...best.values()]
-		.sort((a, b) =>
-			beats(game, a.value, b.value) ? -1 : beats(game, b.value, a.value) ? 1 : a.at - b.at
-		)
-		.slice(0, limit);
+	const counted = scores.filter(
+		(score) => score.game === game && score.at >= since && (!way || score.mode === way)
+	);
+	return bests(counted, GAMES[game].better).slice(0, limit);
 }
 
 /** One player's best at a game, counted as a board counts it. */
@@ -165,31 +173,61 @@ export function bestFor(
 
 export type Standing = {
 	by: Author;
-	/** How many games they are first, second and third at. */
+	/** How many boards they are first, second and third on. */
 	medals: [first: number, second: number, third: number];
 	/** How many of the games they have a score in. */
 	played: number;
 };
 
 /**
+ * One board of a game made elsewhere (boardsOf in ./elsewhere.ts), as the
+ * standings count it. A game with two boards is still one game played.
+ */
+export type OtherBoard = {
+	game: string;
+	better: 'higher' | 'lower';
+	scores: readonly { value: number; at: number; by: Author }[];
+};
+
+/**
  * The Arcade's table: players ranked by firsts, then seconds, then thirds,
  * then by how many games they have played. Everyone with a score is in it,
- * medals or not.
+ * medals or not. `others` are the boards of the games made elsewhere, which
+ * count as the ones here do.
  */
-export function standings(scores: readonly Score[], since = 0, limit = 10): Standing[] {
-	const table = new Map<string, Standing>();
-	for (const game of GAME_IDS) {
-		leaderboard(scores, game, Infinity, since).forEach((score, place) => {
-			let row = table.get(score.by.id);
+export function standings(
+	scores: readonly Score[],
+	since = 0,
+	limit = 10,
+	others: readonly OtherBoard[] = []
+): Standing[] {
+	const boards: { game: string; players: Author[] }[] = [
+		...GAME_IDS.map((game) => ({
+			game,
+			players: leaderboard(scores, game, Infinity, since).map(({ by }) => by)
+		})),
+		...others.map(({ game, better, scores }) => ({
+			game,
+			players: bests(
+				scores.filter(({ at }) => at >= since),
+				better
+			).map(({ by }) => by)
+		}))
+	];
+	const table = new Map<string, Omit<Standing, 'played'> & { games: Set<string> }>();
+	for (const { game, players } of boards) {
+		players.forEach((by, place) => {
+			let row = table.get(by.id);
 			if (!row) {
-				row = { by: score.by, medals: [0, 0, 0], played: 0 };
-				table.set(score.by.id, row);
+				row = { by, medals: [0, 0, 0], games: new Set() };
+				table.set(by.id, row);
 			}
-			row.played++;
+			row.games.add(game);
 			if (place < 3) row.medals[place]++;
 		});
 	}
 	return [...table.values()]
+		.map(({ by, medals, games }): Standing => ({ by, medals, played: games.size }))
 		.sort(
 			(a, b) =>
 				b.medals[0] - a.medals[0] ||

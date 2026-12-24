@@ -2,17 +2,10 @@
 	import type { Snippet } from 'svelte';
 	import { scrollY } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
-	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { gate, unfinished } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import {
-		isClosed,
-		subColor,
-		subOn,
-		UNDER_CONSTRUCTION,
-		type Room,
-		type Subroom
-	} from '#lib/rooms.ts';
+	import { isClosed, subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -20,6 +13,7 @@
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
+	import { display } from './screen.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
 	import StillLoading from './StillLoading.svelte';
 	import { travelling } from './travel.ts';
@@ -41,6 +35,10 @@
 	 * Once it is open, a line under its name says so while what a few members
 	 * wrote there is still on its way (`awaited`, StillLoading.svelte).
 	 *
+	 * A room can put something of its own beside its name on a phone, once it
+	 * is open or opening (`beside`), where a wide window has the room's line
+	 * about itself: the chat room's way to its channels stands there.
+	 *
 	 * The room's name is also the way up one level. A room inside a room
 	 * (`sub`), at its own front page, has the room it is in named before it
 	 * instead, since its own name would lead nowhere new. The name stays at the
@@ -51,6 +49,12 @@
 	 * open to: it opens the room's own channel over the room
 	 * (src/lib/talk/ChannelPanel.svelte). A room inside a room talks in the
 	 * channel of the room it is in.
+	 *
+	 * A room whose own things scroll in a box of their own can ask to fill the
+	 * window on a phone (`fill`): the chat's log does, and the whiteboard. The
+	 * page is then as tall as the window and the room takes what its name, the
+	 * dock and any line under the name leave, so such a line makes the box
+	 * shorter and never pushes the foot of the room under the dock.
 	 *
 	 * A room that has just been walked into sets itself down: the rule under
 	 * its name is drawn, and its first cards come up in turn. It does this
@@ -63,6 +67,8 @@
 		title = sub?.name ?? room.name,
 		opening = null,
 		awaited,
+		fill,
+		beside,
 		bones: standin,
 		children
 	}: {
@@ -73,6 +79,14 @@
 		opening?: { text: string; progress?: { done: number; of: number } | null } | null;
 		/** For a room with a space of its own: with it open, how many members' things there are still on their way. */
 		awaited?: number;
+		/**
+		 * On a phone, make the page exactly the window's height and give the room what is left of
+		 * it. The number is the least the room can do with, in cells: in a window too short for
+		 * that, the page is taller than the window and scrolls.
+		 */
+		fill?: number;
+		/** On a phone, what stands beside the room's name, in the width the name leaves. */
+		beside?: Snippet;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -89,7 +103,7 @@
 	});
 	/** Whether the name is the way up: everywhere but at the front of a room inside a room. */
 	const upByName = $derived(!(sub && up?.href === room.path));
-	const door = $derived(gate(room));
+	const door = $derived(gate(room, sub));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
 	const moved = $derived((scrollY.current ?? 0) > 0);
 	/** Whether the room has a Chat button: not the chat room, which is all channels, or one that has closed. */
@@ -105,6 +119,17 @@
 		}
 		return door.kind === 'open' ? opening : null;
 	});
+
+	/** Whether the room itself is on the page, or its bones, and not what would let someone in. */
+	const inside = $derived(finding !== null || door.kind === 'open');
+	/**
+	 * Whether the room fills the window: only on a phone, where the dock stands over the foot of
+	 * the page, and only the room itself or its bones. What a locked room says can be taller than
+	 * the window, and scrolls with the page.
+	 */
+	const filling = $derived(!!fill && display.phone && inside);
+	/** What the room puts beside its name, where it is drawn. */
+	const own = $derived(display.phone && inside ? beside : undefined);
 
 	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaitedIn(room.id) ?? 0) : 0));
 
@@ -126,6 +151,8 @@
 <div
 	class="room"
 	data-arriving={arriving ? '' : undefined}
+	data-fill={filling ? '' : undefined}
+	style:--least={filling ? fill : undefined}
 	style:--room={sub ? subColor(sub) : room.color}
 	style:--on-room={sub ? subOn(sub) : room.on}
 >
@@ -153,9 +180,13 @@
 					<h1 class="display">{name}</h1>
 				</div>
 				<p class="blurb">{blurb}</p>
+				{#if own}
+					<div class="beside">{@render own()}</div>
+				{/if}
 				{#if here.length}
 					<div class="here">
-						<HereNow {here} name={room.name} />
+						<!-- Fewer where the room has something of its own beside its name, which needs the width. -->
+						<HereNow {here} name={room.name} most={own ? 2 : 6} />
 					</div>
 				{/if}
 				{#if talks}
@@ -190,40 +221,44 @@
 					</div>
 				{/if}
 			</header>
-			<Skeleton ready={finding === null} label={finding?.text ?? ''}>
+			<Skeleton ready={finding === null} label={finding?.text ?? ''} fill={filling}>
 				{#snippet bones()}
-					{#if finding}<Underway label={finding.text} progress={finding.progress} />{/if}
-					<div class="body">
-						{#if standin}
-							{@render standin()}
-						{:else}
-							<div class="plain">
-								<i class="bone" style:--bone-w="38%"></i>
-								<i class="bone"></i>
-								<i class="bone" style:--bone-w="86%"></i>
-								<i class="bone" style:--bone-w="62%"></i>
-							</div>
-						{/if}
+					<div class="inside">
+						{#if finding}<Underway label={finding.text} progress={finding.progress} />{/if}
+						<div class="body">
+							{#if standin}
+								{@render standin()}
+							{:else}
+								<div class="plain">
+									<i class="bone" style:--bone-w="38%"></i>
+									<i class="bone"></i>
+									<i class="bone" style:--bone-w="86%"></i>
+									<i class="bone" style:--bone-w="62%"></i>
+								</div>
+							{/if}
+						</div>
 					</div>
 				{/snippet}
-				{#if door.kind === 'open'}
-					{#if room.keeps}<RoomNotice />{/if}
-					<StillLoading of={missing} />
-					<div class="body">
-						{#if UNDER_CONSTRUCTION.has(room.id)}
-							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
-							<p class="building">
-								<span class="badge mono"><Wip size={12} /> Under construction</span>
-								<span class="small muted">
-									Only admins can come in. Members see a sign that it isn’t open yet.
-								</span>
-							</p>
-						{/if}
-						{@render children?.()}
-					</div>
-				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
-					<Locked {room} gate={door} />
-				{/if}
+				<div class="inside">
+					{#if door.kind === 'open'}
+						{#if room.keeps}<RoomNotice />{/if}
+						<StillLoading of={missing} />
+						<div class="body">
+							{#if unfinished(room, sub)}
+								<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
+								<p class="building">
+									<span class="badge mono"><Wip size={12} /> Under construction</span>
+									<span class="small muted">
+										Only admins can come in. Members see a sign that it isn’t open yet.
+									</span>
+								</p>
+							{/if}
+							{@render children?.()}
+						</div>
+					{:else if door.kind !== 'checking' && door.kind !== 'opening'}
+						<Locked {room} {sub} gate={door} />
+					{/if}
+				</div>
 			</Skeleton>
 		</div>
 	</div>
@@ -531,6 +566,35 @@
 			padding-bottom: calc(var(--cell) / 2 + var(--dock-space));
 		}
 
+		/*
+		 * Filling the window: the page is as tall as the window and no taller, and
+		 * the room has what is left under its name and any line there, down to the
+		 * dock. Where that is less than the room can do with (--least), as on a
+		 * small phone held on its side, the page is taller and scrolls.
+		 */
+		.room[data-fill] .paper {
+			display: flex;
+			flex-direction: column;
+			--foot: calc(var(--dock-space) + var(--dock-gap));
+			height: var(--window-h);
+			min-height: calc(var(--head) + var(--room-bar) + var(--cell) * var(--least) + var(--foot));
+			padding-bottom: var(--foot);
+		}
+
+		.room[data-fill] .sheet,
+		.room[data-fill] .body {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			min-height: 0;
+		}
+
+		.room[data-fill] .inside {
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+		}
+
 		.bar {
 			grid-template-columns: minmax(0, 1fr) auto auto;
 			gap: 0 12px;
@@ -542,6 +606,43 @@
 
 		.talk {
 			grid-column: 3;
+		}
+
+		/* With something beside the name, the name is as wide as it is and that has the rest, as the room's line has in a wide window. */
+		.bar:has(> .beside) {
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+		}
+
+		.beside {
+			grid-column: 2;
+			display: flex;
+			align-items: center;
+			min-width: 0;
+		}
+
+		.bar:has(> .beside) .here {
+			grid-column: 3;
+		}
+
+		.bar:has(> .beside) .talk {
+			grid-column: 4;
+		}
+
+		/*
+		 * A narrow phone has no room for all of it. The name gives up its swatch first, being in
+		 * the room's colour itself, and on the narrowest who is here gives way: the dock's count
+		 * of who is around still opens them.
+		 */
+		@media (max-width: 380px) {
+			.bar:has(> .beside) .swatch {
+				display: none;
+			}
+		}
+
+		@media (max-width: 340px) {
+			.bar:has(> .beside) .here {
+				display: none;
+			}
 		}
 
 		/* The bubble says what it is: the room's name has the width. */

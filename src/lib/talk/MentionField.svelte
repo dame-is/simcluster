@@ -157,6 +157,33 @@
 		caret = out.caret;
 	}
 
+	/**
+	 * Put some words in where the caret is, or in place of what is selected,
+	 * and the caret after them. The box keeps both while the focus is
+	 * elsewhere, and the focus is left where it was.
+	 *
+	 * Undo only takes back what the browser puts in itself, and it does that
+	 * only where the focus is; so with a pointer the box has the focus for as
+	 * long as that takes. Where nothing can point, that would bring a phone's
+	 * keyboard up over whatever the words were picked from, so there the words
+	 * are set, and undo passes them by.
+	 */
+	export function insert(words: string) {
+		if (!field) return;
+		const at = document.activeElement;
+		let undoable = false;
+		if (matchMedia('(hover: hover)').matches) {
+			field.focus({ preventScroll: true });
+			undoable = document.execCommand('insertText', false, words);
+			if (at instanceof HTMLElement && at !== document.body) at.focus({ preventScroll: true });
+		}
+		if (!undoable) field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
+		value = field.value;
+		where();
+		// A box that has grown as tall as it goes is not scrolled to its caret without the focus.
+		if (caret === value.length) field.scrollTop = field.scrollHeight;
+	}
+
 	function choose(option: Mentionable) {
 		if (partial) void put(complete(value, partial, option.handle));
 	}
@@ -199,7 +226,8 @@
 			field?.form?.requestSubmit();
 			return;
 		}
-		if (event.key === 'Escape' && oncancel) {
+		// Not one meant for a picker that is open beside the box (./EmojiButton.svelte).
+		if (event.key === 'Escape' && oncancel && !field?.form?.querySelector(':popover-open')) {
 			event.preventDefault();
 			event.stopPropagation();
 			oncancel();

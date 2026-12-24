@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALLBACK_PATH } from './client-metadata.ts';
-import { GROUP, SCOPE } from './config.ts';
+import { GROUP, POST_SCOPES, SCOPE, SCORE_SCOPES } from './config.ts';
 
 // Stand-ins for the OAuth library, the router and the profiles directory.
 const fake = vi.hoisted(() => {
@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => {
 		restore: vi.fn<(did: string) => Promise<unknown>>(),
 		callbackParams: null as URLSearchParams | null,
 		initCallback: vi.fn<() => Promise<unknown>>(),
+		signIn: vi.fn(async (_input: string, _options: { scope: string }) => {}),
 		goto: vi.fn(async (_to: string, _options?: unknown) => {})
 	};
 });
@@ -42,6 +43,7 @@ vi.mock('@atproto/oauth-client-browser', () => ({
 		restore = (did: string) => fake.restore(did);
 		readCallbackParams = () => fake.callbackParams;
 		initCallback = () => fake.initCallback();
+		signIn = (input: string, options: { scope: string }) => fake.signIn(input, options);
 		sessionGetter = {
 			getStored: async (did: string) => fake.stored.get(did),
 			delStored: async (did: string, cause: unknown) => {
@@ -168,7 +170,7 @@ describe('picking up a kept sign-in', () => {
 		const account = await load();
 		await account.start();
 		// Still waiting, still kept: not signed out.
-		expect(account.status).toBe('starting');
+		expect(account.status).toBe('in');
 		expect(localStorage.getItem(KEY)).not.toBeNull();
 		await vi.advanceTimersByTimeAsync(2e3);
 		expect(fake.restore).toHaveBeenCalledTimes(2);
@@ -182,10 +184,12 @@ describe('picking up a kept sign-in', () => {
 		const account = await load();
 		await account.start();
 		await vi.advanceTimersByTimeAsync(2e3);
-		expect(account.status).toBe('starting');
+		expect(account.status).toBe('in');
 		await vi.advanceTimersByTimeAsync(5e3);
 		expect(fake.restore).toHaveBeenCalledTimes(3);
 		expect(account.status).toBe('out');
+		expect(account.did).toBeNull();
+		expect(account.session).toBeNull();
 		expect(account.error).toMatch(/still trying/);
 		expect(localStorage.getItem(KEY)).not.toBeNull();
 
@@ -245,6 +249,115 @@ describe('picking up a kept sign-in', () => {
 		await account.start();
 		expect(account.status).toBe('in');
 		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+	});
+});
+
+describe('going by the kept sign-in while it is picked up', () => {
+	/** A session whose requests to their server can be seen. */
+	const asking = (did: string) => ({
+		...session(did),
+		fetchHandler: vi.fn(async (path: string) => new Response(path))
+	});
+
+	/** The page opened by someone kept signed in, whose session is still on its way. */
+	async function opened() {
+		keep();
+		let come = (_: unknown) => {};
+		let fail = (_: Error) => {};
+		fake.restore.mockImplementation(
+			() =>
+				new Promise((yes, no) => {
+					come = yes;
+					fail = no;
+				})
+		);
+		const account = await load();
+		const started = account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		return { account, started, come: (s: unknown) => come(s), fail: (e: Error) => fail(e) };
+	}
+
+	it('takes them as signed in at once, and holds what is asked of their server until then', async () => {
+		const { account, started, come } = await opened();
+		expect(account.status).toBe('in');
+		expect(account.did).toBe(ME);
+		const before = account.session!;
+		expect(before.did).toBe(ME);
+		const asked = before.fetchHandler('/xrpc/one', { method: 'POST' });
+
+		const real = asking(ME);
+		expect(real.fetchHandler).not.toHaveBeenCalled();
+		come(real);
+		await started;
+		expect(await (await asked).text()).toBe('/xrpc/one');
+		expect(real.fetchHandler).toHaveBeenCalledTimes(1);
+		// The same session to everything that took it, so nothing starts over.
+		expect(account.session).toBe(before);
+		expect(account.status).toBe('in');
+		expect(account.error).toBeNull();
+	});
+
+	it('says where they sign in once the session has come', async () => {
+		const { account, started, come } = await opened();
+		expect(account.server).toBeNull();
+		come(asking(ME));
+		await started;
+		expect(account.server).toBe('pds.example');
+	});
+
+	it('fails what waited when the sign-in has run out, and shows them signed out', async () => {
+		const { account, started, fail } = await opened();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		fail(new fake.Over('Refresh token expired'));
+		await started;
+		await expect(asked).rejects.toThrow();
+		expect(account.status).toBe('out');
+		expect(account.did).toBeNull();
+		expect(account.session).toBeNull();
+		expect(account.error).toMatch(/run out/);
+		expect(localStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('leaves letting go of it to the pick-up, when the library says it is gone meanwhile', async () => {
+		const { account, started, fail } = await opened();
+		// The library says so first, and then fails the pick-up.
+		fake.deleted!(ME, new Error('Revoked'));
+		expect(account.status).toBe('in');
+		fail(new fake.Over('The session was revoked'));
+		await started;
+		expect(account.status).toBe('out');
+		expect(account.error).toMatch(/run out/);
+	});
+
+	it('fails what waited once their server has not been reached for a few tries', async () => {
+		keep();
+		fake.restore.mockImplementation(offline);
+		const account = await load();
+		await account.start();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		await vi.advanceTimersByTimeAsync(7e3);
+		await expect(asked).rejects.toThrow(/could not be picked up/);
+		expect(account.status).toBe('out');
+		expect(account.whose).toBe(ME);
+	});
+
+	it('signs them out when they ask before it has come, and ends the session that then does', async () => {
+		const { account, started, come } = await opened();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		await account.signOut();
+		await expect(asked).rejects.toThrow(/Signed out/);
+		expect(account.status).toBe('out');
+		expect(localStorage.getItem(KEY)).toBeNull();
+		// Renewed meanwhile: the library has it in the browser again.
+		store(ME);
+		come(asking(ME));
+		await started;
+		expect(account.status).toBe('out');
+		expect(account.session).toBeNull();
+		expect(fake.stored.size).toBe(0);
 	});
 });
 
@@ -392,10 +505,10 @@ describe('whose sign-in the browser keeps', () => {
 		const started = account.start();
 		await vi.advanceTimersByTimeAsync(0);
 		expect(account.whose).toBe(ME);
-		expect(account.did).toBeNull();
 		answer(new fake.Over('The session was revoked'));
 		await started;
 		expect(account.whose).toBeNull();
+		expect(account.did).toBeNull();
 	});
 
 	it('is still theirs while their server cannot be reached', async () => {
@@ -434,6 +547,34 @@ describe('whose sign-in the browser keeps', () => {
 	});
 });
 
+describe('going to their server to sign in', () => {
+	const asked = () => fake.signIn.mock.lastCall![1].scope.split(' ');
+
+	it('asks for their own scores every time, whatever else is ticked, and with a new account', async () => {
+		const account = await load();
+		await account.signIn('me.test');
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+		expect(asked()).not.toEqual(expect.arrayContaining(POST_SCOPES));
+		await account.signIn('me.test', { post: true });
+		expect(asked()).toEqual(expect.arrayContaining([...SCORE_SCOPES, ...POST_SCOPES]));
+		await account.create('https://bsky.social');
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+	});
+
+	it('takes signing in again for signing in, and only the Group page’s button for a trip for scores', async () => {
+		keep();
+		fake.restore.mockImplementation(async (did) => session(did));
+		const account = await load();
+		await account.start();
+		await vi.waitFor(() => expect(account.readingScores).toBe('yes'));
+		await account.signInAgain();
+		expect(asked()).toEqual(expect.arrayContaining(SCORE_SCOPES));
+		expect(sessionStorage.getItem('simcluster:asking-scores')).toBeNull();
+		await account.allowReadingScores();
+		expect(sessionStorage.getItem('simcluster:asking-scores')).toBe('1');
+	});
+});
+
 describe('coming back from their server', () => {
 	it('signs in whoever came back', async () => {
 		fake.callbackParams = new URLSearchParams('state=x&code=y');
@@ -445,6 +586,21 @@ describe('coming back from their server', () => {
 		expect(account.arrived).toBe(true);
 		expect(JSON.parse(localStorage.getItem(KEY)!).did).toBe(ME);
 		expect(fake.goto).toHaveBeenLastCalledWith('/feed', { replaceState: true });
+	});
+
+	it('says where they stand after signing in, and not after a trip for their scores alone', async () => {
+		fake.callbackParams = new URLSearchParams('state=x&code=y');
+		fake.initCallback.mockResolvedValue({ session: session(ME), state: '/group' });
+		const signedIn = await load(CALLBACK_PATH);
+		await signedIn.start();
+		expect(signedIn.arrived).toBe(true);
+
+		// Signed in already now, and back from allowing it on the Group page.
+		sessionStorage.setItem('simcluster:asking-scores', '1');
+		const back = await load(CALLBACK_PATH);
+		await back.start();
+		expect(back.status).toBe('in');
+		expect(back.arrived).toBe(false);
 	});
 
 	it('leaves whoever was signed in still signed in when a trip for more does not finish', async () => {

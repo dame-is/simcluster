@@ -207,6 +207,16 @@ describe('hidden', () => {
 		);
 	});
 
+	it('holds a block of someone who has not written in the rooms, once told to watch them', async () => {
+		blocks(CY, ME);
+		hidden.keep(session, [ADA], false);
+		await settle();
+		expect(hidden.sight(CY)).toBe('wait');
+		hidden.watch([CY, BO]);
+		await settle();
+		expect([CY, BO].map((did) => hidden.sight(did))).toEqual(['block', null]);
+	});
+
 	it('counts a block made with a moderation list, either way', async () => {
 		fake.lists.set(list('mine'), [plc('x'), ADA]);
 		fake.lists.set(list('theirs'), [plc('y'), ME]);
@@ -351,7 +361,7 @@ describe('hidden', () => {
 		const later = hold();
 		vi.advanceTimersByTime(3 * 60_000);
 		await settle();
-		expect(later.size).toBe(8);
+		expect(later.size).toBe(16);
 		answer();
 		await settle();
 	});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ROOMS, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
+import { ROOMS, roomForPath, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
@@ -37,6 +37,7 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	tapes: [],
 	reactions: []
 });
 
@@ -49,7 +50,8 @@ describe('the way round', () => {
 		for (const task of TASKS) {
 			if (task.room) {
 				expect(TOUR_ROOMS).toContain(task.room);
-				expect(task.path).toBe(`/${task.room}`);
+				// In the room, or in a room inside it: the whiteboard is a page of Create.
+				expect(roomForPath(task.path)?.id).toBe(task.room);
 			}
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
@@ -153,7 +155,9 @@ describe('progress and what comes next', () => {
 		for (const id of UNDER_CONSTRUCTION) {
 			expect(p.rooms.map((r) => r.room.id)).not.toContain(id);
 		}
-		expect(p.rooms.length).toBe(TOUR_ROOMS.length - UNDER_CONSTRUCTION.size);
+		// A page of a room can be listed too (Create's Music), which is no room of the tour's.
+		const unbuilt = TOUR_ROOMS.filter((id) => UNDER_CONSTRUCTION.has(id));
+		expect(p.rooms.length).toBe(TOUR_ROOMS.length - unbuilt.length);
 		const built = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id));
 		expect(progressOf(new Set(built), new Set(TASKS.map((t) => t.id))).finished).toBe(true);
 	});
@@ -227,6 +231,18 @@ describe('what is kept', () => {
 		});
 		expect(joinTours(undefined, b)).toBe(b);
 		expect(joinTours(a, undefined)).toBe(a);
+	});
+
+	it('keeps when notifications were first answered, from whichever device', () => {
+		const none = { rooms: [], tasks: [] };
+		const early = { ...none, notices: '2026-12-01T10:00:00.000Z' };
+		const late = { ...none, notices: '2026-12-02T10:00:00.000Z' };
+		expect(tourOf(early)).toEqual(early);
+		expect(tourOf({ ...none, notices: 'yes' })).toEqual(none);
+		expect(joinTours(early, late)).toEqual(early);
+		expect(joinTours(none, late)).toEqual(late);
+		expect(tourAhead(early, none)).toBe(true);
+		expect(tourAhead(none, early)).toBe(false);
 	});
 
 	it('knows when one is ahead of the other', () => {

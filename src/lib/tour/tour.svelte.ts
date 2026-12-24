@@ -98,6 +98,12 @@ class Tour {
 		this.#change({ rooms: [], tasks: [], greeted: new Date().toISOString() });
 	}
 
+	/** They have answered whether they want notifications (src/lib/push/Offer.svelte), and aren't asked again. */
+	answerNotices() {
+		if (!this.#did || this.record.notices) return;
+		this.#change({ rooms: [], tasks: [], notices: new Date().toISOString() });
+	}
+
 	putAway() {
 		if (!this.#did) return;
 		this.asked = false;

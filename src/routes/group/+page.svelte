@@ -6,6 +6,8 @@
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import Closeness from '#lib/closeness/Closeness.svelte';
+	import { scores } from '#lib/closeness/closeness.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
@@ -35,7 +37,10 @@
 	 * Members can't invite (only the admin role can), and the invitations go to
 	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
 	 * invited, the page says how the label is come by rather than who to ask.
-	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
+	 * It says who the private rooms are for, and not where invitations go.
+	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same. Under it,
+	 * anyone signed in can ask the labeler how close they are to one
+	 * (src/lib/closeness/Closeness.svelte).
 	 */
 
 	const face = $derived(group.face);
@@ -61,7 +66,9 @@
 	const outsider = $derived(
 		!!standing && !standing.member && !standing.request && !group.invites.length
 	);
-	const labelled = $derived(!!listed && INVITED_TIERS.includes(listed.tier));
+	/** Their label: the saved list's, or one come by since, which their scores tell once they are read. */
+	const tier = $derived(listed?.tier ?? scores.tier);
+	const labelled = $derived(!!tier && INVITED_TIERS.includes(tier));
 
 	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
 	$effect(() => {
@@ -119,7 +126,7 @@
 		<p class="small">{GROUP_STANDING}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
-				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.
+				The private rooms are for people in the {tiers}, and now and then a guest.
 				<a href="{resolve('/about')}#joining">How the label works</a>.
 			{:else if policy}
 				{POLICY[policy]}
@@ -267,27 +274,29 @@
 							</button>
 						</div>
 					</form>
-				{:else if labelled && listed}
+				{:else if labelled}
 					<p>
-						Your invitation hasn’t arrived yet. You’re in the Directory with the {listed.tier} label,
-						so one is meant for you. When it comes, it will be here to accept, and the site will tell
-						you the next time you open it.
+						You’re in {tier === 'simcluster' ? 'the simcluster' : tier}, so the private rooms are
+						for you too. Your invitation hasn’t arrived yet. When it comes, it will be here to
+						accept, and the site will tell you the next time you open it.
 					</p>
-					<div class="row">
-						<a
-							class="btn"
-							data-size="small"
-							href={resolve('/directory/[account]', { account: listed.slug })}
-						>
-							See your card
-						</a>
-					</div>
+					{#if listed}
+						<div class="row">
+							<a
+								class="btn"
+								data-size="small"
+								href={resolve('/directory/[account]', { account: listed.slug })}
+							>
+								See your card
+							</a>
+						</div>
+					{/if}
 				{:else}
 					<p>
-						No form to fill in, and no number of followers to reach: invites follow the labels,
-						which come from how deep an account sits in the web of mutual follows on Bluesky. So
-						just hang out, follow people in the simcluster and chat with them. The labels are meant
-						to be worked out again each month.
+						No form to fill in, and no number of followers to reach. The private rooms are for
+						people in the {tiers}, and that comes from how deep an account sits in the web of mutual
+						follows on Bluesky. So just hang out, follow people in the simcluster and chat with
+						them. Both are meant to be worked out again each month.
 					</p>
 					<div class="row">
 						<a class="btn" data-size="small" href="{resolve('/about')}#joining">
@@ -303,6 +312,8 @@
 			</div>
 		</Skeleton>
 	</section>
+
+	<Closeness />
 
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>

@@ -248,7 +248,11 @@ export type Pulse = {
 	minutes: number;
 	active: number;
 	members: number;
-	/** False when the consumer's heartbeat is more than three minutes old, so the count may be behind. */
+	/**
+	 * False when the count may be behind: the consumer's heartbeat is more than
+	 * three minutes old, its stream has brought nothing for five, or a part of
+	 * the stream is more than an hour behind.
+	 */
 	fresh: boolean;
 	/** Active members by community (A, B, C), and `?` for members not on the saved graph. */
 	communities: Record<string, number>;

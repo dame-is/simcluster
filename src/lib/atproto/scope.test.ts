@@ -17,8 +17,6 @@ import {
 	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
 	NEEDED_SPACES,
-	NOTIFY_METHOD,
-	NOTIFY_SCOPES,
 	OPTOUT,
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
@@ -27,6 +25,8 @@ import {
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
+	SCORE_SCOPES,
+	SCORES_METHOD,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE
 } from './config.ts';
@@ -38,7 +38,6 @@ import {
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
-	grantsNotifying,
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
@@ -46,6 +45,7 @@ import {
 	grantsReacting,
 	grantsReadingLabelPrefs,
 	grantsReadingMutes,
+	grantsReadingScores,
 	grantsRpc,
 	grantsSpace
 } from './scope.ts';
@@ -129,49 +129,51 @@ describe('grantsRpc', () => {
 	it('reads both ways of writing an rpc permission, with the audience escaped or not', () => {
 		expect(
 			grantsRpc(
-				`rpc:${NOTIFY_METHOD}?aud=did:web:api.bsky.app%23bsky_appview`,
-				NOTIFY_METHOD,
+				`rpc:${LABEL_PREFS_METHOD}?aud=did:web:api.bsky.app%23bsky_appview`,
+				LABEL_PREFS_METHOD,
 				APPVIEW
 			)
 		).toBe(true);
-		expect(grantsRpc(`rpc?lxm=${NOTIFY_METHOD}&aud=${APPVIEW}`, NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(
+			grantsRpc(`rpc?lxm=${LABEL_PREFS_METHOD}&aud=${APPVIEW}`, LABEL_PREFS_METHOD, APPVIEW)
+		).toBe(true);
 		expect(
 			grantsRpc(
-				`rpc?lxm=${NOTIFY_METHOD}&aud=did:web:api.bsky.app%23bsky_appview`,
-				NOTIFY_METHOD,
+				`rpc?lxm=${LABEL_PREFS_METHOD}&aud=did:web:api.bsky.app%23bsky_appview`,
+				LABEL_PREFS_METHOD,
 				APPVIEW
 			)
 		).toBe(true);
-		expect(grantsRpc('rpc:*?aud=did:web:api.bsky.app%23bsky_appview', NOTIFY_METHOD, APPVIEW)).toBe(
-			true
-		);
-		expect(grantsRpc(`rpc:${NOTIFY_METHOD}?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(true);
-		expect(grantsRpc('transition:generic', NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(
+			grantsRpc('rpc:*?aud=did:web:api.bsky.app%23bsky_appview', LABEL_PREFS_METHOD, APPVIEW)
+		).toBe(true);
+		expect(grantsRpc(`rpc:${LABEL_PREFS_METHOD}?aud=*`, LABEL_PREFS_METHOD, APPVIEW)).toBe(true);
+		expect(grantsRpc('transition:generic', LABEL_PREFS_METHOD, APPVIEW)).toBe(true);
 	});
 
 	it('is no for another method, another service, or no audience', () => {
-		expect(grantsRpc(`rpc:app.bsky.feed.getPosts?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`rpc:app.bsky.feed.getPosts?aud=*`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
 		expect(
-			grantsRpc(`rpc:${NOTIFY_METHOD}?aud=did:web:example.com%23x`, NOTIFY_METHOD, APPVIEW)
+			grantsRpc(
+				`rpc:${LABEL_PREFS_METHOD}?aud=did:web:example.com%23x`,
+				LABEL_PREFS_METHOD,
+				APPVIEW
+			)
 		).toBe(false);
-		expect(grantsRpc(`rpc:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
-		expect(grantsRpc(`repo:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`rpc:${LABEL_PREFS_METHOD}`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`repo:${LABEL_PREFS_METHOD}`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
 	});
 });
 
 describe('the permissions asked for when wanted', () => {
 	it('are in the client metadata, and never in signing in', () => {
 		const all = ALL_SCOPE.split(' ');
-		for (const scope of [...ANNOUNCE_SCOPES, ...NOTIFY_SCOPES]) expect(all).toContain(scope);
+		for (const scope of ANNOUNCE_SCOPES) expect(all).toContain(scope);
 		expect(SCOPE).not.toContain(ANNOUNCEMENT);
-		expect(SCOPE).not.toContain(NOTIFY_METHOD);
 		expect(POST_SCOPE).not.toContain(ANNOUNCEMENT);
-		expect(POST_SCOPE).not.toContain(NOTIFY_METHOD);
 	});
 
 	it('read as granted from what asking for them asks for, and not otherwise', () => {
-		expect(grantsNotifying([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(true);
-		expect(grantsNotifying(POST_SCOPE)).toBe(false);
 		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
 		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
 		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
@@ -185,18 +187,53 @@ describe('the permission to read someone’s choices about content warnings', ()
 		]);
 	});
 
-	it('is in the client metadata, and never in signing in', () => {
-		for (const scope of LABEL_PREFS_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
-		for (const scope of [SCOPE, POST_SCOPE, FOLLOW_SCOPES.join(' '), REACT_SCOPES.join(' ')])
-			expect(scope).not.toContain(LABEL_PREFS_METHOD);
+	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
+		for (const scope of LABEL_PREFS_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+			expect(SCOPES).not.toContain(scope);
+		}
+		const before = SCOPE.split(' ').filter((scope) => !LABEL_PREFS_SCOPES.includes(scope));
+		expect(coversSignIn(before.join(' '))).toBe(true);
+		expect(grantsReadingLabelPrefs(before.join(' '))).toBe(false);
 	});
 
 	it('is yes for what asking for it asks for, and no otherwise', () => {
-		expect(grantsReadingLabelPrefs([SCOPE, ...LABEL_PREFS_SCOPES].join(' '))).toBe(true);
-		expect(grantsReadingLabelPrefs([SCOPE, ...MUTE_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingLabelPrefs(SCOPE)).toBe(true);
+		expect(grantsReadingLabelPrefs([...SCOPES, ...LABEL_PREFS_SCOPES].join(' '))).toBe(true);
+		expect(
+			grantsReadingLabelPrefs(
+				[...SCOPES, ...MUTE_SCOPES, ...FOLLOW_SCOPES, ...REACT_SCOPES].join(' ')
+			)
+		).toBe(false);
 		expect(grantsReadingLabelPrefs(`rpc:${LABEL_PREFS_METHOD}?aud=did:web:elsewhere.example`)).toBe(
 			false
 		);
+	});
+});
+
+describe('the permission to ask the labeler for someone’s own scores', () => {
+	const aud = encodeURIComponent('did:plc:oz2totnf4oo4sj3n7yxvot57#atproto_labeler');
+
+	it('is one read at the labeler, not its list of everyone’s, and nothing that writes', () => {
+		expect(SCORE_SCOPES).toEqual([`rpc:ooo.ver.mods.temp.getScores?aud=${aud}`]);
+	});
+
+	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
+		for (const scope of SCORE_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+			expect(SCOPES).not.toContain(scope);
+		}
+		const before = SCOPE.split(' ').filter((scope) => !SCORE_SCOPES.includes(scope));
+		expect(coversSignIn(before.join(' '))).toBe(true);
+		expect(grantsReadingScores(before.join(' '))).toBe(false);
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsReadingScores(SCOPE)).toBe(true);
+		expect(grantsReadingScores([...SCOPES, ...LABEL_PREFS_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingScores(`rpc:${SCORES_METHOD}?aud=did:web:elsewhere.example`)).toBe(false);
 	});
 });
 
@@ -211,26 +248,39 @@ describe('the permission to see whom someone mutes', () => {
 		expect(MUTE_SCOPES.join(' ')).not.toMatch(/repo:|blob:|getProfile|getRelationships/);
 	});
 
-	it('is in the client metadata, and never in signing in', () => {
-		const all = ALL_SCOPE.split(' ');
-		for (const scope of MUTE_SCOPES) expect(all).toContain(scope);
-		for (const nsid of Object.values(MUTE_METHODS)) {
-			expect(SCOPE).not.toContain(nsid);
-			expect(POST_SCOPE).not.toContain(nsid);
-			expect(FOLLOW_SCOPES.join(' ')).not.toContain(nsid);
+	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
+		for (const scope of MUTE_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+			expect(SCOPES).not.toContain(scope);
 		}
+		const before = SCOPE.split(' ').filter((scope) => !MUTE_SCOPES.includes(scope));
+		expect(coversSignIn(before.join(' '))).toBe(true);
+		expect(grantsReadingMutes(before.join(' '))).toBe(false);
 	});
 
 	it('is yes for what asking for it asks for, and no otherwise', () => {
-		expect(grantsReadingMutes([SCOPE, ...MUTE_SCOPES].join(' '))).toBe(true);
-		expect(grantsReadingMutes([SCOPE, ...FOLLOW_SCOPES, ...REACT_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingMutes(SCOPE)).toBe(true);
+		expect(grantsReadingMutes([...SCOPES, ...MUTE_SCOPES].join(' '))).toBe(true);
+		expect(grantsReadingMutes([...SCOPES, ...FOLLOW_SCOPES, ...REACT_SCOPES].join(' '))).toBe(
+			false
+		);
 		// Both are needed: whom they mute, and which lists.
-		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[0]].join(' '))).toBe(false);
-		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[1]].join(' '))).toBe(false);
+		expect(grantsReadingMutes([...SCOPES, MUTE_SCOPES[0]].join(' '))).toBe(false);
+		expect(grantsReadingMutes([...SCOPES, MUTE_SCOPES[1]].join(' '))).toBe(false);
 		expect(grantsReadingMutes(`rpc:${MUTE_METHODS.accounts}?aud=did:web:elsewhere.example`)).toBe(
 			false
 		);
 		expect(grantsReadingMutes('transition:generic')).toBe(true);
+	});
+});
+
+describe('what every sign-in asks for on Bluesky', () => {
+	it('is reading whom they mute and their settings, and nothing that writes', () => {
+		const bluesky = SCOPE.split(' ').filter((scope) => scope.includes('bsky'));
+		expect(bluesky).toEqual([...MUTE_SCOPES, ...LABEL_PREFS_SCOPES]);
+		expect(SCOPE).not.toMatch(/(^| )(repo|account|identity)[:?]/);
+		expect(ALL_SCOPE).not.toContain('app.bsky.notification');
 	});
 });
 
@@ -255,19 +305,24 @@ describe('the Crossings opt-out permission', () => {
 });
 
 describe('the push permission', () => {
-	it('is in the client metadata, and never in signing in', () => {
+	it('is asked for at every sign-in, and is in the client metadata', () => {
 		const all = ALL_SCOPE.split(' ');
-		for (const scope of PUSH_SCOPES) expect(all).toContain(scope);
-		expect(SCOPE).not.toContain(REGISTER_METHOD);
-		expect(POST_SCOPE).not.toContain(REGISTER_METHOD);
+		for (const scope of PUSH_SCOPES) {
+			expect(all).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+		}
+		expect(grantsPushing(SCOPE)).toBe(true);
 	});
 
-	it('is yes for what turning it on asks for, and no without it', () => {
-		expect(grantsPushing([SCOPE, ...PUSH_SCOPES].join(' '))).toBe(true);
-		expect(grantsPushing([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(false);
-		expect(grantsPushing(SCOPE)).toBe(false);
+	it('is one the site can do without, so a sign-in from before it is still good', () => {
+		for (const scope of PUSH_SCOPES) expect(SCOPES).not.toContain(scope);
+		expect(coversSignIn(SCOPES.join(' '))).toBe(true);
+		expect(grantsPushing(SCOPES.join(' '))).toBe(false);
+	});
+
+	it('takes both proofs, for this site’s push service only', () => {
 		expect(grantsPushing(`atproto rpc:${REGISTER_METHOD}?aud=did:web:example.com%23x`)).toBe(false);
-		// Both proofs: tying a device and relaying from the rooms.
+		// Both proofs: showing what is theirs, and relaying from the rooms.
 		expect(grantsPushing(`atproto ${PUSH_SCOPES[0]}`)).toBe(false);
 		expect(PUSH_SCOPES).toHaveLength(2);
 	});
@@ -308,7 +363,8 @@ describe('the Bluesky permissions signing in may leave out', () => {
 	const BEFORE = [...SCOPES, ...REACT_SCOPES, ...FOLLOW_SCOPES].join(' ');
 
 	it('are not part of what signing in always asks for', () => {
-		expect(SCOPE).not.toContain('app.bsky');
+		// Nothing on Bluesky is needed, and what is asked for beside that only reads (above).
+		expect(SCOPES.join(' ')).not.toContain('app.bsky');
 		for (const scope of [...REACT_SCOPES, ...FOLLOW_SCOPES]) expect(SCOPES).not.toContain(scope);
 	});
 

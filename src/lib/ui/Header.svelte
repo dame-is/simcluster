@@ -5,7 +5,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, doorBuilding, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
@@ -20,6 +20,7 @@
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
+	import { offer } from '#lib/push/offer.svelte.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
@@ -281,9 +282,10 @@
 		if (tour.open) tour.greet();
 	}
 
-	// Asked to open, once the welcome is over or by its note: as soon as it is out.
+	// Asked to open, once the welcome is over or by its note: as soon as it is out, and
+	// after the card that offers notifications (src/lib/push/Offer.svelte).
 	$effect(() => {
-		if (!tour.asked || !guide.on) return;
+		if (!tour.asked || !guide.on || offer.first) return;
 		// After whatever asked has gone: the welcome's doors, a press on the note.
 		setTimeout(() => {
 			openTour();
@@ -965,6 +967,10 @@
 								>
 									<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 									<span class="dest-name">{sub.name}</span>
+									{#if doorBuilding(sub)}
+										<span class="dest-note" title="Under construction"><Wip size={12} /></span>
+										<span class="sr-only">(under construction)</span>
+									{/if}
 									<Kbd id={goKeys(sub.path)} quiet />
 								</a>
 							</li>
@@ -1106,7 +1112,7 @@
 		</a>
 		<SheetClose target="site-notes" />
 	</div>
-	<div class="notes-filter"><NoteFilter compact /></div>
+	<div class="notes-filter"><NoteFilter /></div>
 	<div class="notes-body" {@attach fades}>
 		<NoteList limit={8} compact filter={notifications.view} onpick={shut} />
 	</div>
@@ -1709,8 +1715,12 @@
 		gap: 0;
 	}
 
-	/* The box for signing in is short, and the handle suggestions hang below it. */
-	.pop.fits[data-form]:not([data-tall]) {
+	/*
+	 * The box for signing in is short, and the handle suggestions hang below it.
+	 * Once it has found someone there are none, and what they are allowing can
+	 * unfold to more than a window holds.
+	 */
+	.pop.fits[data-form]:not([data-tall]):not(:has(:global([data-step='found']))) {
 		max-height: none;
 	}
 
@@ -2353,10 +2363,12 @@
 		}
 
 		/*
-		 * With how the site looks unfolded in it, that sheet is taller than a
-		 * phone: it stops short of the dock then, and what is in it scrolls.
+		 * With how the site looks unfolded in it, or what someone signing in is
+		 * allowing, that sheet is taller than a phone: it stops short of the dock
+		 * then, and what is in it scrolls.
 		 */
-		.pop.fits[data-form][data-tall] {
+		.pop.fits[data-form][data-tall],
+		.pop.fits[data-form]:has(:global([data-step='found'])) {
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 2 * var(--dock-gap));
 		}
 

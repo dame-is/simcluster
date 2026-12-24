@@ -13,18 +13,32 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANNOUNCERS } from '#lib/atproto/config.ts';
 import * as site from '#lib/push/config.ts';
+import { roomById } from '#lib/rooms.ts';
+import { CHANNELS, channelName } from '#lib/talk/channels.ts';
 import { SITE_NAME } from '#lib/site.ts';
 import { DEFAULT_ANNOUNCERS, readConfig } from '../config.ts';
 import type { Log } from '../log.ts';
 import { StoreError } from '../store.ts';
-import { ASK_AGAIN_MS, PROOF_WAIT_MS, PushClock, RELAY_STALE_MS, ROUND_WAIT_MS } from './clock.ts';
+import {
+	ASK_AGAIN_MS,
+	PROOF_WAIT_MS,
+	PushClock,
+	RELAY_STALE_MS,
+	ROUND_WAIT_MS,
+	SEND_AGAIN_MS
+} from './clock.ts';
 import * as names from './names.ts';
 import {
 	announcementMessage,
 	clip,
+	declared,
 	eventMessage,
 	freshAnnouncements,
+	inChannel,
 	reasonFor,
+	digestPush,
+	newIn,
+	newsPush,
 	relayMessage,
 	type EventRow
 } from './messages.ts';
@@ -246,6 +260,20 @@ describe('what the consumer and the site agree on', () => {
 		expect(names.REGISTER_METHOD).toBe(site.REGISTER_METHOD);
 		expect(names.MOST_TITLE).toBe(site.MOST_TITLE);
 		expect(names.MOST_BODY).toBe(site.MOST_BODY);
+	});
+
+	it('knows Apple’s push service from the rest, both sides the same', () => {
+		for (const [endpoint, apple] of [
+			['https://web.push.apple.com/QHx', true],
+			['https://api-2.push.apple.com/QHx', true],
+			['https://fcm.googleapis.com/fcm/send/x', false],
+			['https://push.apple.com.example.com/x', false],
+			['https://example.com/https://web.push.apple.com/', false]
+		] as const) {
+			expect(names.atApple(endpoint), endpoint).toBe(apple);
+			expect(site.atApple(endpoint), endpoint).toBe(apple);
+		}
+		expect(site.atApple(null)).toBe(false);
 	});
 
 	it('imports nothing from outside consumer/, which the droplet would not restart for', () => {
@@ -570,6 +598,120 @@ describe('what a push from the rooms says', () => {
 		expect(relayMessage({ ...row, why: 'mention', room: 'polls' }, 'a.b')!.title).toBe(
 			'@a.b mentioned you in a poll'
 		);
+		const answered = { ...row, why: 'answer-reply', room: 'icebreakers', path: '/icebreakers?q=x' };
+		expect(relayMessage(answered, 'a.b')!.title).toBe('@a.b replied to your answer');
+	});
+
+	it('says that something was reported and where, never who by, and opens the back room', () => {
+		const report = { ...row, why: 'report', room: 'photos', path: '/backroom' };
+		expect(relayMessage(report, 'ada.example.com', 5)).toEqual({
+			title: 'Something was reported in Photos',
+			url: '/backroom',
+			tag: 'reports',
+			at: 5
+		});
+		for (const room of names.REPORT_ROOMS) {
+			const { title, url } = relayMessage({ ...report, room, path: '/chat#line-x' }, 'ada.b')!;
+			expect(title).toMatch(/^Something was reported (in|on) /);
+			expect(title).not.toContain('ada');
+			expect(url).toBe('/backroom');
+		}
+		expect(relayMessage({ ...report, room: 'attic' }, 'a.b')).toBeNull();
+	});
+
+	it('says which rooms have something new, and opens the one or Home', () => {
+		expect(newsPush(['polls'], {}, 5)).toEqual({
+			title: 'New in the polls',
+			url: '/polls',
+			tag: 'rooms:news',
+			at: 5
+		});
+		const several = newsPush(['rainshare', 'chat', 'photos'])!;
+		expect(several.title).toBe('New in the chat, Photos and Rainshare');
+		expect(several.url).toBe('/');
+		expect(newsPush([])).toBeNull();
+		expect(newsPush(['attic', null])).toBeNull();
+		// A room that has moved is opened at the address it had, which goes on to where its news is
+		// (Create, which was the Whiteboard: `was` in src/lib/rooms.ts goes on to the board's page).
+		for (const room of names.NEWS_ROOMS) {
+			const there = roomById(room);
+			expect(there?.was ?? there?.path).toBe(newsPush([room])!.url);
+		}
+	});
+	it('says how much is new, and what, when it was said', () => {
+		const words = (room: string, about: unknown) => newIn([room], about);
+		expect(words('chat', { 'chat:chat': 6 })).toEqual([
+			{ words: '6 new messages in the chat', path: '/chat' }
+		]);
+		expect(words('chat', { 'chat:chat': 1, 'chat:polls': 2 })).toEqual([
+			{ words: '1 new message in the chat and 2 in the Polls chat', path: '/chat' }
+		]);
+		expect(words('chat', { 'chat:redthat': 1 })).toEqual([
+			{ words: '1 new message in the redth.at chat', path: '/chat?channel=redthat' }
+		]);
+		// Its own channel first, then the busiest, and no more than three places.
+		const busy = { 'chat:map': 1, 'chat:polls': 9, 'chat:chat': 2, 'chat:arcade': 4 };
+		expect(words('chat', busy)[0].words).toBe(
+			'2 new messages in the chat, 9 in the Polls chat and 5 in 2 other channels'
+		);
+		expect(words('polls', { 'polls:poll': 1, 'polls:comment': 3 })[0].words).toBe(
+			'1 new poll and 3 new comments on polls'
+		);
+		expect(words('icebreakers', { 'icebreakers:answer': 2 })[0].words).toBe(
+			'2 new answers in Icebreakers'
+		);
+		expect(words('photos', { 'photos:album': 1 })[0].words).toBe('1 new album in Photos');
+		expect(words('rainshare', { 'rainshare:ask': 1 })[0].words).toBe('1 new ask on Rainshare');
+	});
+	it('gives no number for drawings and scores, which come in runs', () => {
+		expect(newIn(['arcade'], { 'arcade:score': 14 })[0].words).toBe('New scores in the arcade');
+		expect(newIn(['whiteboard'], { 'whiteboard:drawing': 30, 'whiteboard:note': 1 })[0].words).toBe(
+			'1 new note and new drawings on the whiteboard'
+		);
+	});
+	it('says only that there is something new where that is all it knows', () => {
+		const about = { 'chat:chat': 2, 'photos:album': 1, 'polls:poll': 'many', 'polls:spam': 3 };
+		expect(newIn(['chat', 'polls', 'arcade'], about).map((it) => it.words)).toEqual([
+			'2 new messages in the chat',
+			'New in the polls and the arcade'
+		]);
+		for (const n of [0, -1, 1.5, NaN, '3', null])
+			expect(newIn(['chat'], { 'chat:chat': n })[0].words, String(n)).toBe('New in the chat');
+		expect(newIn(['chat'], null)[0].words).toBe('New in the chat');
+		expect(newIn(['chat'], { 'chat:attic': 3 })[0].words).toBe('New in the chat');
+	});
+	it('names the rooms and lists what is new when a push has several', () => {
+		expect(newsPush(['polls', 'chat'], { 'chat:chat': 6, 'polls:comment': 1 }, 5)).toEqual({
+			title: 'New in the chat and the polls',
+			body: '6 new messages in the chat. 1 new comment on a poll.',
+			url: '/',
+			tag: 'rooms:news',
+			at: 5
+		});
+		expect(newsPush(['chat'], { 'chat:polls': 1 }, 5)).toEqual({
+			title: '1 new message in the Polls chat',
+			url: '/chat?channel=polls',
+			tag: 'rooms:news',
+			at: 5
+		});
+	});
+	it('says what a digest has in it, or nothing', () => {
+		const missed = { every: 'week', rooms: ['chat', 'photos'], about: { replies: 1, mentions: 3 } };
+		expect(digestPush(missed, 5)).toEqual({
+			title: 'Your weekly digest',
+			body: '3 mentions of you. 1 reply to you. New in the chat and Photos.',
+			url: '/',
+			tag: 'digest',
+			at: 5
+		});
+		expect(digestPush({ every: 'day', rooms: ['chat'] })!.title).toBe('Your daily digest');
+		const counted = { replies: 1, 'chat:chat': 40, 'photos:album': 2 };
+		expect(digestPush({ every: 'day', rooms: ['chat', 'photos'], about: counted })!.body).toBe(
+			'1 reply to you. 40 new messages in the chat. 2 new albums in Photos.'
+		);
+		expect(
+			digestPush({ every: 'day', rooms: [], about: { replies: 0, comments: 1.5 } })
+		).toBeNull();
 	});
 
 	it('sends nothing the site doesn’t, and no way off the site', () => {
@@ -588,7 +730,67 @@ describe('what a push from the rooms says', () => {
 	it('names the same reasons and rooms as the site', () => {
 		expect([...names.RELAY_REASONS]).toEqual([...site.RELAY_REASONS]);
 		expect([...names.RELAY_ROOMS]).toEqual([...site.RELAY_ROOMS]);
+		expect([...names.REPORT_ROOMS]).toEqual([...site.REPORT_ROOMS]);
 		expect(names.RELAY_METHOD).toBe(site.RELAY_METHOD);
+		expect([...names.NEWS_ROOMS]).toEqual([...site.NEWS_ROOMS]);
+		expect(names.NEWS_THINGS).toEqual(site.NEWS_THINGS);
+		expect(Object.keys(names.CHANNELS)).toEqual([...CHANNELS]);
+		for (const channel of CHANNELS) expect(inChannel(channel)).toBe(channelName(channel));
+	});
+
+	it('has the database count everything the site says is new, and has words for each', () => {
+		const sql = readFileSync('consumer/sql/010_news_counts.sql', 'utf8');
+		const list = /function simcluster\.news_whats.*?array\[(.*?)\]/s.exec(sql)![1];
+		const counted = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+		expect(counted).toEqual([
+			...CHANNELS.map((channel) => `chat:${channel}`),
+			...Object.entries(site.NEWS_THINGS).flatMap(([room, things]) =>
+				things.map((what) => `${room}:${what}`)
+			)
+		]);
+		for (const what of counted) {
+			const [{ words }] = newIn([what.split(':')[0]], { [what]: 2 });
+			expect(words, what).toMatch(/^(2 new|New) \w+( (in|on) .+)?$/);
+		}
+	});
+
+	it('takes the same kinds as the site and the database, and has each reason in the same one', () => {
+		const sql = readFileSync('consumer/sql/008_reports.sql', 'utf8');
+		const list = /function simcluster\.notice_kinds.*?array\[(.*?)\]/s.exec(sql)![1];
+		expect([...list.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...names.NOTICE_KINDS]);
+		expect([...names.NOTICE_KINDS]).toEqual([...site.NOTICE_KINDS]);
+		const about = new Map<string, string>();
+		for (const [, whys, kind] of sql.matchAll(/when p_why (?:in|=) (.+) then '(\w+)'/g))
+			for (const [, why] of whys.matchAll(/'([^']+)'/g)) about.set(why, kind);
+		expect([...about.keys()].sort()).toEqual([...names.RELAY_REASONS].sort());
+		for (const [why, its] of about) {
+			for (const kind of names.NOTICE_KINDS) {
+				const asked = kind === its || (kind === 'rooms' && why !== 'report');
+				expect(names.wanted([kind], why), `${kind} ${why}`).toBe(asked);
+				expect(site.wanted([kind], why as site.RelayReason), `${kind} ${why}`).toBe(asked);
+			}
+		}
+		// The database takes a report from the rooms the site sends it for, and no others.
+		const rooms = /'report'\s+and \(i ->> 'room'\) in \((.*?)\)/s.exec(sql)![1];
+		expect([...rooms.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...names.REPORT_ROOMS]);
+	});
+});
+
+describe('the form Apple’s devices show by themselves', () => {
+	it('has a title and a whole address, which is all it needs, and nothing that wakes the browser', () => {
+		const push = relayMessage(
+			{ ref: 'a/b', to: 'did:plc:bo', why: 'mention', room: 'chat', path: '/chat#line-a~b' },
+			'ada.example.com'
+		)!;
+		const { web_push, notification, ...rest } = declared(push);
+		expect(web_push).toBe(8030);
+		expect(rest).toEqual({});
+		expect(notification.title).toBe('@ada.example.com mentioned you in the chat');
+		expect(new URL(notification.navigate).href).toBe('https://simcluster.net/chat#line-a~b');
+		expect(notification).not.toHaveProperty('data');
+		expect(declared({ title: 'Hi' }).notification.navigate).toBe(
+			'https://simcluster.net/notifications'
+		);
 	});
 });
 
@@ -690,9 +892,13 @@ function fakeStore(options: { missing?: boolean } = {}) {
 			p256dh: string;
 			auth: string;
 			did?: string;
+			kinds?: string[];
 			proof?: string;
 			updated_at?: string;
 		}[],
+		/** What room_news_take gives, once. */
+		news: [] as { did: string; every: string; rooms: string[]; about?: unknown }[],
+		withoutNews: false,
 		events: [] as EventRow[],
 		relays: [] as { id: number; proof: string; items: unknown; at: string }[],
 		accounts: [] as { did: string; handle: string | null }[],
@@ -708,6 +914,10 @@ function fakeStore(options: { missing?: boolean } = {}) {
 			}
 			if (fn === 'push_events') return store.events.splice(0) as T;
 			if (fn === 'push_checked') return (args.p_results as unknown[]).length as T;
+			if (fn === 'room_news_take') {
+				if (store.withoutNews) throw new StoreError('not found', 404);
+				return store.news.splice(0) as T;
+			}
 			if (fn === 'push_relays_take') return store.relays.splice(0) as T;
 			if (fn === 'push_relay_claim') {
 				// As the database does for these tests: the writer's own writes, never to themselves, once.
@@ -734,7 +944,11 @@ function fakeStore(options: { missing?: boolean } = {}) {
 			selects.push(path);
 			if (path.includes('kinds=cs.{announcements}')) return store.subs as T[];
 			if (path.includes('kinds=cs.{bluesky}')) return store.subs.filter((s) => s.did) as T[];
-			if (path.includes('kinds=cs.{rooms}')) return store.subs.filter((s) => s.did) as T[];
+			if (path.includes('did,kinds&did=in.')) {
+				return store.subs
+					.filter((s) => s.did && path.includes(`"${s.did}"`))
+					.map((s) => ({ kinds: ['rooms'], ...s })) as T[];
+			}
 			return [] as T[];
 		}
 	};
@@ -828,6 +1042,104 @@ describe('the push clock', () => {
 		posted.length = 0;
 		expect(await clock.announcements(now + 60_000)).toBe(0);
 		expect(posted).toHaveLength(0);
+	});
+
+	it('hands each new announcement on once, for Bluesky messages, and sends it whatever becomes of that', async () => {
+		const store = fakeStore();
+		store.subs = [
+			{ endpoint: 'https://web.push.apple.com/one', p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg' }
+		];
+		const announced = vi.fn(async () => {
+			throw new Error('down');
+		});
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			announced,
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: pushFetch
+		});
+		expect(await clock.announcements(now)).toBe(1);
+		await clock.announcements(now + 60_000);
+		expect(announced).toHaveBeenCalledOnce();
+		expect(announced).toHaveBeenCalledWith([expect.objectContaining({ text: 'Hello all' })]);
+	});
+
+	it('writes to Apple’s devices in the form they show by themselves, and to the rest as before', async () => {
+		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
+		const store = fakeStore();
+		store.subs = [
+			{ endpoint: 'https://web.push.apple.com/one', p256dh, auth },
+			{ endpoint: 'https://fcm.googleapis.com/fcm/send/two', p256dh, auth }
+		];
+		const said = new Map<string, unknown>();
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: (async (url: string, init: RequestInit) => {
+				said.set(
+					url,
+					JSON.parse(
+						open(init.body as unknown as Buffer, browser, fromB64url(auth))
+							.subarray(0, -1)
+							.toString()
+					)
+				);
+				return new Response(null, { status: 201 });
+			}) as unknown as typeof fetch
+		});
+		expect(await clock.announcements(now)).toBe(2);
+		expect(said.get('https://web.push.apple.com/one')).toEqual({
+			web_push: 8030,
+			notification: {
+				title: 'simcluster.net',
+				body: 'Hello all',
+				navigate: 'https://simcluster.net/notifications',
+				tag: 'announcement:3new'
+			}
+		});
+		expect(said.get('https://fcm.googleapis.com/fcm/send/two')).toMatchObject({
+			title: 'simcluster.net',
+			url: '/notifications'
+		});
+	});
+
+	it('tries a push once more when its service was in trouble, and no more than that', async () => {
+		vi.useFakeTimers({ now });
+		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
+		const answers: Record<string, number[]> = {
+			'https://web.push.apple.com/busy': [503, 201],
+			'https://web.push.apple.com/down': [500, 500],
+			'https://web.push.apple.com/gone': [410]
+		};
+		const store = fakeStore();
+		store.subs = Object.keys(answers).map((endpoint) => ({ endpoint, p256dh, auth }));
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: (async (url: string) =>
+				new Response(null, { status: answers[url].shift() })) as unknown as typeof fetch
+		});
+		const sending = clock.announcements(now);
+		await vi.advanceTimersByTimeAsync(SEND_AGAIN_MS);
+		expect(await sending).toBe(1);
+		expect(Object.values(answers).flat()).toEqual([]);
+		expect(store.calls.find((c) => c.fn === 'push_results')!.args.p_results).toEqual([
+			{ endpoint: 'https://web.push.apple.com/busy', ok: true, gone: false },
+			{ endpoint: 'https://web.push.apple.com/down', ok: false, gone: false },
+			{ endpoint: 'https://web.push.apple.com/gone', ok: false, gone: true }
+		]);
 	});
 
 	it('sends a Bluesky reply only to the devices of the person it is about, with the post’s words', async () => {
@@ -960,6 +1272,68 @@ describe('the push clock', () => {
 		expect(claims.every((c) => c.args.p_sender === writer.did)).toBe(true);
 	});
 
+	/** Devices, each named for whose it is and what it wants. */
+	const devices = (...list: [string, string[]][]) =>
+		list.map(([name, kinds], i) => ({
+			endpoint: `https://web.push.apple.com/${name}${i}`,
+			p256dh,
+			auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+			did: `did:plc:${name}`,
+			kinds
+		}));
+
+	it('tells each device only of the kinds it asked for', async () => {
+		const { ada, store, relay, clock } = between({});
+		store.subs = devices(
+			['bo', ['replies']],
+			['bo', ['mentions', 'comments']],
+			['bo', ['room:chat']]
+		);
+		store.relays = [relay(ada.did, '3lbcdefghij2a')];
+		posted.length = 0;
+		expect(await clock.relays(now)).toBe(1);
+		expect(store.selects.at(-1)).toContain('did,kinds&did=in.("did:plc:bo")');
+	});
+
+	it('sends a digest to the devices that have one that often', async () => {
+		const store = fakeStore();
+		store.subs = devices(
+			['bo', ['mentions', 'digest:weekly']],
+			['bo', ['digest:daily']],
+			['bo', ['room:chat']]
+		);
+		store.news = [{ did: 'did:plc:bo', every: 'week', rooms: ['chat'], about: { replies: 1 } }];
+		posted.length = 0;
+		expect(await clockFor(store).news(now)).toBe(1);
+		expect(posted).toEqual(['https://web.push.apple.com/bo0']);
+	});
+
+	it('tells each device which of its rooms have something new', async () => {
+		const store = fakeStore();
+		store.subs = devices(
+			['bo', ['room:chat', 'room:polls']],
+			['bo', ['room:chat']],
+			['cy', ['rooms']]
+		);
+		store.news = [
+			{ did: 'did:plc:bo', every: 'hour', rooms: ['chat', 'polls'] },
+			{ did: 'did:plc:cy', every: 'hour', rooms: ['chat'] }
+		];
+		posted.length = 0;
+		expect(await clockFor(store).news(now)).toBe(2);
+		expect(posted).toEqual(['https://web.push.apple.com/bo0', 'https://web.push.apple.com/bo1']);
+		expect(store.calls[0]).toEqual({ fn: 'room_news_take', args: { p_via: 'push' } });
+	});
+
+	it('goes on with the rest when the schema has no 007', async () => {
+		const store = fakeStore();
+		store.withoutNews = true;
+		store.subs = devices(['bo', ['announcements']]);
+		const clock = clockFor(store);
+		expect(await clock.news(now)).toBe(0);
+		expect(await clock.announcements(now)).toBe(1);
+	});
+
 	it('checks a round of relays’ proofs at the same time, each once', async () => {
 		const writer = account('P-256');
 		const store = fakeStore();
@@ -1049,7 +1423,8 @@ describe('the push clock', () => {
 			},
 			fetch: (async (_url: string, init: RequestInit) => {
 				const opened = open(init.body as Buffer, browser, fromB64url(auth));
-				titles.push(JSON.parse(opened.subarray(0, -1).toString()).title);
+				const message = JSON.parse(opened.subarray(0, -1).toString());
+				titles.push((message.notification ?? message).title);
 				return new Response(null, { status: 201 });
 			}) as unknown as typeof fetch,
 			handles: { txt: found.txt, text: async () => null }

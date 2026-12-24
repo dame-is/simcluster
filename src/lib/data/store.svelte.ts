@@ -10,25 +10,34 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
-import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
+import { GROUP } from '#lib/atproto/config.ts';
+import type {
+	LocalPicture,
+	Said,
+	SharedRooms,
+	SharedRoomsOptions
+} from '#lib/atproto/rooms.svelte.ts';
+import { serverOf } from '#lib/atproto/servers.ts';
 import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
+import type { TapeBody } from '#lib/create/record.ts';
 import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { lineOverBy, overBy } from '#lib/talk/length.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
-import type {
-	Db,
-	GameId,
-	Me,
-	NoteColor,
-	PollMethod,
-	PollResults,
-	ReactionOn,
-	Stroke,
-	TypingMode
+import {
+	LINE_PICTURES,
+	type Db,
+	type GameId,
+	type Me,
+	type NoteColor,
+	type PollMethod,
+	type PollResults,
+	type ReactionOn,
+	type Stroke,
+	type TypingMode
 } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
@@ -45,6 +54,7 @@ const EMPTY: Db = Object.freeze({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	tapes: [],
 	reactions: []
 }) as Db;
 
@@ -95,11 +105,22 @@ class Store {
 	 * The space library is loaded only for someone signed in. `options` go
 	 * to the rooms when they open (src/lib/atproto/rooms.svelte.ts).
 	 */
+	/**
+	 * Fetch the rooms' code ahead: this browser has someone signed in, whose sign-in is still
+	 * being picked up, and a member's rooms are then not kept waiting for the code as well.
+	 */
+	expect() {
+		loadRooms()
+			// Where the group's host is: the first thing the rooms ask for, before they can ask it anything.
+			.then(() => serverOf(GROUP.did))
+			.catch(() => undefined);
+	}
+
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		// Fetched as soon as someone is signed in, while the group is still saying whether they
 		// are a member: then the rooms, and who is around, are not kept waiting for it too.
 		// A failure is left for the import below to meet, which tries again.
-		if (session) loadRooms().catch(() => undefined);
+		if (session) this.expect();
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
@@ -152,6 +173,35 @@ class Store {
 		const text = cleanText(raw, Infinity);
 		if (!text || lineOverBy(text)) return null;
 		return this.#live()?.say(text, channel, parent) ?? null;
+	}
+
+	/**
+	 * Say something with pictures, which are uploaded first, so this answers
+	 * once they are up: with the new line's id, or with why it wasn't said.
+	 * The words can be left out, since the pictures are a line by themselves.
+	 * `refused` is called if the member's server then won't keep the line, so
+	 * the box can take the pictures back.
+	 */
+	async sayWith(
+		raw: string,
+		channel: ChannelId,
+		parent: string | null,
+		pictures: readonly LocalPicture[],
+		warnings: readonly string[],
+		refused?: () => void
+	): Promise<Said> {
+		const text = cleanText(raw, Infinity);
+		const live = this.#live();
+		if (!live) return { problem: 'The rooms are not open just now.' };
+		if (!pictures.length || pictures.length > LINE_PICTURES || lineOverBy(text))
+			return { problem: `A line takes up to ${LINE_PICTURES} pictures.` };
+		return live.sayWith(text, channel, parent, pictures, warnings, refused);
+	}
+
+	/** Take back one of the member's own lines of chat, with its pictures. */
+	removeLine(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeLine(rkey);
 	}
 
 	/* ── Reactions ── */
@@ -326,6 +376,29 @@ class Store {
 	removeNote(id: string) {
 		const rkey = this.#ownKey(id);
 		if (rkey) this.#live()?.removeNote(rkey);
+	}
+
+	/**
+	 * Put a tape from the music board on the group's shelf, as its record's
+	 * body (src/lib/create/record.ts). `from` is the id of the tape there it
+	 * was made from, if it was. Gives the id it has on the shelf, or null
+	 * when nobody is signed in as a member. src/lib/create/group.ts decides
+	 * whether a tape is put up or the one it was put up as is changed.
+	 */
+	putTape(body: TapeBody, from: string | null): string | null {
+		return this.#live()?.putTape(body, from) ?? null;
+	}
+
+	/** Change the music of one of the member's own tapes on the shelf. False when it is not theirs. */
+	changeTape(id: string, body: TapeBody): boolean {
+		const rkey = this.#ownKey(id);
+		return rkey ? (this.#live()?.changeTape(rkey, body) ?? false) : false;
+	}
+
+	/** Take one of the member's own tapes down from the group's shelf. */
+	removeTape(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeTape(rkey);
 	}
 
 	/** The record key of something the member wrote, from its id (`repo/rkey`); null if it is someone else's. */
