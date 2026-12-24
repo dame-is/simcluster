@@ -5,7 +5,9 @@
  *
  * Nothing about its shape is stored: each time it is drawn the three outlines
  * are worked out again from where the eleven accounts are, so they flex, part
- * and join as the accounts move.
+ * and join as the accounts move. src/lib/ui/outlines.ts has those sums. A mark
+ * that is kept going works them out off the page's own thread where it can
+ * (`far`, and src/lib/ui/elsewhere.ts), and here where it cannot.
  *
  * A mark draws lots for how it arrives, what it does at rest, how it answers a
  * pointer and a press, and the pace and size of each, all from one seed, so a
@@ -13,6 +15,8 @@
  * known for what it is: only its pace, its way round and who goes first are
  * drawn.
  */
+
+import { outlines } from './outlines.ts';
 
 export type Arrival = 'gather' | 'dock' | 'bud' | 'pop';
 export type Idle = 'drift' | 'breathe' | 'signal' | 'visit';
@@ -37,6 +41,21 @@ export interface Habits {
 	away: number | null;
 }
 
+/**
+ * Somewhere else to have the outlines worked out. It is handed where the
+ * accounts are, as `outlines` is, and what to call with the three paths once
+ * they are ready, or with null if they are not coming. It says at once
+ * whether it has taken the work on: false, and the mark does it here.
+ */
+export type Elsewhere = (
+	X: Float32Array,
+	Y: Float32Array,
+	W: Float32Array,
+	reach: Float32Array,
+	step: number,
+	then: (paths: string[] | null) => void
+) => boolean;
+
 type Slot = 'arrive' | 'rest' | 'point' | 'press';
 type Roll = () => number;
 type Point = [number, number];
@@ -59,19 +78,37 @@ interface View {
 	bead: SVGCircleElement;
 	ties: SVGPathElement;
 	hulls: SVGPathElement[];
-	width: number[];
-	floor: number[];
+	/** What each thing it writes was last given, in the order `put` writes them. */
+	said: (string | undefined)[];
+}
+/**
+ * A drawing of the mark besides its outlines, as the text that goes on the
+ * page: the follows, how wide each is cut, and each account's dot and hole.
+ */
+interface Sketch {
+	ties: string;
+	cuts: string[];
+	widths: string[];
+	floors: string[];
+	/** Three to an account: across, down and how big. */
+	dots: string[];
+	holes: string[];
+	bead: string[];
 }
 
-const R = 13.5; // how far an account's ground reaches
-const INSET = 2; // how far an outline stays inside its ground
-const ROUND = 3; // how round the corner is where a border meets the shore
 const HOLE = 5.2; // the hole that shows an account
 const CENTRE = [49, 49];
 /** The fastest an account moves while the mark is `gentle`, in the drawing's units a second. */
 const GENTLE = 10;
 /** The least time between two drawings while it is, in milliseconds: every other frame at 60 a second. */
 const SLOW_FRAME = 26;
+/**
+ * How many frames a mark waits for outlines it asked for elsewhere before it
+ * stops asking and works them out here: a second on most screens, two for the
+ * slow things it does at rest. That is far longer than the sums take on the
+ * slowest phone, so only a worker that has stopped answering is given up on.
+ */
+const LATE = 60;
 
 // x, y and community (0, 1, 2) of each account when the mark is at rest.
 export const HOME: [number, number, number][] = [
@@ -155,300 +192,6 @@ export const OUTWARD = MIDDLE.map(([x, y]) => {
 	const d = Math.hypot(x - CENTRE[0], y - CENTRE[1]);
 	return [(x - CENTRE[0]) / d, (y - CENTRE[1]) / d];
 });
-
-/* ---------- The outlines ---------- */
-
-const buf = {
-	size: 0,
-	land: new Float32Array(0),
-	shore: new Float32Array(0),
-	border: [new Float32Array(0), new Float32Array(0), new Float32Array(0)],
-	field: new Float32Array(0),
-	px: new Float32Array(0),
-	py: new Float32Array(0),
-	na: new Int32Array(0),
-	nb: new Int32Array(0),
-	seen: new Uint8Array(0)
-};
-function room(size: number) {
-	if (size <= buf.size) return;
-	buf.size = size;
-	buf.land = new Float32Array(size);
-	buf.shore = new Float32Array(size);
-	buf.border = [0, 1, 2].map(() => new Float32Array(size));
-	buf.field = new Float32Array(size);
-	buf.px = new Float32Array(size * 2);
-	buf.py = new Float32Array(size * 2);
-	buf.na = new Int32Array(size * 2);
-	buf.nb = new Int32Array(size * 2);
-	buf.seen = new Uint8Array(size * 2);
-}
-
-const root4 = (v: number) => Math.sqrt(Math.sqrt(v));
-
-/**
- * The three outlines as path strings.
- * X, Y: where the accounts are. W: each account's share of each community
- * (a row of three for each account). reach: how big each account's ground
- * is, 1 as a rule and 0 for one that is not there yet. step: how fine the
- * grid is.
- */
-export function outlines(
-	X: Float32Array,
-	Y: Float32Array,
-	W: Float32Array,
-	reach: Float32Array,
-	step: number,
-	inset = INSET
-): string[] {
-	let x0 = Infinity;
-	let y0 = Infinity;
-	let x1 = -Infinity;
-	let y1 = -Infinity;
-	for (let i = 0; i < N; i++) {
-		if (reach[i] < 0.05) continue;
-		// Accounts close together pool their ground, so the land reaches further out there.
-		let crowd = 0;
-		for (let j = 0; j < N; j++) {
-			if (reach[j] < 0.05) continue;
-			const q = (R * R) / ((X[i] - X[j]) ** 2 + (Y[i] - Y[j]) ** 2 + 0.01);
-			crowd += Math.min(1, q * q);
-		}
-		const pad = R * reach[i] * root4(crowd) + 2 * step + 3;
-		x0 = Math.min(x0, X[i] - pad);
-		y0 = Math.min(y0, Y[i] - pad);
-		x1 = Math.max(x1, X[i] + pad);
-		y1 = Math.max(y1, Y[i] + pad);
-	}
-	if (x0 > x1) return ['', '', ''];
-	// The grid stays put on whole steps, so it does not swim as the accounts move.
-	x0 = Math.floor(x0 / step) * step;
-	y0 = Math.floor(y0 / step) * step;
-	const nx = Math.ceil((x1 - x0) / step) + 1;
-	const ny = Math.ceil((y1 - y0) / step) + 1;
-	const size = nx * ny;
-	room(size);
-	const { land, shore, border, field } = buf;
-
-	// First, at every point of the grid: how far inside the land it is, and how
-	// far inside each community's side of the borders.
-	for (let j = 0; j < ny; j++) {
-		const y = y0 + j * step;
-		for (let i = 0; i < nx; i++) {
-			const x = x0 + i * step;
-			let s0 = 0;
-			let s1 = 0;
-			let s2 = 0;
-			for (let p = 0; p < N; p++) {
-				const rr = R * reach[p];
-				if (rr < 0.5) continue;
-				const dx = x - X[p];
-				const dy = y - Y[p];
-				const q = (rr * rr) / (dx * dx + dy * dy + 0.01);
-				const f = q * q;
-				s0 += W[p * 3] * f;
-				s1 += W[p * 3 + 1] * f;
-				s2 += W[p * 3 + 2] * f;
-			}
-			const at = j * nx + i;
-			const all = s0 + s1 + s2;
-			// A soft distance to the nearest account: 0 at the shore, more inland.
-			land[at] = all > 1e-6 ? R * (1 - 1 / root4(all)) : -30 * R;
-			if (land[at] < -3 * step - 1) {
-				// Out at sea nothing is drawn, so the borders are not worked out.
-				border[0][at] = border[1][at] = border[2][at] = -R;
-				continue;
-			}
-			for (let k = 0; k < 3; k++) {
-				const own = k === 0 ? s0 : k === 1 ? s1 : s2;
-				const o1 = k === 0 ? s1 : s0;
-				const o2 = k === 2 ? s1 : s2;
-				// The stronger of the other two, taken softly so a three-way corner stays round.
-				const rest = root4(o1 * o1 * o1 * o1 + o2 * o2 * o2 * o2);
-				const mine = own > 1e-8 ? 1 / root4(own) : 99;
-				const theirs = rest > 1e-8 ? 1 / root4(rest) : 99;
-				border[k][at] = Math.max(-R, Math.min(R, (R * (theirs - mine)) / 2));
-			}
-		}
-	}
-
-	// Those are not true distances yet. Dividing by how fast a value changes
-	// makes it one, near enough, close to where it crosses zero.
-	const slope = (v: Float32Array, at: number) => {
-		const across = v[at + 1] - v[at - 1];
-		const down = v[at + nx] - v[at - nx];
-		// Not Math.hypot, which is slower and draws the same: this is worked out at every point.
-		return Math.max(Math.sqrt(across * across + down * down) / (2 * step), 0.25);
-	};
-
-	// Inland the land's value changes slowly and that guess runs short, so it is
-	// trusted beside the shore only, and the rest is counted in from there.
-	const far = 4 * R;
-	shore.fill(far, 0, size);
-	for (let j = 1; j < ny - 1; j++) {
-		for (let i = 1; i < nx - 1; i++) {
-			const at = j * nx + i;
-			const v = land[at];
-			const beside =
-				v <= 0 ||
-				land[at - 1] <= 0 ||
-				land[at + 1] <= 0 ||
-				land[at - nx] <= 0 ||
-				land[at + nx] <= 0;
-			shore[at] = beside ? v / slope(land, at) : far;
-		}
-	}
-	for (let pass = 0; pass < 4; pass++) {
-		for (let jj = 1; jj < ny - 1; jj++) {
-			const j = pass & 1 ? ny - 1 - jj : jj;
-			for (let ii = 1; ii < nx - 1; ii++) {
-				const i = pass & 2 ? nx - 1 - ii : ii;
-				const at = j * nx + i;
-				if (land[at] <= 0) continue;
-				const a = Math.min(shore[at - 1], shore[at + 1]);
-				const b = Math.min(shore[at - nx], shore[at + nx]);
-				const gap = Math.abs(a - b);
-				const d =
-					gap >= step
-						? Math.min(a, b) + step
-						: (a + b + Math.sqrt(2 * step * step - gap * gap)) / 2;
-				if (d < shore[at]) shore[at] = d;
-			}
-		}
-	}
-
-	// An outline is where a community is `inset` inside both the shore and its borders.
-	const paths: string[] = [];
-	for (let k = 0; k < 3; k++) {
-		const side = border[k];
-		field.fill(-R, 0, size);
-		for (let j = 1; j < ny - 1; j++) {
-			for (let i = 1; i < nx - 1; i++) {
-				const at = j * nx + i;
-				const edge = Math.min(shore[at], R);
-				if (edge < -2 * step) continue;
-				const mine = side[at] / slope(side, at);
-				// A smooth minimum of the two, which rounds the corner where they meet.
-				const h = Math.max(ROUND - Math.abs(edge - mine), 0);
-				field[at] = Math.min(edge, mine) - (h * h) / (4 * ROUND) - inset;
-			}
-		}
-		paths.push(trace(field, nx, ny, x0, y0, step));
-	}
-	return paths;
-}
-
-/** Where a grid of values crosses zero, as closed smooth paths. */
-function trace(
-	v: Float32Array,
-	nx: number,
-	ny: number,
-	x0: number,
-	y0: number,
-	step: number
-): string {
-	const { px, py, na, nb, seen } = buf;
-	const total = nx * ny * 2;
-	na.fill(-1, 0, total);
-	nb.fill(-1, 0, total);
-	seen.fill(0, 0, total);
-	const ids: number[] = [];
-	// Each side of a grid square the line crosses gets a point on it.
-	const cross = (i: number, j: number, flat: boolean): number => {
-		const at = j * nx + i;
-		const id = at * 2 + (flat ? 0 : 1);
-		if (!seen[id]) {
-			seen[id] = 1;
-			const a = v[at];
-			const t = a / (a - (flat ? v[at + 1] : v[at + nx]));
-			px[id] = x0 + (i + (flat ? t : 0)) * step;
-			py[id] = y0 + (j + (flat ? 0 : t)) * step;
-			ids.push(id);
-		}
-		return id;
-	};
-	const link = (p: number, q: number) => {
-		if (na[p] < 0) na[p] = q;
-		else nb[p] = q;
-		if (na[q] < 0) na[q] = p;
-		else nb[q] = p;
-	};
-	for (let j = 0; j < ny - 1; j++) {
-		for (let i = 0; i < nx - 1; i++) {
-			const at = j * nx + i;
-			const code =
-				(v[at] >= 0 ? 1 : 0) |
-				(v[at + 1] >= 0 ? 2 : 0) |
-				(v[at + nx + 1] >= 0 ? 4 : 0) |
-				(v[at + nx] >= 0 ? 8 : 0);
-			if (code === 0 || code === 15) continue;
-			switch (code) {
-				case 1:
-				case 14:
-					link(cross(i, j, false), cross(i, j, true));
-					break;
-				case 2:
-				case 13:
-					link(cross(i, j, true), cross(i + 1, j, false));
-					break;
-				case 4:
-				case 11:
-					link(cross(i + 1, j, false), cross(i, j + 1, true));
-					break;
-				case 8:
-				case 7:
-					link(cross(i, j + 1, true), cross(i, j, false));
-					break;
-				case 3:
-				case 12:
-					link(cross(i, j, false), cross(i + 1, j, false));
-					break;
-				case 6:
-				case 9:
-					link(cross(i, j, true), cross(i, j + 1, true));
-					break;
-				default: {
-					// Two opposite corners inside: the middle says which way they join.
-					const mid = v[at] + v[at + 1] + v[at + nx + 1] + v[at + nx] >= 0;
-					if ((code === 5) === mid) {
-						link(cross(i, j, false), cross(i, j + 1, true));
-						link(cross(i, j, true), cross(i + 1, j, false));
-					} else {
-						link(cross(i, j, false), cross(i, j, true));
-						link(cross(i + 1, j, false), cross(i, j + 1, true));
-					}
-				}
-			}
-		}
-	}
-	const n2 = (value: number) => Math.round(value * 100) / 100;
-	let d = '';
-	for (const start of ids) {
-		if (seen[start] === 2) continue;
-		const loop: number[] = [];
-		let at = start;
-		let from = -1;
-		while (at >= 0 && seen[at] !== 2) {
-			seen[at] = 2;
-			loop.push(at);
-			const to = na[at] !== from ? na[at] : nb[at];
-			from = at;
-			at = to;
-		}
-		const len = loop.length;
-		if (len < 5) continue;
-		// Through the middle of each side, bending at each point: smooth, and it never overshoots.
-		const last = loop[len - 1];
-		d += `M${n2((px[last] + px[loop[0]]) / 2)} ${n2((py[last] + py[loop[0]]) / 2)}`;
-		for (let k = 0; k < len; k++) {
-			const p = loop[k];
-			const q = loop[(k + 1) % len];
-			d += `Q${n2(px[p])} ${n2(py[p])} ${n2((px[p] + px[q]) / 2)} ${n2((py[p] + py[q]) / 2)}`;
-		}
-		d += 'Z';
-	}
-	return d;
-}
 
 /* ---------- Chance and timing ---------- */
 
@@ -752,6 +495,15 @@ export class Mark {
 	nextHop = 0;
 	nextAct = 0;
 	stale = true;
+	/** Where the outlines are worked out when it is not here: null draws every frame here. */
+	far: Elsewhere | null = null;
+	/** The outlines it has asked for and not had yet: which drawing they are for, and how many frames ago. */
+	out: { drawing: number; frames: number } | null = null;
+	/** A drawing whose outlines have come back, waiting to be written with the next frame. */
+	back: { paths: string[]; rest: Sketch } | null = null;
+	/** Whether it has moved on since it asked, so there is more to draw once those are back. */
+	owed = false;
+	drawings = 0;
 
 	constructor(cfg: Partial<Habits> = {}, seed = anySeed()) {
 		this.cfg = {
@@ -1303,7 +1055,7 @@ export class Mark {
 			this.reach[i] = this.size[i] * (1 + breath + this.swell[i] + this.round.swell * out[k]);
 		}
 
-		if (busy) this.draw();
+		if (busy) this.redraw();
 		this.stale = false;
 		return busy;
 	}
@@ -1330,8 +1082,7 @@ export class Mark {
 			bead: all<SVGCircleElement>('.bead')[0],
 			ties: all<SVGPathElement>('.ties')[0],
 			hulls: all<SVGPathElement>('.hull'),
-			width: LINKS.map(() => -1),
-			floor: LINKS.map(() => -1)
+			said: []
 		};
 		// A follow that is half drawn ends round.
 		view.ties.setAttribute('stroke-linecap', 'round');
@@ -1387,15 +1138,80 @@ export class Mark {
 		};
 	}
 
+	/** Draw it as it is now, at once. Outlines still on their way from elsewhere are not waited for, or used. */
 	draw() {
+		this.drawings++;
+		this.out = this.back = null;
+		this.owed = false;
+		this.put(outlines(this.X, this.Y, this.W, this.reach, this.step), this.sketch());
+	}
+
+	/**
+	 * Draw it as it is now, as a frame of it moving. With somewhere else to
+	 * work the outlines out, they are asked for there, and the whole drawing
+	 * is written once they are back (`settle`), a frame later as a rule, so
+	 * the outlines and the accounts inside them are always of the same moment.
+	 * One is asked for at a time. If the mark has moved on by the time it is
+	 * back, the next is asked for then, of the mark as it is by then: a slow
+	 * device draws fewer frames that way, and each is still a true one.
+	 */
+	redraw() {
+		if (!this.far) return this.draw();
+		if (!this.out) return this.ask();
+		if (++this.out.frames <= LATE) {
+			this.owed = true;
+			return;
+		}
+		// Too long: whatever was doing it has stopped, or is slower than doing it here.
+		this.far = null;
+		this.draw();
+	}
+
+	ask() {
+		const rest = this.sketch();
+		const drawing = ++this.drawings;
+		this.owed = false;
+		this.out = { drawing, frames: 0 };
+		const taken = this.far?.(this.X, this.Y, this.W, this.reach, this.step, (paths) => {
+			// Drawn here since, or given up on.
+			if (this.out?.drawing !== drawing) return;
+			this.out = null;
+			if (!paths) {
+				this.far = null;
+				return this.draw();
+			}
+			this.back = { paths, rest };
+			this.onstir?.();
+		});
+		if (taken || this.out?.drawing !== drawing) return;
+		this.out = null;
+		this.put(outlines(this.X, this.Y, this.W, this.reach, this.step), rest);
+	}
+
+	/**
+	 * Write what has come back from elsewhere, and ask for the mark as it is
+	 * now if it has moved on unasked. Whatever keeps the mark going calls this
+	 * each frame, so every mark on a page is written in the same one and the
+	 * browser lays the page out once for them all.
+	 */
+	settle() {
+		const { back } = this;
+		if (back) {
+			this.back = null;
+			this.put(back.paths, back.rest);
+		}
+		if (this.owed && !this.out && this.far) this.ask();
+	}
+
+	/** Everything about how it is now that is drawn besides the outlines. */
+	sketch(): Sketch {
 		const { X, Y, W, open, grow } = this;
-		const [a, b, c] = outlines(X, Y, W, this.reach, this.step);
 		const n1 = (value: number) => Math.round(value * 10) / 10;
 		const n2 = (value: number) => Math.round(value * 100) / 100;
 		let ties = '';
 		const cuts: string[] = [];
-		const widths: number[] = [];
-		const floors: number[] = [];
+		const widths: string[] = [];
+		const floors: string[] = [];
 		for (let l = 0; l < LINKS.length; l++) {
 			const [u, v] = this.flip[l] ? [LINKS[l][1], LINKS[l][0]] : LINKS[l];
 			const g = grow[l];
@@ -1409,50 +1225,74 @@ export class Mark {
 			let same = 0;
 			for (let k = 0; k < 3; k++) same += W[u * 3 + k] * W[v * 3 + k];
 			const cut = same * Math.min(1, open[u], open[v]);
-			widths.push(n1(CUT[l][0] * cut));
-			floors.push(n2(CUT[l][1] * cut));
+			widths.push(String(n1(CUT[l][0] * cut)));
+			floors.push(String(n2(CUT[l][1] * cut)));
+		}
+		const dots: string[] = [];
+		const holes: string[] = [];
+		for (let i = 0; i < N; i++) {
+			// An account that something has just reached: a dot that swells in its hole and goes.
+			const lit = Math.sin(Math.PI * Math.min(1, this.blink[i] * 1.15));
+			dots.push(String(n1(X[i])), String(n1(Y[i])), String(n1(3.7 * Math.sqrt(Math.max(lit, 0)))));
+			holes.push(String(n2(X[i])), String(n2(Y[i])), String(n2(Math.max(0, HOLE * open[i]))));
 		}
 		// What is on its way from one account to the next, if anything is.
 		const hop = this.hop && this.hop.to !== this.hop.from ? this.hop : null;
 		const along = hop ? ease((this.t - hop.start) / hop.pace) : 0;
 		const bead = hop
 			? [
-					X[hop.from] + (X[hop.to] - X[hop.from]) * along,
-					Y[hop.from] + (Y[hop.to] - Y[hop.from]) * along,
-					2.3
+					String(n1(X[hop.from] + (X[hop.to] - X[hop.from]) * along)),
+					String(n1(Y[hop.from] + (Y[hop.to] - Y[hop.from]) * along)),
+					'2.3'
 				]
-			: [0, 0, 0];
+			: ['0', '0', '0'];
+		return { ties, cuts, widths, floors, dots, holes, bead };
+	}
+
+	/**
+	 * Write a drawing to the page: the three outlines and the rest of it.
+	 *
+	 * Only what has changed is written. The browser works out an element's
+	 * style and where it lies again each time one of these is set, the same
+	 * as before or not, and at rest most are the same from one frame to the
+	 * next: an account's place is written to a tenth, and it drifts less than
+	 * that in a frame. What cannot be seen is left as it was until it can be:
+	 * a circle of no size, and a cut of no width, are not drawn wherever they
+	 * are, and five of the fifteen follows are never cut at all while each
+	 * account is in its own community.
+	 */
+	put(hulls: string[], rest: Sketch) {
+		const count = LINKS.length;
 		for (const view of this.views) {
-			view.hulls[0].setAttribute('d', a);
-			view.hulls[1].setAttribute('d', b);
-			view.hulls[2].setAttribute('d', c);
-			view.ties.setAttribute('d', ties);
-			for (let l = 0; l < LINKS.length; l++) {
-				view.cuts[l].setAttribute('d', cuts[l]);
-				if (view.width[l] !== widths[l]) {
-					view.width[l] = widths[l];
-					view.cuts[l].setAttribute('stroke-width', String(widths[l]));
+			const { said } = view;
+			const say = (slot: number, element: Element, name: string, value: string) => {
+				if (said[slot] === value) return;
+				said[slot] = value;
+				element.setAttribute(name, value);
+			};
+			/** A circle: where it is, written only while it has a size. */
+			const round = (slot: number, circle: Element, at: string[], from: number) => {
+				if (at[from + 2] !== '0') {
+					say(slot, circle, 'cx', at[from]);
+					say(slot + 1, circle, 'cy', at[from + 1]);
 				}
+				say(slot + 2, circle, 'r', at[from + 2]);
+			};
+			for (let k = 0; k < 3; k++) say(k, view.hulls[k], 'd', hulls[k]);
+			say(3, view.ties, 'd', rest.ties);
+			let slot = 4;
+			for (let l = 0; l < count; l++, slot += 4) {
+				if (rest.widths[l] !== '0') say(slot, view.cuts[l], 'd', rest.cuts[l]);
+				say(slot + 1, view.cuts[l], 'stroke-width', rest.widths[l]);
 				// The least it may be on the page.
-				view.least[l].setAttribute('d', cuts[l]);
-				if (view.floor[l] !== floors[l]) {
-					view.floor[l] = floors[l];
-					view.least[l].setAttribute('stroke-width', String(floors[l]));
-				}
+				if (rest.floors[l] !== '0') say(slot + 2, view.least[l], 'd', rest.cuts[l]);
+				say(slot + 3, view.least[l], 'stroke-width', rest.floors[l]);
 			}
-			for (let i = 0; i < N; i++) {
-				// An account that something has just reached: a dot that swells in its hole and goes.
-				const lit = Math.sin(Math.PI * Math.min(1, this.blink[i] * 1.15));
-				view.dots[i].setAttribute('cx', String(n1(X[i])));
-				view.dots[i].setAttribute('cy', String(n1(Y[i])));
-				view.dots[i].setAttribute('r', String(n1(3.7 * Math.sqrt(Math.max(lit, 0)))));
-				view.holes[i].setAttribute('cx', String(n2(X[i])));
-				view.holes[i].setAttribute('cy', String(n2(Y[i])));
-				view.holes[i].setAttribute('r', String(n2(Math.max(0, HOLE * open[i]))));
+			for (let i = 0; i < N; i++, slot += 6) {
+				round(slot, view.dots[i], rest.dots, i * 3);
+				round(slot + 3, view.holes[i], rest.holes, i * 3);
 			}
-			view.bead.setAttribute('cx', String(n1(bead[0])));
-			view.bead.setAttribute('cy', String(n1(bead[1])));
-			view.bead.setAttribute('r', String(bead[2]));
+			round(slot, view.bead, rest.bead, 0);
 		}
 	}
 }
@@ -1460,7 +1300,9 @@ export class Mark {
 /**
  * Keeps a mark going, and asleep until the next thing is due while nothing is
  * happening. What is slow looks the same drawn half as often, so it is: working
- * out the outlines is most of what an open page does. Returns what stops it.
+ * out the outlines is most of what a moving mark costs. Outlines that were
+ * worked out elsewhere are written here, in the frame after they come back.
+ * Returns what stops it.
  */
 export function run(mark: Mark): () => void {
 	let frame = 0;
@@ -1475,10 +1317,12 @@ export function run(mark: Mark): () => void {
 	};
 	const step = (now: number) => {
 		if (mark.gentle && now - last < SLOW_FRAME) {
+			mark.settle();
 			frame = requestAnimationFrame(step);
 			return;
 		}
 		const moved = mark.tick(Math.min(0.05, Math.max(0, now - last) / 1000));
+		mark.settle();
 		last = now;
 		if (moved) {
 			frame = requestAnimationFrame(step);
