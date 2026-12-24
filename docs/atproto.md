@@ -800,7 +800,7 @@ Where pins show:
 
 Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one.
 
-The host keeps a history of label writes, and makes an entry in the queue for whatever the group labels, reported or not. So something pinned or hidden from its "…" menu shows in the back room with no reports, and says it is there because of something the group did to it. In its history a pin reads "Pinned" and "Unpinned" (`eventLine`). The group's own queue has both kinds of entry (read on 23 December 2026), so canopy.site takes a `pin` label.
+The host keeps a history of label writes, and makes an entry in the queue for whatever the group labels, reported or not. So something pinned or hidden from its "…" menu is in the back room's queue with no reports. Since 24 December 2026 those are folded away under what members reported, behind a row that says how many there are and why they are there. In its history a pin reads "Pinned" and "Unpinned" (`eventLine`). The group's own queue has both kinds of entry (read on 23 December 2026), so canopy.site takes a `pin` label.
 
 What I don't know yet:
 
@@ -810,14 +810,18 @@ What I don't know yet:
 
 The account menu has Back room for anyone whose roles let them read reports, resolve them, put members out or label in the rooms. `powersOf` in `src/lib/atproto/moderation.ts` works that out from the host's answer about the person (`viewer.actions` and `viewer.labelSpaces`). Anyone else who opens the page is told it isn't for their roles. The page decides only what to offer; the host decides what is allowed.
 
-It has:
+Since 24 December 2026 the page shows one part at a time: Reports, Hidden, Pinned and Members. `partsFor` in `src/lib/moderation/backroom.ts` gives someone the parts their roles let them use, so Reports is there only for whoever may read them and Members only for whoever may put someone out. The parts are a row of tiles under the heading, each with its count, and on a phone they are on the dock (`DockTools.svelte`), in reach from the foot of a long list. The address names the part that is open (`/backroom?show=members`), so a reload comes back to it. The Reports tile counts what members reported and nobody has resolved, with a plus after it when the host has more than it has given, and shows a lock without the sign-in as the group. Before that the page was all four lists one under the other, and at a phone's width it ran off the right edge of the screen: a member's name, handle and roles were kept on one line, and the page's grid grew as wide as the longest of them. Every column in the page is now `minmax(0, 1fr)`, a long name or handle is cut short with an ellipsis, and a long word in what someone wrote breaks.
 
-- The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the space it is in still has it, and how many reports it has had. A drawing is drawn small (`Sketch.svelte`). It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again where the person may label, and its history read (`querySubjectHistory`), with who did what where the host says.
-- What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it. Something hidden on redth.at, in Photos or on the Rainshare board isn't in it: its Show again is on its entry among the reports, which hiding makes if nobody had reported it.
-- A line over the reports saying that they can be told of new ones, with a link to Notifications in Settings.
-- What the group has pinned in the rooms, from the same labels, with Unpin, which needs the group sign-in too.
-- The members, with Put out (signed in as the group), which asks twice. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
-- A link to Canopy's console for roles, rules, invitations and the group's profile.
+Signed in as the group, the page says so in one line with a way to stop. Otherwise a card says what the sign-in is for and offers it. What was done, with Undo, and what went wrong are said at the foot of the window (`ModNote.svelte`), as they are in the rooms.
+
+Its parts:
+
+- **Reports**, once signed in as the group, open or resolved (`querySubjects`, read by `Queue.svelte`). Each is a card (`QueueItem.svelte`): whose it is and what it is, which is a link to where it is when it has a place of its own, then what it says as far as the space it is in still has it. A drawing is drawn small (`Sketch.svelte`). Under that a strip says how it stands, "3 reports · came in 44 min ago · last change 12 min ago" (`queueFacts`), and pressing the strip unfolds its history (`querySubjectHistory`), with who did what where the host says, and a box for a note to the other moderators. Resolve and Open again send the note with them when one is typed (`updateSubject`), and Hide for everyone or Show again is beside them where the person may label. In the open list, what nobody reported is folded away under the rest (`sortQueue`), and the tile counts only what members reported. A line under the list says they can be told of new reports, with a link to Notifications in Settings.
+- **Hidden**: what the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it. Something hidden on redth.at, in Photos or on the Rainshare board isn't in it: its Show again is on its entry among the reports, which hiding makes if nobody had reported it, and the part says so.
+- **Pinned**: what the group has pinned in the rooms, from the same labels, each a link to where it is, with Unpin, which needs the group sign-in too.
+- **Members** (`MemberList.svelte`), with their handles and roles, and a box to find one by name or handle once there are eight or more (`findMembers`). Put out, for someone signed in as the group, asks first: the question opens in the member's own row, and the button that does it is not where the first one was. Before 24 December 2026 the same button asked "Press again to put them out" where it stood, so two quick presses in one place could put someone out. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
+
+Under whichever part is open is a link to Canopy's console for roles, rules, invitations and the group's profile.
 
 #### Who can do what
 
@@ -839,6 +843,8 @@ The group's queue on canopy.site, read on 23 December 2026, has a `!hide` and a 
 The places Report was added on 23 December 2026, and the back room's reading of the other spaces, were tried in Chromium the same day, with a made-up member, made-up records and the host's answers standing in for real ones, in a wide window in light and at a phone's width in dark. Report was opened and sent from the chat, redth.at, an album and its comment, an ask with its work and its comment, an icebreaker question, and a note and a drawing on the whiteboard, and each named the right record. The menus were opened as an admin too, for where Hide shows. In the back room, a reported line, post, album, ask, note and drawing were read, along with an album that was not there, and a redth.at post was hidden and shown again, with both writes going to redth.at's space.
 
 Hiding in Photos and on the Rainshare board, and what tells a moderator of a report, were tried in Chromium the same day in the same way. An album, a comment on it, an ask, its work and a comment under it were each hidden, with the label going to the right space, the thing going from the page at once, and Undo bringing it back. Someone whose roles don't label there had no Hide. Someone signed in as the group from before was sent to sign in again, and the album or the ask was hidden once they were back. With an older sign-in still in place after that, they weren't sent round again.
+
+The back room as it has been since 24 December 2026, one part at a time, was looked at in Chromium that day with a made-up admin, eight made-up members (one with a very long name and handle), the rooms, the queue and the host's answers stood in for. Before the change the page measured 466px across in a window 393px wide; after it, every part measured the window's width at 393px, 360px and 320px, and nothing in it reached past the right edge. Each part was looked at at a phone's width and in a wide window, in light and in dark: the reports open, resolved, empty, being read and failing to be; a report's history unfolded with a note typed; what nobody reported, unfolded; Hidden and Pinned; the members, the box that finds one, and the question Put out asks. So were the page without the sign-in as the group, as a moderator who can't hide things, as a plain member and signed out, and going from one part to another from the dock with the page scrolled down. Resolve and Put them out were pressed, and went to stand-ins, never to canopy.site: the report left the list, the member left theirs, and both counts went down by one. Hide for everyone, Show again and Unpin were not pressed. None of it has been tried with a real admin's account, on a real phone or in Safari.
 
 Not yet seen:
 
@@ -1646,12 +1652,17 @@ src/lib/moderation/
   ModMenu.svelte                 the "…" beside what someone wrote: Report, and Hide and Pin for whoever may
   ReportDialog.svelte            the report form
   ModNote.svelte                 what was just done, with Undo, or what went wrong
+  backroom.ts                    the back room's parts, what a report's strip says, finding a member (pure, tested)
+  Queue.svelte                   the back room's reports, open or resolved
   QueueItem.svelte               one reported thing in the back room
+  Labelled.svelte                one thing the group has hidden or pinned, in the back room
+  Whose.svelte                   whose something is and what it is, at the head of each of those
+  MemberList.svelte              the back room's members, with Put out
   Sketch.svelte                  a reported drawing, drawn small
   waiting.ts                     reports nobody has dealt with, as one line among the notifications (pure, tested)
   waiting.svelte.ts              reading them now and then, for someone signed in as the group
 src/routes/group/                the group page
-src/routes/backroom/             the back room, for admins and moderators
+src/routes/backroom/             the back room, for admins and moderators, one part at a time
 src/routes/settings/             where settings are kept, the list of areas beside every page, and a page for each area
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address

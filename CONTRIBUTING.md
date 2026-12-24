@@ -38,7 +38,7 @@ src/
     forge/              where that room was, which sends people on to /tangled
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
-    backroom/           for admins and moderators: reports, what is hidden, members
+    backroom/           for admins and moderators: reports, what is hidden and pinned, members
     settings/           where your settings are kept, and a page for each area of them: presence/, blocks/, warnings/, notifications/, rooms/, appearance/, shortcuts/, links/
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
@@ -78,7 +78,7 @@ src/
                         a line, the pictures that go with one, links and @mentions in what people write, emoji
                         reactions and their picker, calls (@@handle), links to places on the site and the # list
                         that writes them, and pins
-    moderation/         the "…" menu on what members write, the report form, the back room's queue
+    moderation/         the "…" menu on what members write, the report form, the back room's parts
     map/                the graph explorer
     directory/          the list built from the graph, the summary and small map at its top, the cards
                         (and the one a name opens anywhere on the site),
