@@ -1,5 +1,5 @@
 /**
- * The records the Photos room writes, as Grain writes them: an album with
+ * The records the Grain room writes, as grain.social writes them: an album with
  * its photos, photos added to an album later, a favourite, and a comment.
  * Pure, so they can be tested; the writing is in ./space.svelte.ts.
  *

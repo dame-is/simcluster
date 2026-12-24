@@ -142,13 +142,13 @@ describe('what a message says', () => {
 		expect(message.text.split('\n').slice(0, 4)).toEqual([
 			'3 new messages in the Polls chat: simcluster.net/chat?channel=polls',
 			'1 new comment on a poll: simcluster.net/polls',
-			'New in Photos: simcluster.net/photos',
+			'New in Grain: simcluster.net/grain',
 			''
 		]);
 		expect(links(message).map(([, to]) => to)).toEqual([
 			'https://simcluster.net/chat?channel=polls',
 			'https://simcluster.net/polls',
-			'https://simcluster.net/photos',
+			'https://simcluster.net/grain',
 			SETTINGS[1]
 		]);
 	});

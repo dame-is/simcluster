@@ -485,7 +485,7 @@ export class Push {
 		await this.#relay(session.did, [...about, news], Date.now());
 	}
 
-	/** The same for a room with a space of its own, where nothing is about anyone (Rainshare, Photos). */
+	/** The same for a room with a space of its own, where nothing is about anyone (Rainshare, Grain). */
 	async relayNews(news: News) {
 		const did = account.session?.did;
 		if (did) await this.#relay(did, [{ why: 'news', ...news }], Date.now());

@@ -1,5 +1,5 @@
 /**
- * The Photos room's hold on the group's Grain pool: opened for a member
+ * The Grain room's hold on the group's pool on grain.social: opened for a member
  * when they first go into the room, and closed when they sign out or stop
  * being a member. The space library loads only then.
  */

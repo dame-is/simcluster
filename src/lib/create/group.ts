@@ -18,9 +18,10 @@
  * remembers the one it was saved as (`shelved`) and the one it was made
  * from (`source`), both by their ids here (./tape.ts).
  *
- * Pure, so it can be tested without a browser. ./GroupShelf.svelte shows the
- * shelf, ./group.svelte.ts saves to it, ./Shelf.svelte lists a member's own
- * tapes, and ./studio.svelte.ts opens a tape from it.
+ * Pure, so it can be tested without a browser. ./Gallery.svelte shows the
+ * shelf, as Music's front page, and ./gallery.ts decides which of its tapes
+ * show there and in what order. ./group.svelte.ts saves to it, ./Shelf.svelte
+ * lists a member's own tapes, and ./studio.svelte.ts opens a tape from it.
  */
 
 import type { ShelfTape } from '#lib/data/types.ts';

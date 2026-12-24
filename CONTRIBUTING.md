@@ -33,7 +33,8 @@ src/
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
     redthat/            the group's redth.at community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
-    photos/             the group's albums: every album, one album, sharing one
+    grain/              the group's albums of photos: every album, one album, sharing one
+    photos/             where that room was, which sends people on to /grain
     tangled/            the site's code from Tangled: files, changes, issues, and filing one
     forge/              where that room was, which sends people on to /tangled
     about/              what the simcluster is
@@ -69,9 +70,10 @@ src/
     data/               the store, presence and statuses, text helpers, the icebreaker rotation, poll tallies
     arcade/             scoring for each game, the scoreboards and the standings, games made elsewhere, and what Typing speed gives to type
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
-    create/             the Create room: its front, and the music board in it (the tape, its link, the
-                        sound engine, the deck, the modules and their instruments, and the group's
-                        shelf of tapes). The Whiteboard, Create's other page, is in board/
+    create/             the Create room: its front, and Music in it (the group's shelf of tapes as
+                        a gallery, which Music opens on, and the board a level down: the tape, its
+                        link, the sound engine, the deck, the modules and their instruments). The
+                        Whiteboard, Create's other page, is in board/
                         (docs/create.md)
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to

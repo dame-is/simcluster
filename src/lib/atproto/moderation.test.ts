@@ -314,18 +314,18 @@ describe('what a subject is', () => {
 			expect(on('https://example.com').href).toBe('/redthat');
 		});
 
-		it('says what is in Photos and on the Rainshare board', () => {
+		it('says what is on Grain and on the Rainshare board', () => {
 			const { gallery, comment } = GRAIN.collections;
 			expect(poolGist(inPool(GRAIN.space, gallery), { title: 'Beach' })).toMatchObject({
-				what: 'An album in Photos',
+				what: 'An album on Grain',
 				says: 'Beach',
-				href: `/photos?album=${encodeURIComponent(idOf(BO, '2'))}`,
+				href: `/grain?album=${encodeURIComponent(idOf(BO, '2'))}`,
 				at: null
 			});
 			const said = { text: 'Ugly', subject: `at://${ADA}/${gallery}/1` };
 			expect(poolGist(inPool(GRAIN.space, comment), said)).toMatchObject({
 				says: 'Ugly',
-				href: `/photos?album=${adas}`
+				href: `/grain?album=${adas}`
 			});
 			const { seed, delivery } = RAINSHARE.collections;
 			const work = {
@@ -353,7 +353,7 @@ describe('what a subject is', () => {
 			const long = poolGist(about, { text: 'word '.repeat(100_000) }, 40);
 			expect(long.says.length).toBeLessThanOrEqual(41);
 			expect(poolGist(inPool(GRAIN.space, 'com.example.thing'), {}).what).toBe(
-				'Something in Photos'
+				'Something on Grain'
 			);
 		});
 	});

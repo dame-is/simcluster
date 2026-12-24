@@ -39,7 +39,7 @@ function holding(value: typeof written | null, hiddenAt?: string, status = 'live
 	} as unknown as RedthatSpace;
 }
 
-/** An album in Photos, open in the pool. */
+/** An album on Grain, open in the pool. */
 const ALBUM = `${GRAIN.space}/${BO}/${GRAIN.collections.gallery}/1`;
 const pooled = () => {
 	const value = { title: 'Holiday', createdAt: '2026-12-20T12:00:00.000Z' };
@@ -114,7 +114,7 @@ it('says so while it is being read, and when it is not there', () => {
 it('offers to hide an album, and says when nobody reported something', () => {
 	pooled();
 	const body = drawn(ALBUM, 0);
-	expect(body).toContain('An album in Photos');
+	expect(body).toContain('An album on Grain');
 	expect(body).toContain('Holiday');
 	expect(body).toContain('Nobody has reported it');
 	expect(body).toContain('Hide for everyone');
@@ -126,7 +126,7 @@ it('asks for a new sign-in as the group where the one they have can’t hide it'
 	account.groupScope = MODERATE_SCOPES.slice(0, 4).join(' ');
 	const body = drawn(ALBUM);
 	expect(body).toContain('Sign in as the group again');
-	expect(body).toContain('hide things in Photos');
+	expect(body).toContain('hide things in Grain');
 	expect(body).not.toContain('Hide for everyone');
 	expect(drawn(POST)).toContain('Hide for everyone');
 });
@@ -134,9 +134,9 @@ it('asks for a new sign-in as the group where the one they have can’t hide it'
 it('says where to find out why, when its space can’t be opened', () => {
 	holding(null, undefined, 'denied');
 	expect(drawn(POST)).toContain('Open redth.at to see why');
-	// The sign-in doesn't cover Photos, so the pool never opens.
+	// The sign-in doesn't cover Grain, so the pool never opens.
 	account.photos = 'no';
 	const body = drawn(ALBUM);
-	expect(body).toContain('Open Photos to see why');
+	expect(body).toContain('Open Grain to see why');
 	expect(body).not.toContain('Reading what it says');
 });

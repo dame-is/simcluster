@@ -10,6 +10,10 @@
   `yours` in ./group.ts), so the sheet is the same wherever they sign in
   but for what was never saved. Saving is not done here: Save is on the
   bar, for the tape on the board.
+
+  ./Music.svelte holds the sheet for both of Music's pages, and `onopened`
+  tells it that a tape was put on the board, so that from the shelf the
+  page can go there.
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
@@ -22,7 +26,7 @@
 	import { studio } from './studio.svelte.ts';
 	import TapeMenu from './TapeMenu.svelte';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	let { open = $bindable(false), onopened }: { open?: boolean; onopened?: () => void } = $props();
 
 	const titleId = $props.id();
 	const drawn = kept(() => open || null);
@@ -39,11 +43,13 @@
 		if (one.local) studio.openTape(one.tape.id);
 		else if (one.entry) studio.openShelf(one.entry, true);
 		open = false;
+		onopened?.();
 	}
 
 	function start() {
 		studio.fresh();
 		open = false;
+		onopened?.();
 	}
 </script>
 

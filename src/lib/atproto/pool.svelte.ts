@@ -1,6 +1,6 @@
 /**
  * One of the group's spaces that another app made and that opens in a room
- * of its own: the redth.at community (src/lib/redthat), the Photos room's
+ * of its own: the redth.at community (src/lib/redthat), the Grain room's
  * Grain pool (src/lib/photos) and the Rainshare board (src/lib/rainshare).
  * Each builds on this, which reads the space the way the rooms' is read
  * (./rooms.svelte.ts): the group's host keeps the list of who has written

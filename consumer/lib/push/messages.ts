@@ -196,7 +196,7 @@ const REPORT_WORDS: Record<ReportRoom, string> = {
 	icebreakers: 'in Icebreakers',
 	whiteboard: 'on the whiteboard',
 	arcade: 'in the arcade',
-	photos: 'in Photos',
+	photos: 'on Grain',
 	rainshare: 'on the Rainshare board',
 	redthat: 'on redth.at',
 	forum: 'in the forum',
@@ -262,7 +262,7 @@ const NEWS_WORDS: Record<NewsRoom, string> = {
 	icebreakers: 'Icebreakers',
 	whiteboard: 'the whiteboard',
 	arcade: 'the arcade',
-	photos: 'Photos',
+	photos: 'Grain',
 	rainshare: 'Rainshare'
 };
 
@@ -290,7 +290,7 @@ const THINGS: {
 		where: ' on the whiteboard'
 	},
 	arcade: { things: { score: 'scores' }, where: ' in the arcade' },
-	photos: { things: { album: ['album', 'albums'] }, where: ' in Photos' },
+	photos: { things: { album: ['album', 'albums'] }, where: ' on Grain' },
 	rainshare: { things: { ask: ['ask', 'asks'] }, where: ' on Rainshare' }
 };
 
@@ -306,6 +306,13 @@ export const inChannel = (channel: string | null): string =>
 		: 'the chat';
 
 export type Fresh = { words: string; path: string };
+
+/**
+ * A room's page. Its address is its id, but for Grain, which was called Photos and whose id is
+ * still `photos` (src/lib/rooms.ts). The old address goes on to the new one, so a message sent
+ * before the room was renamed still leads there.
+ */
+const pathOf = (room: NewsRoom) => (room === 'photos' ? '/grain' : `/${room}`);
 
 /** "6 new messages in the chat and 2 in the Polls chat": its own channel first, then the busiest. */
 function newLines(counts: unknown): Fresh | null {
@@ -337,7 +344,7 @@ function newThings(room: NewsRoom, counts: unknown): Fresh | null {
 	});
 	if (!parts.length) return null;
 	const said = AND.format(parts) + where;
-	return { words: said[0].toUpperCase() + said.slice(1), path: `/${room}` };
+	return { words: said[0].toUpperCase() + said.slice(1), path: pathOf(room) };
 }
 
 const roomsNamed = (rooms: readonly NewsRoom[]) =>
@@ -360,7 +367,7 @@ export function newIn(rooms: readonly unknown[], counts?: unknown): Fresh[] {
 	return [
 		...said.filter((it) => it !== null),
 		...(rest.length
-			? [{ words: roomsNamed(rest), path: rest.length === 1 ? `/${rest[0]}` : '/' }]
+			? [{ words: roomsNamed(rest), path: rest.length === 1 ? pathOf(rest[0]) : '/' }]
 			: [])
 	];
 }

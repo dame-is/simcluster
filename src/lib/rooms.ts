@@ -12,12 +12,15 @@
  * Landmarks, and the Whiteboard and Music in Create (SUBROOMS below). Someone
  * in one of those is in the room that holds it, and talks in its chat.
  *
- * A room's address is its id, but for two. Tangled was called the Forge, and
- * its id is still `forge`. Create was the Whiteboard: until 24 December 2026
- * the board was the whole room, and now it is one of two things in it. Its id
- * is still `whiteboard`, since the id is in what members have written (a line
- * in its chat, who is in it, how far along the tour they are), so everything
- * said in the Whiteboard's chat is in Create's.
+ * A room's address is its id, but for three. Tangled was called the Forge,
+ * and its id is still `forge`. Grain was called Photos until 24 December
+ * 2026, when it took the name of where its albums are kept, and its id is
+ * still `photos`. Create was the Whiteboard: until 24 December 2026 the board
+ * was the whole room, and now it is one of two things in it. Its id is still
+ * `whiteboard`. An id stays because it is in what members have written (a
+ * line in a room's chat, who is in it, how far along the tour they are), so
+ * everything said in the Whiteboard's chat is in Create's, and in Photos'
+ * chat in Grain's.
  */
 
 export type RoomId =
@@ -45,7 +48,8 @@ export type Room = {
 	name: string;
 	/** A shorter name, for where there is little room for one: the minimap, and a narrow phone's dock. Most rooms need none. */
 	short?: string;
-	path: `/${Exclude<RoomId, 'forge' | 'whiteboard'>}` | '/tangled' | '/create';
+	path:
+		`/${Exclude<RoomId, 'forge' | 'whiteboard' | 'photos'>}` | '/tangled' | '/create' | '/grain';
 	/** The address it had before, if it has moved: a link to that still finds the room. */
 	was?: `/${string}`;
 	blurb: string;
@@ -56,7 +60,7 @@ export type Room = {
 	on: string;
 	/**
 	 * Whether what people do here is kept in the group’s rooms space.
-	 * Rainshare, redth.at and Photos say false because each keeps what is
+	 * Rainshare, redth.at and Grain say false because each keeps what is
 	 * written in a space of its own and reports on it itself
 	 * (src/lib/rainshare/, src/lib/redthat/, src/lib/photos/). They are still
 	 * for members only, because they are not in OPEN_ROOMS.
@@ -223,10 +227,11 @@ export const ROOMS: Room[] = [
 	},
 	{
 		id: 'photos',
-		name: 'Photos',
-		path: '/photos',
+		name: 'Grain',
+		path: '/grain',
+		was: '/photos',
 		blurb:
-			'Albums members share with each other, kept for members only. Each one is a gallery on Grain too.',
+			'Albums of photos members share with each other, kept for members only. Each one is a gallery on grain.social too.',
 		doing: 'looking at photos',
 		color: 'var(--room-photos)',
 		on: 'var(--on-room-photos)',
@@ -348,10 +353,12 @@ export const SUBROOMS: Subroom[] = [
 		name: 'Music',
 		path: '/create/music',
 		blurb:
-			'A board for making music: drums, a synth, a theremin, strings and your voice, on a tape that goes round.',
+			'The group’s shelf of tapes, and a board for making one: drums, a synth, a theremin and your voice.',
 		ink: 2,
-		front: 'The board',
-		inside: []
+		// Its front is the group's shelf of tapes. The board is a level down, and so is a tape an
+		// address brings with it, which is put on the board (src/lib/create/pages.ts).
+		front: 'The shelf',
+		inside: ['board', 'tape', 'shelf']
 	}
 ];
 
@@ -396,10 +403,11 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * others, but only the group's admins can go in, to try them; a member sees a
  * sign saying the room isn't open yet (src/lib/atproto/access.svelte.ts,
  * src/lib/ui/Locked.svelte). Take a room out of here to open it to members.
+ * None is listed since Music, in Create, opened on 24 December 2026.
  *
  * A room inside another (SUBROOMS) can be listed by itself, which shuts that
- * page and leaves the room that holds it open: Create is open, for the
- * Whiteboard in it, while its Music is tried.
+ * page and leaves the room that holds it open: Create was open, for the
+ * Whiteboard in it, while its Music was tried.
  *
  * Only members' rooms can be listed, or what is inside one: an open room
  * (OPEN_ROOMS) is let into before anyone is asked who they are
@@ -408,9 +416,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * Like the members-only lock, this is what the site shows, not what keeps
  * anything private: a member could still read the room's space from elsewhere.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([
-	'music'
-]);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([]);
 
 /**
  * The floor: its size in cells, the square in the middle where the site's mark

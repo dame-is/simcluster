@@ -1,6 +1,6 @@
 /**
  * Pictures kept in one of the group's spaces, as the page shows them. The
- * Photos room's pool (src/lib/photos/space.svelte.ts) has one of these, and
+ * Grain room's pool (src/lib/photos/space.svelte.ts) has one of these, and
  * so do the rooms, for the pictures that go with a line of chat
  * (./rooms.svelte.ts).
  *

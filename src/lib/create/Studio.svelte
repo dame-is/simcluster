@@ -5,129 +5,40 @@
   that still shows what it plays. Everything on it is the room's ink and the
   palette's four, on the room's paper.
 
-  This component lays the board out and owns what belongs to the whole of
-  it: reading what the browser kept, opening a tape that came in a link or
-  from the group's shelf, the keys on the computer's keyboard, the two
-  sheets (the member's own tapes, and sharing a tape), the card that Save
-  brings up and the tape that flies from it, and where the tape is, which
-  it writes onto the board so that the reels and each strip's line can
-  follow it without being drawn again. Under the rack is the group's shelf
-  (./GroupShelf.svelte), which is where Save puts a tape.
+  This component lays the board out and owns what belongs to it alone: the
+  keys on the computer's keyboard, the sheet for sharing a tape, the card
+  that Save brings up and the tape that flies from it to the Shelf key on
+  the bar. The board is the second of Music's two pages, a level down from
+  the group's shelf (./Gallery.svelte), which is where Save puts a tape.
+  ./Music.svelte chooses between the two and owns what they share: reading
+  what the browser kept, a tape that came in a link or from the shelf, the
+  member's own tapes, and where the tape is.
 
   The tape and everything that changes it are in ./studio.svelte.ts, the
   sound in ./sounds.ts, and the look the parts share in ./board.css.
-  src/routes/create/music/+page.svelte puts this in the room.
 -->
 <script lang="ts">
 	import './board.css';
-	import { untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import { store } from '#lib/data/store.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
-	import { player } from '#lib/listening/player.svelte.ts';
 	import { fold } from '#lib/ui/motion.ts';
 	import AddRow from './AddRow.svelte';
 	import Deck from './Deck.svelte';
 	import Flight from './Flight.svelte';
 	import { groupShelf } from './group.svelte.ts';
-	import { shelfIn } from './group.ts';
-	import GroupShelf from './GroupShelf.svelte';
-	import { tapeIn } from './link.ts';
 	import Module from './Module.svelte';
 	import SaveCard from './SaveCard.svelte';
 	import Share from './Share.svelte';
-	import Shelf from './Shelf.svelte';
 	import { studio } from './studio.svelte.ts';
-	import { loopSteps } from './tape.ts';
+
+	/** `onshelf` opens the member's own tapes, which ./Music.svelte holds for both of its pages. */
+	let { onshelf }: { onshelf: () => void } = $props();
 
 	const tape = $derived(studio.tape);
 
-	let shelf = $state(false);
 	let share = $state(false);
-	let board = $state<HTMLElement>();
 
-	// What the browser kept is read once, when the board is first drawn.
-	$effect(() => untrack(() => studio.load()));
-
-	// Leaving the room stops the tape: only what was handed to the site's player goes on.
-	$effect(() => () => studio.stop());
-
-	// And puts the save card away, so that it is not waiting on the way back in.
+	// Leaving the board puts the save card away, so that it is not waiting on the way back in.
 	$effect(() => () => groupShelf.dismiss());
-
-	// One thing plays at a time. The board quiets the site's player when it starts, and gives way when the player does.
-	let playerWas = player.playing;
-	$effect(() => {
-		const now = player.playing;
-		if (now && !playerWas) untrack(() => studio.stop());
-		playerWas = now;
-	});
-
-	/*
-	 * A tape in the address (?tape=…) is put on the board, and then the address
-	 * goes back to the room's own: a reload would otherwise open the link again
-	 * over whatever was made since.
-	 */
-	$effect(() => {
-		const text = tapeIn(page.url.search);
-		if (!text || !studio.ready) return;
-		untrack(() => {
-			void studio.openLink(text).then((opened) => {
-				if (!opened) studio.say('That link did not hold a tape this board could read.');
-				void goto(resolve('/create/music'), { replace: true, reset: false });
-			});
-		});
-	});
-
-	/*
-	 * A tape on the group's shelf in the address (?shelf=…) is opened the same
-	 * way. One this browser has not read yet may still be on its way, so a tape
-	 * that is not there is only called gone once the rooms have been read
-	 * through.
-	 */
-	$effect(() => {
-		const id = shelfIn(page.url.search);
-		if (!id || !studio.ready) return;
-		const entry = store.db.tapes.find((tape) => tape.id === id);
-		if (!entry && !store.settled) return;
-		untrack(() => {
-			if (entry) studio.openShelf(entry, entry.by.id === store.me?.id);
-			else studio.say('That tape is not on the group’s shelf now.');
-			void goto(resolve('/create/music'), { replace: true, reset: false });
-		});
-	});
-
-	/** Bring the deck into view, for a tape opened from the shelf below it. */
-	function toDeck() {
-		board?.scrollIntoView({
-			block: 'start',
-			behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
-		});
-	}
-
-	/*
-	 * Where the tape is, from 0 to 1, written onto the board for the reels and
-	 * the strips. For someone who asks for less motion it moves a step at a
-	 * time, with the lit square, and not on every frame.
-	 */
-	$effect(() => {
-		const node = board;
-		if (!node) return;
-		const still = prefersReducedMotion.current;
-		let last = '';
-		return studio.watch((frame) => {
-			let through = frame.through ?? 0;
-			if (still) {
-				const steps = loopSteps(studio.tape);
-				through = Math.floor(through * steps) / steps;
-			}
-			const next = through.toFixed(4);
-			if (next !== last) node.style.setProperty('--through', (last = next));
-		});
-	});
 
 	/* ── The computer's keyboard ── */
 
@@ -234,7 +145,6 @@
 
 <div
 	class="cr-board"
-	bind:this={board}
 	data-playing={studio.playing || undefined}
 	data-figures={figures || undefined}
 	style:--bars={tape.bars}
@@ -256,7 +166,7 @@
 		</aside>
 	{/if}
 
-	<Deck onshelf={() => (shelf = true)} onshare={() => (share = true)} />
+	<Deck {onshelf} onshare={() => (share = true)} />
 
 	<section class="rack" aria-labelledby="cr-rack">
 		<header class="rack-head">
@@ -283,7 +193,6 @@
 	</section>
 
 	<AddRow />
-	<GroupShelf onopened={toDeck} />
 	<Flight />
 
 	{#if figures}
@@ -294,7 +203,6 @@
 	{/if}
 </div>
 
-<Shelf bind:open={shelf} />
 <Share bind:open={share} />
 <SaveCard />
 
