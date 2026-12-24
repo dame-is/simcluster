@@ -42,8 +42,10 @@
 {:else if push.state === 'off'}
 	{#if member}
 		<p>
-			Mentions, announcements and a weekly digest, sent to this device even with the site closed.
-			You can change which once they’re on{moderator ? ', and add reports from members' : ''}.
+			Mentions, replies, poll comments and announcements, and a weekly digest, sent to this device
+			even with the site closed. You can change which once they’re on{moderator
+				? ', and add reports from members'
+				: ''}.
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">

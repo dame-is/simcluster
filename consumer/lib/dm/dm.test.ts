@@ -253,7 +253,9 @@ describe('what a message says', () => {
 		expect(message.text).toContain(
 			'here from simcluster.net: mentions, replies, comments on your polls and announcements.'
 		);
-		expect(message.text.endsWith(` Three a day at most.${FOOT}`)).toBe(true);
+		const most = ' Three a day at most, not counting announcements and digests.';
+		expect(message.text.endsWith(most + FOOT)).toBe(true);
+		expect(welcome(['announcements', 'digest:weekly', 'reports']).text).not.toContain('Three');
 		expect(links(message)).toEqual([SETTINGS]);
 		expect(welcome(['announcements']).text).toContain('simcluster.net: announcements.');
 		expect(welcome(['mentions', 'room:chat', 'room:polls']).text).toContain(

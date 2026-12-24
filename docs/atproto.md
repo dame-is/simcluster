@@ -1176,26 +1176,26 @@ Signed out, in the browser, as before: `simcluster:theme`, `simcluster:palette` 
 
 Signed in, also in a personal space in the person's own account, `at:space/<their DID>/net.simcluster.settings/self`. It holds one record, collection `net.simcluster.preferences`, key `self`:
 
-| Field                    | What it holds                                                                                                                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `presence`               | `shown` or `hidden`                                                                                                                                                           |
-| `presenceUntil`          | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                                                                                   |
-| `status`                 | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                                                                                        |
-| `theme`                  | `system`, `light` or `dark`                                                                                                                                                   |
-| `palette`                | the id of one of the eight palettes                                                                                                                                           |
-| `blueskyClient`          | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                                                                                       |
-| `mutes`                  | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide                                                                  |
-| `notificationsSeen`      | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))                                                                       |
-| `announcementsDismissed` | the announcements they have dismissed, by address ([docs/notifications.md](notifications.md#dismissing-one))                                                                  |
-| `blueskyNotifications`   | no longer used: whether Bluesky notifications showed here too until 24 December 2026 ([docs/notifications.md](notifications.md#bluesky-notifications-until-24-december-2026)) |
-| `roomsLooked`            | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))                                                                          |
-| `roomNews`               | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))                                                                            |
-| `tour`                   | how far round the tour they are, and whether it is out ([below](#the-tour))                                                                                                   |
-| `awaySummary`            | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back))                                                                       |
-| `awayAfter`              | after how long away it is offered: `8h` or `24h`                                                                                                                              |
-| `roomMessages`           | true when they asked for everything in a room, or a digest, by Bluesky message, so their browsers say when they are here ([docs/push.md](push.md#everything-in-a-room))       |
-| `roomPushes`             | the same, for notifications on one of their devices                                                                                                                           |
-| `updatedAt`              | when it was last written                                                                                                                                                      |
+| Field                    | What it holds                                                                                                                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `presence`               | `shown` or `hidden`                                                                                                                                                                         |
+| `presenceUntil`          | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                                                                                                 |
+| `status`                 | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                                                                                                      |
+| `theme`                  | `system`, `light` or `dark`                                                                                                                                                                 |
+| `palette`                | the id of one of the eight palettes                                                                                                                                                         |
+| `blueskyClient`          | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                                                                                                     |
+| `mutes`                  | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide                                                                                |
+| `notificationsSeen`      | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))                                                                                     |
+| `announcementsDismissed` | the announcements they have dismissed, by address ([docs/notifications.md](notifications.md#dismissing-one))                                                                                |
+| `blueskyNotifications`   | no longer used: whether Bluesky notifications showed here too until 24 December 2026 ([docs/notifications.md](notifications.md#bluesky-notifications-until-24-december-2026))               |
+| `roomsLooked`            | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))                                                                                        |
+| `roomNews`               | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))                                                                                          |
+| `tour`                   | how far round the tour they are, and whether it is out ([below](#the-tour))                                                                                                                 |
+| `awaySummary`            | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back))                                                                                     |
+| `awayAfter`              | after how long away it is offered: `8h` or `24h`                                                                                                                                            |
+| `roomMessages`           | true when they asked for what is about them, everything in a room, or a digest, by Bluesky message, so their browsers say when they are here ([docs/push.md](push.md#everything-in-a-room)) |
+| `roomPushes`             | the same for everything in a room, or a digest, on one of their devices                                                                                                                     |
+| `updatedAt`              | when it was last written                                                                                                                                                                    |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 

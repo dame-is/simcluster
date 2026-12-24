@@ -230,8 +230,8 @@ describe('what can be asked for', () => {
 		expect(anyWaits(['rooms', 'announcements', 'bluesky'])).toBe(false);
 	});
 
-	it('begins with mentions, announcements and a weekly digest for a member', () => {
-		expect(defaultKinds(true)).toEqual(['mentions', 'announcements', 'digest:weekly']);
+	it('begins with everything about them, announcements and a weekly digest for a member', () => {
+		expect(defaultKinds(true)).toEqual(['rooms', 'announcements', 'digest:weekly']);
 		expect(defaultKinds(false)).toEqual(['announcements']);
 	});
 
@@ -244,7 +244,7 @@ describe('what can be asked for', () => {
 });
 
 describe('turning notifications on', () => {
-	it('gives a member mentions, announcements and a weekly digest, and ties the device to them', async () => {
+	it('gives a member what is about them, announcements and a weekly digest, and ties the device to them', async () => {
 		browser();
 		const push = await fresh();
 		await push.start();
@@ -254,13 +254,13 @@ describe('turning notifications on', () => {
 		await on;
 		expect(fake.registered.map((r) => r.kinds)).toEqual([
 			['announcements'],
-			['mentions', 'announcements', 'digest:weekly']
+			['rooms', 'announcements', 'digest:weekly']
 		]);
 		expect(fake.registered[1].proof).toBe(`token.for.${REGISTER_METHOD}`);
 		expect(fake.own.map((o) => o.query.lxm)).toEqual([REGISTER_METHOD]);
 		expect(push.state).toBe('on');
 		expect(push.mine).toBe(true);
-		expect(push.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
+		expect(push.kinds).toEqual(['rooms', 'announcements', 'digest:weekly']);
 	});
 
 	it('gives anyone else announcements, and asks their server for nothing', async () => {
@@ -295,7 +295,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await started;
 		expect(fake.registered.at(-1)).toEqual({
-			kinds: ['mentions', 'announcements', 'digest:weekly'],
+			kinds: ['rooms', 'announcements', 'digest:weekly'],
 			proof: `token.for.${REGISTER_METHOD}`
 		});
 		expect(back.mine).toBe(true);
@@ -329,7 +329,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await tied;
 		expect(back.mine).toBe(true);
-		expect(back.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
+		expect(back.kinds).toEqual(['rooms', 'announcements', 'digest:weekly']);
 		expect(b.kept.size).toBe(0);
 	});
 

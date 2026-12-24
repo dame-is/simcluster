@@ -33,7 +33,7 @@ consumer/
     008_reports.sql      reports from members, for admins and moderators: after 007, see docs/push.md
     009_seen_there.sql   a message is dropped only for writing in the room it is about: after 008, see docs/messages.md
     010_news_counts.sql  how much is new in a room, and what: after 009, see docs/push.md
-    011_dm_pace.sql      three messages on Bluesky a day at most: after 010, see docs/messages.md
+    011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -76,7 +76,7 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 
 `consumer/sql/010_news_counts.sql` counts what is new in each room, for whoever asked for everything in it or for a digest (`docs/push.md`, "Everything in a room"). It goes in after 009.
 
-`consumer/sql/011_dm_pace.sql` has messages on Bluesky go three times a day at most, with everything since the last in each (`docs/messages.md`, "What someone sees"). It goes in after 010.
+`consumer/sql/011_dm_pace.sql` has messages on Bluesky about someone, or about the rooms, go three times a day at most, and drops what they have been on the site to see (`docs/messages.md`, "What someone sees"). It also changes what some people have ticked: whoever has exactly what was ticked for them to begin with gets replies and poll comments too (`docs/push.md`, "What a device can ask for"). It goes in after 010.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 

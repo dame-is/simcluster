@@ -199,7 +199,7 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 	return put([...pieces, ...FOOT]);
 }
 
-/** The first message, which shows them that messages arrive. How many a day is dm_take's to keep to. */
+/** The first message, which shows them that messages arrive. How many a day is dm_take's to keep to, and it counts only what is about them and the rooms. */
 export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 	const what = [
 		wanted(kinds, 'mention') && 'mentions',
@@ -211,12 +211,11 @@ export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 		digestEvery(kinds) && `a ${digestEvery(kinds) === 'day' ? 'daily' : 'weekly'} digest`
 	].filter((words) => typeof words === 'string');
 	const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(what);
-	return put([
-		{
-			text: `You’ll get messages here from simcluster.net: ${list}. Three a day at most.`
-		},
-		...FOOT
-	]);
+	const counts = kinds.some(
+		(k) => !['announcements', 'reports'].includes(k) && !k.startsWith('digest:')
+	);
+	const most = counts ? ' Three a day at most, not counting announcements and digests.' : '';
+	return put([{ text: `You’ll get messages here from simcluster.net: ${list}.${most}` }, ...FOOT]);
 }
 
 /** The answers to STOP and to START. */
