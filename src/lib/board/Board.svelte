@@ -1423,8 +1423,17 @@
 		}
 	}
 
-	/* A phone: the tools are on the dock, what goes with the tool floats at the top of the board. */
+	/*
+	 * A phone: the tools are on the dock, what goes with the tool floats at the top of the board,
+	 * and the board has the rest of the window, down to the dock (RoomShell's `fill`).
+	 */
 	@media (max-width: 760px) {
+		.whiteboard {
+			flex: 1;
+			grid-template-rows: minmax(0, 1fr);
+			min-height: 0;
+		}
+
 		.bar {
 			display: none;
 		}
@@ -1434,8 +1443,8 @@
 		}
 
 		.port {
-			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
-			min-height: calc(var(--cell) * 6);
+			height: auto;
+			min-height: 0;
 		}
 
 		.float {
