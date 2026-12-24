@@ -133,7 +133,7 @@
 			space.dismiss();
 			return;
 		}
-		if (!to) void push.relayNews('photos');
+		if (!to) void push.relayNews({ room: 'photos', what: 'album' });
 		reset();
 		onmade(id);
 	}

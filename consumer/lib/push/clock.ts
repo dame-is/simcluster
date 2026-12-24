@@ -389,6 +389,7 @@ export class PushClock {
 						missed.every === 'hour'
 							? newsPush(
 									missed.rooms.filter((room) => sub.kinds.includes(`room:${room}`)),
+									missed.about,
 									now
 								)
 							: digestEvery(sub.kinds) === missed.every
