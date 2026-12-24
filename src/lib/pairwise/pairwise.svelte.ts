@@ -13,7 +13,7 @@ import { account } from '#lib/atproto/account.svelte.ts';
 import { refusalOf } from '#lib/atproto/xrpc.ts';
 import { cleanText } from '#lib/data/text.ts';
 import { askPairwise, notAllowedToAsk, ownServerFailed, type Method } from './call.ts';
-import { MODES, noteProblem, refused, type Mode, type View } from './room.ts';
+import { MODES, modesProblem, noteProblem, refused, type Mode, type View } from './room.ts';
 
 const DRAFT = 'simcluster:pairwise-draft';
 /** How long after going to allow it they can come back and still be joined. */
@@ -73,6 +73,8 @@ class Pairwise {
 	/** When it was last read, so that coming back to the tab reads it again only if it has been a while. */
 	#readAt = 0;
 	#reading = false;
+	/** Counts what they did, so that a reading begun before it isn't shown after it. */
+	#acts = 0;
 
 	/** Start again for whoever is signed in now: nobody sees what was somebody else's. */
 	#become(did: string | null) {
@@ -101,9 +103,10 @@ class Pairwise {
 		}
 		if (this.#reading || this.doing || Date.now() - this.#readAt < old) return;
 		this.#reading = true;
+		const acts = this.#acts;
 		try {
 			const view = await askPairwise(session, 'getRoom');
-			if (this.#did !== did || this.doing) return;
+			if (this.#did !== did || this.#acts !== acts) return;
 			this.#take(view);
 		} catch (e) {
 			if (this.#did !== did) return;
@@ -144,7 +147,7 @@ class Pairwise {
 
 	/** Join with the note as written, going to their server first if this isn't allowed yet. */
 	async join(): Promise<boolean> {
-		this.problem = noteProblem(this.note);
+		this.problem = noteProblem(this.note) ?? modesProblem(this.modes);
 		if (this.problem || this.doing) return false;
 		if (account.pairwise === 'no') {
 			this.save(Date.now());
@@ -165,7 +168,7 @@ class Pairwise {
 	}
 
 	async change(): Promise<boolean> {
-		this.problem = noteProblem(this.note);
+		this.problem = noteProblem(this.note) ?? modesProblem(this.modes);
 		if (this.problem) return false;
 		return this.#do('updateMe', {
 			note: cleanText(this.note),
@@ -185,6 +188,7 @@ class Pairwise {
 		if (!session || !did || this.doing) return false;
 		this.#become(did);
 		this.doing = method;
+		this.#acts++;
 		this.problem = null;
 		try {
 			const view = await askPairwise(session, method, body);

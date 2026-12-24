@@ -330,6 +330,10 @@ export function noteProblem(note: string): string | null {
 	return over > 0 ? `That is ${over} too long. A note is up to ${NOTE_CHARS} characters.` : null;
 }
 
+/** What is wrong with the ways to meet: Pairwise needs at least one to introduce someone by. */
+export const modesProblem = (modes: readonly Mode[]): string | null =>
+	modes.length ? null : 'Pick at least one thing you’re up for.';
+
 /** The web address of a post both liked, or null for anything else they may have in common. */
 export function postLink(uri: string): string | null {
 	const [, did, rkey] =
@@ -346,6 +350,7 @@ const REFUSED: Record<string, string> = {
 	GroupUnavailable: 'Pairwise can’t check who is in the group just now. Try again in a while.',
 	Organizer: 'This account runs the circle, so it can’t join it.',
 	NoteRejected: 'Pairwise didn’t take that note. Try putting it another way.',
+	Invalid: 'Pairwise couldn’t take that. Look over what you wrote and picked, and try again.',
 	AlreadyAnswered: 'You had already answered that one.',
 	Expired: 'That introduction has closed.',
 	NotFound: 'That introduction isn’t there any more.',

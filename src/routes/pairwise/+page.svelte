@@ -61,7 +61,7 @@
 		void account.pairwise;
 		untrack(() => void pairwise.open());
 		const again = () => {
-			if (document.visibilityState === 'visible') void pairwise.open(EVERY_MS);
+			if (document.visibilityState === 'visible') void pairwise.open(EVERY_MS / 2);
 		};
 		const timer = setInterval(again, EVERY_MS);
 		document.addEventListener('visibilitychange', again);
@@ -78,6 +78,14 @@
 		leaving = false;
 		await tick();
 		heading?.focus();
+	}
+
+	/** Open or close something in the page, and go on from `there` in it: the button pressed has gone. */
+	async function turn(change: () => void, there: string) {
+		pairwise.problem = null;
+		change();
+		await tick();
+		document.querySelector<HTMLElement>(there)?.focus();
 	}
 
 	function say(id: string, answer: 'accepted' | 'passed') {
@@ -180,22 +188,29 @@
 					busy={pairwise.doing === 'updateMe'}
 					disabled={!!pairwise.doing}
 				/>
-				<button class="btn" data-kind="quiet" type="button" onclick={() => (editing = false)}>
+				<button
+					class="btn"
+					data-kind="quiet"
+					type="button"
+					onclick={() => void turn(() => (editing = false), '#pw-edit')}
+				>
 					Cancel
 				</button>
 			</div>
 		</NoteForm>
 	{:else}
 		{@render note('Your note', mine.note, mine.modes)}
-		{@render problem()}
+		{#if !leaving}{@render problem()}{/if}
 		<div class="row act">
 			<button
 				class="btn"
+				id="pw-edit"
 				type="button"
-				onclick={() => {
-					pairwise.edit();
-					editing = true;
-				}}
+				onclick={() =>
+					void turn(() => {
+						pairwise.edit();
+						editing = true;
+					}, '.pw textarea')}
 			>
 				Edit your note
 			</button>
@@ -278,7 +293,7 @@
 		{@render top(sharing(one), inCommon(one))}
 		{@render note('Their note', one.note, one.modes)}
 		{@render liked(one)}
-		{@render problem()}
+		{#if !leaving}{@render problem()}{/if}
 		<div class="row act">
 			<BusyButton
 				class="btn"
@@ -418,10 +433,17 @@
 				</p>
 				{#if me && !mustAllow}
 					{#if leaving}
-						<div class="leave">
+						<div
+							class="leave"
+							id="pw-leaving"
+							role="group"
+							aria-label="Leave the circle"
+							tabindex="-1"
+						>
 							<p class="small">
 								Leave the circle? Nobody new is introduced to you, and your note is taken down.
 							</p>
+							{@render problem()}
 							<div class="row">
 								<BusyButton
 									class="btn"
@@ -438,7 +460,7 @@
 									data-size="small"
 									data-kind="quiet"
 									type="button"
-									onclick={() => (leaving = false)}
+									onclick={() => void turn(() => (leaving = false), '#pw-leave')}
 								>
 									Stay
 								</button>
@@ -447,10 +469,11 @@
 					{:else}
 						<button
 							class="btn out"
+							id="pw-leave"
 							data-size="small"
 							data-kind="quiet"
 							type="button"
-							onclick={() => (leaving = true)}
+							onclick={() => void turn(() => (leaving = true), '#pw-leaving')}
 						>
 							Leave the circle
 						</button>

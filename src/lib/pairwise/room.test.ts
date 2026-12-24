@@ -5,6 +5,7 @@ import {
 	howOften,
 	inCommon,
 	listed,
+	modesProblem,
 	noteProblem,
 	onDay,
 	openOn,
@@ -261,6 +262,13 @@ describe('a note', () => {
 		expect(noteProblem('a'.repeat(302))).toBe(
 			'That is 2 too long. A note is up to 300 characters.'
 		);
+	});
+});
+
+describe('the ways to meet', () => {
+	it('are one at least', () => {
+		expect(modesProblem(['call'])).toBeNull();
+		expect(modesProblem([])).toBe('Pick at least one thing you’re up for.');
 	});
 });
 

@@ -36,6 +36,7 @@ consumer/
     011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
     012_history.sql      who was in which group and when, and what each account did each day: see docs/consumer.md
     013_site_usage.sql   how much the site's rooms are used, as totals: see docs/usage.md
+    014_pairwise_room.sql lets the usage counts and push know the Pairwise room: after 013
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -85,6 +86,8 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 `consumer/sql/012_history.sql` keeps who was in which group and when, and a row a day for each account (`docs/consumer.md`, "Looking back"). It needs only 001. When it goes in it fills the days `events` still has, about the last six, so each day it waits is a day of accounts' counts lost.
 
 `consumer/sql/013_site_usage.sql` counts how often the site's rooms are opened and how much is written in them, as totals (`docs/usage.md`). It goes in after 010.
+
+`consumer/sql/014_pairwise_room.sql` adds the Pairwise room to those counts and to what is counted as new, which is its chat (`docs/pairwise.md`). It goes in after 013.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
