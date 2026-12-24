@@ -80,8 +80,13 @@
 	 *
 	 * Beside the box a button opens the emoji picker, to put emoji in what is
 	 * being written (./EmojiButton.svelte). A phone goes without it: its own
-	 * keyboard has emoji, and the box needs the width. On the smallest phones
-	 * the box has a row of its own, with pictures and Send under it.
+	 * keyboard has emoji, and the box needs the width. While it is being
+	 * written in there, or holds anything, the box has a row of its own as
+	 * wide as the card, with pictures and Send under it, so a long line is a
+	 * few wide rows and not a tall narrow column between two buttons. On the
+	 * smallest phones it is laid out so all the time. The box grows with what
+	 * is in it, up to a few whole lines, and then scrolls. A browser that
+	 * doesn't grow it by itself has it measured and made that tall here.
 	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
@@ -94,7 +99,6 @@
 		channel,
 		place,
 		compact = false,
-		hugs = false,
 		head
 	}: {
 		channel: ChannelId;
@@ -102,8 +106,6 @@
 		place: Place;
 		/** Drawn small, in the chat over a room. */
 		compact?: boolean;
-		/** No taller than what has been said, where what it is in lets it be short: the chat room on a phone. */
-		hugs?: boolean;
 		/** Anything to put at the top, over the pins and the log. */
 		head?: Snippet;
 	} = $props();
@@ -117,6 +119,38 @@
 	let field = $state<HTMLTextAreaElement>();
 	let box = $state<MentionField>();
 	$effect(() => talk.keep(channel, draft));
+	/** Whether the browser makes a box as tall as what is in it by itself (`field-sizing`). */
+	const grows = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
+
+	/** Make the box as tall as what is in it. The stylesheet says how tall it may get. */
+	function fit(box: HTMLTextAreaElement) {
+		box.style.height = 'auto';
+		box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+	}
+
+	// Where the browser doesn't, the box is measured and made that tall here: as its words change,
+	$effect(() => {
+		void draft;
+		if (!field) return;
+		if (!grows) fit(field);
+		// A browser brings the line being written into view and no further, which leaves the last
+		// line against the foot of a box that has grown as tall as it goes: its foot is shown too.
+		if (field.selectionEnd === field.value.length) field.scrollTop = field.scrollHeight;
+	});
+
+	// and as its width does, which is when it takes a row of its own on a phone.
+	$effect(() => {
+		const box = field;
+		if (grows || !box) return;
+		let width = box.clientWidth;
+		const watch = new ResizeObserver(() => {
+			if (box.clientWidth === width) return;
+			width = box.clientWidth;
+			fit(box);
+		});
+		watch.observe(box);
+		return () => watch.disconnect();
+	});
 	/** The line the box is replying to, by id, or null for a line of its own. */
 	let replyTo = $state<string | null>(untrack(() => talk.replyingTo(channel)));
 	$effect(() => talk.keepReply(channel, replyTo));
@@ -714,7 +748,6 @@
 <section
 	class="channel"
 	data-compact={compact || undefined}
-	data-hugs={hugs || undefined}
 	data-dragging={dragging || undefined}
 	aria-label={channel === MAIN ? 'Messages' : `Messages in ${where}`}
 	style:--room={room.color}
@@ -1067,15 +1100,6 @@
 		height: 100%;
 		min-height: 0;
 		overflow: hidden;
-	}
-
-	/* No taller than its lines, and as tall as it is let be once there are more of them than fit. */
-	.channel[data-hugs] {
-		height: auto;
-	}
-
-	.channel[data-hugs] .window {
-		flex: 0 1 auto;
 	}
 
 	.pins {
@@ -1593,13 +1617,25 @@
 		outline-offset: -4px;
 	}
 
+	/*
+	 * Its place in the row changes at once. Where less motion is asked for everything has a
+	 * transition too short to see (src/app.css), which would leave the box a frame behind the
+	 * row's wrapping as the two change on a phone.
+	 */
 	form > :global(.mention-field) {
 		flex: 1;
 		min-width: 0;
+		transition: none;
 	}
 
+	/*
+	 * The box grows with what is in it, to so many whole lines, and then scrolls: the lines at
+	 * 1.45 of the letters' height, the box's own 8px over or under them, and its two edges. So
+	 * a box that has scrolled to its last line shows whole lines and no sliver of the one before.
+	 * A browser without `field-sizing` has the box made as tall here (`fit`, above).
+	 */
 	form :global(textarea) {
-		max-height: 9em;
+		max-height: calc(var(--most-lines, 6) * 1.45em + 8px + 2 * var(--edge));
 		field-sizing: content;
 		resize: none;
 	}
@@ -1627,8 +1663,8 @@
 		padding: 10px;
 	}
 
-	.channel[data-compact] form :global(textarea) {
-		max-height: 6em;
+	.channel[data-compact] form {
+		--most-lines: 4;
 	}
 
 	@media (max-width: 760px) {
@@ -1691,6 +1727,37 @@
 		/* A phone's keyboard has no Shift and Enter to explain. */
 		.keys {
 			display: none;
+		}
+
+		form {
+			--most-lines: 5;
+		}
+
+		/*
+		 * While the box is being written in, or holds anything, it has a row of its own as wide
+		 * as the card, and pictures and Send are under it: a long line is a few wide rows, and
+		 * not a tall narrow column between two buttons. It goes by the keys and not by how long
+		 * the line is, so the box changes shape as it is pressed and not under the words as they
+		 * are typed. The two buttons stand where they stood, so a press on one still lands.
+		 */
+		form:has(:global(textarea:is(:focus, :not(:placeholder-shown)))) {
+			flex-wrap: wrap;
+		}
+
+		form:has(:global(textarea:is(:focus, :not(:placeholder-shown)))) > :global(.mention-field) {
+			flex: 1 0 100%;
+			order: -1;
+		}
+
+		form:has(:global(textarea:is(:focus, :not(:placeholder-shown)))) > [type='submit'] {
+			margin-left: auto;
+		}
+	}
+
+	/* A phone on its side has little height to give: the box stops growing sooner. */
+	@media (max-width: 760px) and (max-height: 480px) {
+		form {
+			--most-lines: 3;
 		}
 	}
 

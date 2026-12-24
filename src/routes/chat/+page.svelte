@@ -72,12 +72,7 @@
 	<div class="chat">
 		<div class="card log">
 			{#key channel}
-				<Channel
-					{channel}
-					place="chat"
-					head={other && !display.phone ? channelHead : undefined}
-					hugs={display.phone}
-				/>
+				<Channel {channel} place="chat" head={other && !display.phone ? channelHead : undefined} />
 			{/key}
 		</div>
 
@@ -268,9 +263,9 @@
 
 	@media (max-width: 760px) {
 		/*
-		 * The log alone, in the window from the room's name down to the dock (RoomShell's `fill`),
-		 * with what is typed nearest the thumb. The channels are a press on the button by the name,
-		 * and who is here a press on the discs past it.
+		 * The log alone, which has the window from the room's name down to the dock (RoomShell's
+		 * `fill`), with what is typed nearest the thumb. The channels are a press on the button by
+		 * the name, and who is here a press on the discs past it.
 		 */
 		.chat {
 			flex: 1;
@@ -280,23 +275,10 @@
 			min-height: 0;
 		}
 
-		/*
-		 * The card is no taller than what has been said (Channel's `hugs`), and stands on the foot
-		 * of that window: a quiet channel is a short card just over the dock, with the paper over
-		 * it, and a busy one has the whole height and scrolls.
-		 */
 		.log {
-			display: flex;
-			flex-direction: column;
-			align-self: end;
-			height: auto;
-			max-height: 100%;
-			min-height: 0;
-		}
-
-		/* Its bones have the whole height, as the room's own channel most often does. */
-		.chat > .card.log:has(> .bone-lines) {
 			align-self: stretch;
+			height: auto;
+			min-height: 0;
 		}
 
 		/* A phone's keyboard has no Shift and Enter to explain. */
