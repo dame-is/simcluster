@@ -6,8 +6,8 @@ What the consumer in `consumer/` keeps about the cluster, how the site can read 
 
 - A program on a server listens to Bluesky's Jetstream for every Bluesky record made, changed or deleted by the cluster's accounts, and writes them to Supabase, in a schema called `simcluster`. Other apps' records are left out unless they are added to its list.
 - Who counts as the cluster comes from the labeler mods.ver.ooo: everyone it labels simcluster or simcluster-friends (536 accounts on 20 December 2026), plus anyone in the Map's saved graph (537). When the labeler adds or removes someone, the consumer records the join or the leave and starts or stops following them.
-- Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, how close each account sits to the cluster, and which outside accounts many members follow.
-- Every table is readable with the project's public key. Only the consumer, with the service role key, can write.
+- Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, what each account did each day, how close each account sits to the cluster, which group it was in and when, and which outside accounts many members follow.
+- Every table on this page is readable with the project's public key. Only the consumer, with the service role key, can write.
 - Four parts of the site read it. Crossings (`/map/crossings`), a game across the Map's borders, calls one function that returns team totals only; `docs/crossings.md` has it. The Map's day layer reads the daily counts between communities. Its live layer, which the Map opens on, asks the pulse how many members are active; the lines that layer draws come from Jetstream in the browser, not from here. Its replay reads `activity`, `outages` and, an hour at a time, `flows` without blocks. And a member's lists of who is around, and the buttons they open from, ask the same pulse while they are on the screen, and read the past day of `activity` to draw it as a line. Home asks the same pulse while it is open, to draw the cluster as circles walking between its rooms. A community dashboard is what the rest was built for.
 
 ## Who is tracked
@@ -20,19 +20,21 @@ The consumer asks the labeler for new labels every two minutes and reads all of 
 
 ## What is kept
 
-| Table           | One row for                                                                      | Kept                                                         |
-| --------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `events`        | each record a tracked account made, changed or deleted, in a tracked collection  | 7 days; follows and blocks between tracked accounts for good |
-| `graph_records` | each follow or block between tracked accounts, as it stands and as it was        | current, and gone ones for 30 days                           |
-| `activity`      | each five minutes: members active in the 30 minutes before, overall and by group | for good                                                     |
-| `daily_flows`   | each UTC day, kind of interaction and pair of groups                             | for good                                                     |
-| `daily_records` | each UTC day, group and collection                                               | for good                                                     |
-| `closeness`     | each day and tracked account: how tied to the cluster it is                      | for good                                                     |
-| `orbit`         | each day and outside account that at least 50 members follow                     | for good                                                     |
-| `membership`    | each label put on or taken off                                                   | for good                                                     |
-| `outages`       | each stretch the stream could not replay                                         | for good                                                     |
-| `coverage`      | each change to the list of collections kept                                      | for good                                                     |
-| `status`        | one row: the consumer's cursor and heartbeat                                     |                                                              |
+| Table            | One row for                                                                      | Kept                                                         |
+| ---------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `events`         | each record a tracked account made, changed or deleted, in a tracked collection  | 7 days; follows and blocks between tracked accounts for good |
+| `graph_records`  | each follow or block between tracked accounts, as it stands and as it was        | current, and gone ones for 30 days                           |
+| `activity`       | each five minutes: members active in the 30 minutes before, overall and by group | for good                                                     |
+| `daily_flows`    | each UTC day, kind of interaction and pair of groups                             | for good                                                     |
+| `daily_records`  | each UTC day, group and collection                                               | for good                                                     |
+| `daily_accounts` | each UTC day and tracked account: what it did                                    | for good                                                     |
+| `closeness`      | each day and tracked account: how tied to the cluster it is                      | for good                                                     |
+| `group_history`  | each community and subgroup an account has been in, from when until when         | for good                                                     |
+| `orbit`          | each day and outside account that at least 50 members follow                     | for good                                                     |
+| `membership`     | each label put on or taken off                                                   | for good                                                     |
+| `outages`        | each stretch the stream could not replay                                         | for good                                                     |
+| `coverage`       | each change to the list of collections kept                                      | for good                                                     |
+| `status`         | one row: the consumer's cursor and heartbeat                                     |                                                              |
 
 Every table and column has a comment in the database saying what it holds; the table editor shows them.
 
@@ -45,6 +47,32 @@ Every table and column has a comment in the database saying what it holds; the t
 **Orbit.** Once a day, after reading every member's follows, the outside accounts that at least 50 members follow, with how many do and how many interactions members gave them in the 7 days before. These are the people drawing near. In the test reads on 20 December 2026, about 1,400 outside accounts had 50 or more member followers. A lower threshold keeps far more rows a day: 4,487 accounts at 25, 14,678 at 10. `ORBIT_MIN` sets it.
 
 **Rolled up by group.** `daily_flows` counts interactions between groups per UTC day, where an account's group is its subgroup (A1), its community where it has none, `?` for a member not on the saved graph, and `outside` for an account the consumer doesn't follow. `daily_records` counts records per group and collection per day: what the cluster posts and which apps it uses. These two, `activity`, and the views made from them (`daily_community_flows`, `daily_cluster_flows`, `activity_groups`) never name an account: a public dashboard can show them without singling anyone out.
+
+**By account and day.** `daily_accounts` has a row a day for every tracked account: its records in all, its posts, replies, quotes, reposts, likes and follows, and the replies, quotes, mentions, reposts and likes it gave members and got from them. A day with zeros is one it did nothing on, and a day with no row is one it wasn't tracked. Blocks aren't counted apart. It names accounts, as `closeness` does, and holds no more than anyone could count from their public records.
+
+## Looking back
+
+Everything in the table above marked "for good" can be charted as far back as it goes: `activity` from 19 December 2026, the daily counts from 14 December, `closeness` and `orbit` from 20 December. `daily_accounts` came with `012_history.sql`, which fills the last six whole days when it goes in and nothing before them.
+
+**Groups move, and their names don't say so.** The counts by group are kept under the names the groups had that day. When the saved graph is rebuilt an account can go to another group, and a subgroup's number is only its place by size, so B2 before and after may be different people. `group_history` has who was in what and when: a new row each time an account's place changes, written by a trigger on `accounts`. The dates in `since` are when that happened, so a chart by group can break its line there:
+
+```sql
+select since, count(*) as accounts from simcluster.group_history group by since order by since;
+```
+
+Counts by account don't have the trouble. To follow today's groups back through days counted under other ones, add up the accounts instead:
+
+```sql
+select d.day, a.community, sum(d.posts) as posts, count(*) filter (where d.records > 0) as active
+from simcluster.daily_accounts d join simcluster.accounts a using (did)
+group by 1, 2 order by 1, 2;
+```
+
+or put `group_history` in place of `accounts`, with the `since` and `until` around any date, for the groups as they were then.
+
+**What is let go.** After 7 days nothing says who replied to, quoted, reposted or liked whom, only how many each account gave and got. That was left out on purpose. The records are public, but a lasting table of who talks to whom, readable with a public key, is more than the sum of them. Follows and blocks between tracked accounts are the exception, and are kept.
+
+**Tried** on a local Postgres 16 with `consumer/sql/test_history.sql`, on 24 December 2026: filling the days already there, a day's counts, a rebuilt graph that moves, drops and adds accounts, and who can read and write. Not yet on the real database.
 
 ## Which records
 
@@ -142,7 +170,8 @@ From the test runs on 20 December 2026, counting the 24 hours to 16:52 UTC:
 - An `events` row took about 600 bytes with its indexes, so the 7 days kept come to about 250 MB with Bluesky's records alone, and about 320 MB with every app.
 - `graph_records` held about 93,000 follows and blocks between tracked accounts: 24 MB.
 - Follows, unfollows, blocks and unblocks between tracked accounts, which are kept for good, came to 2,388 on 19 December and 1,639 on 20 December (to 16:52 UTC), the days after the labeler put its labels on. On 13 to 18 December the backfill found 20 to 86 a day; that undercounts, since a follow undone since then leaves nothing to find, but it suggests the two labelling days were unusual.
-- The rest of what is kept for good adds about 650 KB a day at the defaults: `activity` (288 rows of about 900 bytes, since each carries every group's count), `orbit` (about 1,400 rows), `closeness` (537 rows) and the two daily roll-ups (about 560 rows). With follows back near 100 a day, that is roughly 250 MB a year, estimated from row sizes on a fresh table.
+- The rest of what is kept for good adds about 650 KB a day at the defaults: `activity` (288 rows of about 900 bytes, since each carries every group's count), `orbit` (about 1,400 rows), `closeness` (537 rows) and the two daily roll-ups by group (about 560 rows). With follows back near 100 a day, that is roughly 250 MB a year, estimated from row sizes on a fresh table.
+- `daily_accounts` adds about 150 KB a day with its indexes, or 55 MB a year, measured with 568 accounts on a local Postgres. `group_history` grows only when the graph is rebuilt.
 
 All of it lives in the same Supabase project as the site's other tables, so it shares that project's disk.
 
@@ -168,7 +197,7 @@ All of it lives in the same Supabase project as the site's other tables, so it s
 
 ## What anyone can read
 
-Everything here was public on the network already: Jetstream and each account's repo serve the same records to anyone who asks. Gathered in one place it is easier to query, though. `events` and `graph_records` name accounts, including who blocks whom, and `closeness` has how many members each account blocks and is blocked by. The Map's blocks layer has so far shown blocks only by community. To keep the database to the same rule, the read policies on those two tables can leave out blocks for the public key, for example:
+Everything here was public on the network already: Jetstream and each account's repo serve the same records to anyone who asks. Gathered in one place it is easier to query, though. `events` and `graph_records` name accounts, including who blocks whom, `closeness` has how many members each account blocks and is blocked by, and `daily_accounts` has how much each did each day. The Map's blocks layer has so far shown blocks only by community. To keep the database to the same rule, the read policies on those two tables can leave out blocks for the public key, for example:
 
 ```sql
 drop policy "public read" on simcluster.graph_records;
