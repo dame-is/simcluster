@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { loadDirectory } from '#lib/directory/load.ts';
+	import { loadDirectory, loadGround } from '#lib/directory/load.ts';
 	import MemberPage, { bones } from '#lib/directory/MemberPage.svelte';
 	import { memberNamed } from '#lib/directory/members.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -10,6 +10,8 @@
 
 	const room = roomById('directory')!;
 	const ready = loadDirectory();
+	// The card has a small map on it: a worker works its ground out while the list is read and the card drawn.
+	void loadGround();
 	const account = $derived(page.params.account ?? '');
 </script>
 

@@ -1,13 +1,18 @@
-import { ancestorOf } from '#lib/map/networkCommunities.ts';
+/*
+ * The map's ground, for the small maps in the Directory, on an account's
+ * card and on the Crossings board: every account's place, and the outline of
+ * each community's territory, both worked out by the Map room's own code so
+ * a small map is the map. Pure, so it can be tested, and so a worker can run
+ * it: groundwork.ts asks for it off the page, since it takes a quarter of a
+ * second on a fast computer and a second or more on a slow phone.
+ */
+
+import { ancestorOf, type CommunityLevel } from '#lib/map/networkCommunities.ts';
 import { buildView, territories, type GraphSample } from '#lib/map/networkGraph.ts';
-import { loadGraphSample } from '#lib/map/sample.ts';
-import { loadDirectory } from './load.ts';
-import type { Directory } from './members.ts';
 
 /**
- * The map's ground, for showing where one account sits on it: every
- * account's place, and the outline of each community's territory, both
- * worked out by the Map room's own code so a card's small map is the map.
+ * The ground, for showing where one account sits on it: every account's
+ * place, and the outline of each community's territory.
  */
 export type Ground = {
 	width: number;
@@ -23,7 +28,11 @@ export type Ground = {
 	within: Map<string, string[]>;
 };
 
-export function buildGround(sample: GraphSample, directory: Directory): Ground | null {
+/** The ground of a graph, from the communities the Directory places its accounts in, to the finest. */
+export function buildGround(
+	sample: GraphSample,
+	directory: { levels: readonly CommunityLevel[] }
+): Ground | null {
 	const everyone = sample.views.find((view) => view.nodes === null);
 	const last = directory.levels.length - 1;
 	if (!everyone || last < 0) return null;
@@ -54,22 +63,3 @@ export function buildGround(sample: GraphSample, directory: Directory): Ground |
 /** The outlines of the finest communities that make up a community, whatever its level. */
 export const outlinesIn = (ground: Ground, name: string): string[] =>
 	[...ground.fine].flatMap(([part, d]) => (ground.within.get(part)?.includes(name) ? [d] : []));
-
-let pending: Promise<Ground | null> | undefined;
-
-/**
- * The ground, worked out once per visit. It takes a tenth of a second or
- * so, so it waits for the page to paint first.
- */
-export function loadGround(): Promise<Ground | null> {
-	if (!pending) {
-		pending = Promise.all([loadGraphSample('simcluster'), loadDirectory()]).then(
-			async ([sample, directory]) => {
-				await new Promise((painted) => setTimeout(painted, 0));
-				return buildGround(sample, directory);
-			}
-		);
-		pending.catch(() => (pending = undefined));
-	}
-	return pending;
-}

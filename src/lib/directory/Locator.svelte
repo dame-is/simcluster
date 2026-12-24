@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { loadGround, outlinesIn } from './ground.ts';
-	import { communityColor } from './load.ts';
+	import { outlinesIn } from './ground.ts';
+	import { communityColor, loadGround } from './load.ts';
 	import type { Directory, Member } from './members.ts';
 
 	/**

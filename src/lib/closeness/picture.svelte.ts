@@ -7,8 +7,8 @@
 
 import { untrack } from 'svelte';
 import { account } from '#lib/atproto/account.svelte.ts';
-import { loadGround, type Ground } from '#lib/directory/ground.ts';
-import { communityColor, loadDirectory } from '#lib/directory/load.ts';
+import type { Ground } from '#lib/directory/ground.ts';
+import { communityColor, loadDirectory, loadGround } from '#lib/directory/load.ts';
 import type { Directory } from '#lib/directory/members.ts';
 import { relations } from '#lib/relations/relations.svelte.ts';
 import { CROWD, seatsOf, sideOf } from './rings.ts';

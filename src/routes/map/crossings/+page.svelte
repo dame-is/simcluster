@@ -23,8 +23,7 @@
 	import Bridges from '#lib/crossings/Bridges.svelte';
 	import { optout } from '#lib/crossings/optout.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { loadGround } from '#lib/directory/ground.ts';
-	import { communityColor, loadDirectory, longDate } from '#lib/directory/load.ts';
+	import { communityColor, loadDirectory, loadGround, longDate } from '#lib/directory/load.ts';
 	import type { Directory } from '#lib/directory/members.ts';
 	import { fmt } from '#lib/map/format.ts';
 	import { roomById } from '#lib/rooms.ts';
