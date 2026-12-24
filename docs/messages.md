@@ -24,7 +24,7 @@ The consumer's database keeps who asked, for what, their conversation's id, and 
 
 1. **Asking.** The browser gets a proof from the person's own server, service auth for `net.simcluster.push.register`, which is what ties a device to an account for push. So there is no new permission. It hands the proof and what they want to `dm_ask`, which gives back a ticket.
 2. **Answering.** The consumer looks every 3 seconds, checks the proof ([push.md](push.md#tying-a-device-to-an-account)), keeps what they chose, and sends the first message. How that went is the answer, which `dm_answer` gives to whoever holds the ticket. It goes ten minutes later.
-3. **From the rooms.** The writer's browser relays who a line is about, as for push ([push.md](push.md#the-rooms)). `push_relay_claim` counts people with messages on as well as people with devices, under the same limits and blocks, and puts what is for them in `dm_queue`. It waits a minute there. Someone who writes something of their own in the rooms in that time is there already, and what was waiting for them is dropped, but for a report, which isn't in the rooms. Rooms with something new wait in `room_news` instead, until `dm_take` puts what is ready with the rest.
+3. **From the rooms.** The writer's browser relays who a line is about, as for push ([push.md](push.md#the-rooms)). `push_relay_claim` counts people with messages on as well as people with devices, under the same limits and blocks, and puts what is for them in `dm_queue`. It waits a minute there. Someone who writes in the same room in that time is taken to have seen it, and what was waiting for them from that room is dropped, but for a report, which isn't in the rooms. Every channel of the chat counts as one room. Writing somewhere else drops nothing: being in the chat doesn't show that someone has seen a comment on their poll. (That is `009_seen_there.sql`; without it, writing in any room drops the lot.) So to try a mention out, write nothing in the chat for a minute after it. Rooms with something new wait in `room_news` instead, until `dm_take` puts what is ready with the rest.
 4. **Announcements.** The push clock hands each new one over as it sends it.
 5. **Sending.** Every 5 seconds the consumer takes what is ready and sends each person one message, after looking for a STOP. When Bluesky can't take one just then it is tried again each minute for half an hour. News older than six hours is let go.
 6. **Hearing a STOP.** Bluesky's chat can't be listened to, so the consumer reads the account's latest 100 conversations once a minute.
@@ -57,7 +57,7 @@ Not tried:
 Tried:
 
 - Unit tests: `consumer/lib/dm/dm.test.ts` (what each message says and that none names anyone, links counted in bytes, the length, what STOP and START do, refusals, the session, sign-ins that fail, trying again) and `src/lib/dm/dm.test.ts` (asking, coming back from the person's server, someone else signing in).
-- The SQL, on a local Postgres 16: `consumer/sql/test_dm.sql`, and 004's checks again with 006 on top.
+- The SQL, on a local Postgres 16: `consumer/sql/test_dm.sql`, and 004's checks again with 006 on top. And on 24 December 2026 `consumer/sql/test_seen_there.sql`, which fails without 009 and passes with it, and the checks for push, messages, the finer choices and reports with 009 on top.
 - The whole way round on 23 December 2026, with the consumer's own clocks on a real Postgres and PostgREST and Bluesky stood in for: turning them on, a mention and a call in one message, an announcement held for its ten minutes, STOP, on again, and off.
 - The card, in Chromium in a wide window in light and at a phone's width in dark, with the member and the database stood in for: off, waiting to be followed, on, and one kind unticked. And with the finer choices, the same day: each tick, what was asked for after it, and the browser saying someone is here once they had asked about a room.
 - Choosing by kind and by room, and reports, with the rest: [push.md](push.md#what-was-and-wasnt-tried) has it.
@@ -68,6 +68,7 @@ Tried:
 consumer/sql/006_dm.sql       tables and functions, and push_relay_claim again
 consumer/sql/007_notice_kinds.sql   the finer kinds, rooms with something new, and digests
 consumer/sql/008_reports.sql  reports from members
+consumer/sql/009_seen_there.sql  what is dropped, by the room it happened in
 consumer/sql/test_dm.sql      checks for 006, on a local Postgres
 consumer/lib/dm/
   chat.ts      signed in to the account, and calls to Bluesky's chat

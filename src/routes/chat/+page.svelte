@@ -38,7 +38,7 @@
 	];
 </script>
 
-<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name}>
+<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={7.5}>
 	{#snippet bones()}
 		<div class="chat">
 			<div class="card log">
@@ -257,20 +257,26 @@
 	}
 
 	@media (max-width: 760px) {
-		/* The strip of channels, then the log. Who is here is a press on the discs by the room's name. */
+		/*
+		 * The strip of channels, then the log, which has the rest of the window down to the dock
+		 * (RoomShell's `fill`), with what is typed nearest the thumb. Who is here is a press on
+		 * the discs by the room's name.
+		 */
 		.chat {
+			flex: 1;
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto auto;
+			grid-template-rows: auto minmax(0, 1fr);
 			grid-template-areas:
 				'list'
 				'log';
 			gap: 10px;
+			min-height: 0;
 		}
 
-		/* The card runs from under the strip to just over the dock, with what is typed nearest the thumb. */
 		.log {
-			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5 - 50px);
-			min-height: calc(var(--cell) * 6);
+			align-self: stretch;
+			height: auto;
+			min-height: 0;
 		}
 
 		.channel-head {
