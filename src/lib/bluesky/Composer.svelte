@@ -48,6 +48,10 @@
 	 * says how each is opened). After posting, it offers to see the post,
 	 * edit it while Bluesky still takes an edit, or delete it.
 	 *
+	 * Its heading says whose account the post goes to. Each post is a box of
+	 * its own (PostEditor.svelte), and one row under them adds to the thread,
+	 * picks the language, discards and posts.
+	 *
 	 * In a wide window it hangs under the tools; on a phone it hangs from the top
 	 * of the screen, so the keyboard comes up under it.
 	 */
@@ -591,7 +595,17 @@
 >
 	<div class="body" {@attach fades}>
 		<div class="head">
-			<h2 id="{uid}-title" class="display">{TITLES[composer.intent.kind]}</h2>
+			{#if account.did}
+				<Avatar did={account.did} name={account.name} src={me?.avatar} size={36} />
+			{/if}
+			<div class="head-text">
+				<h2 id="{uid}-title" class="display">{TITLES[composer.intent.kind]}</h2>
+				{#if account.handle}
+					<span class="as mono"><span class="sr-only">as </span>@{account.handle}</span>
+				{:else if account.did}
+					<span class="as"><span class="sr-only">as </span>{account.name}</span>
+				{/if}
+			</div>
 			<button
 				class="btn x"
 				data-kind="quiet"
@@ -679,7 +693,7 @@
 							target="_blank"
 							rel="noopener"
 						>
-							See it on Bluesky {@render out()}
+							See it {@render out()}
 						</a>
 						{#if single && !done.edited && canStillEdit(done.createdAt, now)}
 							<button class="btn" type="button" onclick={() => composer.edit(done.posted[0].uri)}>
@@ -725,16 +739,6 @@
 				</div>
 			{/if}
 
-			<div class="as">
-				{#if account.did}
-					<Avatar did={account.did} name={account.name} src={me?.avatar} size={28} />
-				{/if}
-				<span class="as-text">
-					<span class="as-name">{account.name}</span>
-					{#if account.handle}<span class="mono muted">@{account.handle}</span>{/if}
-				</span>
-			</div>
-
 			{#if editing}
 				<p class="note small">
 					You can change the words and the pictures’ descriptions. Mentions, links and tags have to
@@ -763,22 +767,6 @@
 				{/each}
 			</div>
 
-			{#if !editing}
-				<button
-					class="btn add"
-					data-kind="quiet"
-					data-size="small"
-					type="button"
-					disabled={sending || posts.length >= MAX_THREAD}
-					onclick={addPost}
-				>
-					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-						<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" />
-					</svg>
-					Add to thread
-				</button>
-			{/if}
-
 			{#if editError}
 				<p class="problem small" role="alert">{editError}</p>
 			{:else if editing && editLeft <= 0}
@@ -802,45 +790,65 @@
 			{/if}
 
 			<div class="foot">
-				{#if languages.length > 1 && !editing}
-					<label class="sr-only" for="{uid}-lang">Written in</label>
-					<select id="{uid}-lang" class="field lang" bind:value={lang} disabled={sending}>
-						{#each languages as code (code)}
-							<option value={code}>{languageName(code)}</option>
-						{/each}
-					</select>
+				{#if !editing}
+					<div class="side">
+						<button
+							class="btn add"
+							data-size="small"
+							type="button"
+							disabled={sending || posts.length >= MAX_THREAD}
+							title={posts.length >= MAX_THREAD
+								? `A thread can have ${MAX_THREAD} posts`
+								: 'Add another post, to make a thread'}
+							onclick={addPost}
+						>
+							<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+								<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+							<span><span class="sr-only">Add to </span>Thread</span>
+						</button>
+
+						{#if languages.length > 1}
+							<label class="sr-only" for="{uid}-lang">Written in</label>
+							<select id="{uid}-lang" class="field lang" bind:value={lang} disabled={sending}>
+								{#each languages as code (code)}
+									<option value={code}>{languageName(code)}</option>
+								{/each}
+							</select>
+						{/if}
+					</div>
 				{/if}
 
-				<span class="spacer"></span>
+				<div class="side end">
+					{#if !sending && (editing ? editChanged : hasWords)}
+						<button class="btn" data-kind="quiet" data-size="small" type="button" onclick={discard}>
+							{editing ? 'Undo changes' : 'Discard'}
+						</button>
+					{/if}
 
-				{#if !sending && (editing ? editChanged : hasWords)}
-					<button class="btn" data-kind="quiet" data-size="small" type="button" onclick={discard}>
-						{editing ? 'Undo changes' : 'Discard'}
-					</button>
-				{/if}
-
-				{#if account.posting === 'no'}
-					<button
-						class="btn"
-						data-kind="primary"
-						type="button"
-						disabled={account.busy}
-						onclick={allow}
-					>
-						{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
-						{@render out()}
-					</button>
-				{:else}
-					<BusyButton
-						label={sendLabel}
-						doing={editing ? 'Saving' : checking ? 'Checking' : 'Posting'}
-						busy={sending}
-						data-kind="primary"
-						type="button"
-						disabled={!canSend}
-						onclick={send}
-					/>
-				{/if}
+					{#if account.posting === 'no'}
+						<button
+							class="btn"
+							data-kind="primary"
+							type="button"
+							disabled={account.busy}
+							onclick={allow}
+						>
+							{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
+							{@render out()}
+						</button>
+					{:else}
+						<BusyButton
+							label={sendLabel}
+							doing={editing ? 'Saving' : checking ? 'Checking' : 'Posting'}
+							busy={sending}
+							data-kind="primary"
+							type="button"
+							disabled={!canSend}
+							onclick={send}
+						/>
+					{/if}
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -873,26 +881,49 @@
 
 	.body {
 		display: grid;
-		gap: 14px;
-		padding: 18px;
+		gap: 12px;
+		padding: 16px 18px 18px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
 
+	/* The heading: whose account it is, what is being written, and the way out. */
 	.head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
+		gap: 10px;
+	}
+
+	.head-text {
+		flex: 1;
+		display: grid;
+		gap: 2px;
+		min-width: 0;
 	}
 
 	h2 {
-		font-size: 1.3rem;
+		font-size: 1.2rem;
+		line-height: 1.15;
+	}
+
+	.as {
+		overflow: hidden;
+		font-size: 0.86rem;
+		line-height: 1.2;
+		color: var(--text-tertiary);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.as.mono {
+		font-size: calc(0.82rem * var(--mono-scale));
 	}
 
 	.x {
+		flex: none;
+		align-self: start;
 		width: 40px;
-		margin: -6px -8px -6px 0;
+		margin: -4px -8px 0 0;
 		padding: 0;
 		color: var(--text-secondary);
 	}
@@ -908,45 +939,10 @@
 		gap: 6px;
 	}
 
-	.as {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-
-	.as-text {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 8px;
-		min-width: 0;
-	}
-
-	.as-name {
-		font-weight: 600;
-	}
-
-	.as-text .mono {
-		font-size: calc(0.86rem * var(--mono-scale));
-	}
-
-	/* A thread: each post under the one before, with a rule between. */
+	/* A thread: each post's box under the one before. */
 	.thread {
 		display: grid;
-		gap: 16px;
-	}
-
-	.thread > :global(* + *) {
-		padding-top: 14px;
-		border-top: 1px dashed var(--border-medium);
-	}
-
-	.add {
-		justify-self: start;
-		gap: 6px;
-		margin-top: -6px;
-		color: var(--text-secondary);
+		gap: 14px;
 	}
 
 	.note {
@@ -964,15 +960,26 @@
 		color: var(--danger);
 	}
 
-	.foot {
+	/*
+	 * One row: what adds to the post on the left, what ends it on the right.
+	 * Where both don't fit, the right side goes under, still at the right.
+	 */
+	.foot,
+	.side {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 	}
 
-	.spacer {
-		flex: 1;
+	.side.end {
+		justify-content: flex-end;
+		margin-left: auto;
+	}
+
+	.add {
+		gap: 6px;
+		color: var(--text-secondary);
 	}
 
 	.lang {
@@ -1031,12 +1038,14 @@
 		}
 
 		.body {
-			gap: 12px;
-			padding: 14px 16px 16px;
+			gap: 10px;
+			padding: 12px 14px 14px;
 		}
 
-		.foot .btn[data-kind='primary'] {
-			min-width: 96px;
+		/* As tall as the button beside it, and in type iOS doesn't zoom the page for. */
+		.lang {
+			min-height: 40px;
+			font-size: 16px;
 		}
 	}
 </style>
