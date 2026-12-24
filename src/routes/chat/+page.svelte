@@ -38,7 +38,7 @@
 	];
 </script>
 
-<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill>
+<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={7.5}>
 	{#snippet bones()}
 		<div class="chat">
 			<div class="card log">

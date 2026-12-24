@@ -54,10 +54,10 @@
 	 * channel of the room it is in.
 	 *
 	 * A room whose own things scroll in a box of their own can ask to fill the
-	 * window on a phone (`fill`). The page is then as tall as the window and
-	 * the room takes what its name, the dock and any line under the name leave,
-	 * so such a line makes the box shorter and never pushes the foot of the room
-	 * under the dock.
+	 * window on a phone (`fill`): the chat's log does, and the whiteboard. The
+	 * page is then as tall as the window and the room takes what its name, the
+	 * dock and any line under the name leave, so such a line makes the box
+	 * shorter and never pushes the foot of the room under the dock.
 	 *
 	 * A room that has just been walked into sets itself down: the rule under
 	 * its name is drawn, and its first cards come up in turn. It does this
@@ -70,7 +70,7 @@
 		title = sub?.name ?? room.name,
 		opening = null,
 		awaited,
-		fill = false,
+		fill,
 		bones: standin,
 		children
 	}: {
@@ -81,8 +81,12 @@
 		opening?: { text: string; progress?: { done: number; of: number } | null } | null;
 		/** For a room with a space of its own: with it open, how many members' things there are still on their way. */
 		awaited?: number;
-		/** On a phone, make the page exactly the window's height and give the room what is left of it. */
-		fill?: boolean;
+		/**
+		 * On a phone, make the page exactly the window's height and give the room what is left of
+		 * it. The number is the least the room can do with, in cells: in a window too short for
+		 * that, the page is taller than the window and scrolls.
+		 */
+		fill?: number;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -121,7 +125,7 @@
 	 * the page, and only the room itself or its bones. What a locked room says can be taller than
 	 * the window, and scrolls with the page.
 	 */
-	const filling = $derived(fill && display.phone && (finding !== null || door.kind === 'open'));
+	const filling = $derived(!!fill && display.phone && (finding !== null || door.kind === 'open'));
 
 	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
 
@@ -144,6 +148,7 @@
 	class="room"
 	data-arriving={arriving ? '' : undefined}
 	data-fill={filling ? '' : undefined}
+	style:--least={filling ? fill : undefined}
 	style:--room={sub ? subColor(sub) : room.color}
 	style:--on-room={sub ? subOn(sub) : room.on}
 >
@@ -556,15 +561,16 @@
 		/*
 		 * Filling the window: the page is as tall as the window and no taller, and
 		 * the room has what is left under its name and any line there, down to the
-		 * dock. On a phone held on its side that is too little, and the page is
-		 * taller than the window and scrolls.
+		 * dock. Where that is less than the room can do with (--least), as on a
+		 * small phone held on its side, the page is taller and scrolls.
 		 */
 		.room[data-fill] .paper {
 			display: flex;
 			flex-direction: column;
+			--foot: calc(var(--dock-space) + var(--dock-gap));
 			height: var(--window-h);
-			min-height: calc(var(--head) + var(--room-bar) + var(--cell) * 8 + var(--dock-space));
-			padding-bottom: calc(var(--dock-space) + var(--dock-gap));
+			min-height: calc(var(--head) + var(--room-bar) + var(--cell) * var(--least) + var(--foot));
+			padding-bottom: var(--foot);
 		}
 
 		.room[data-fill] .sheet,

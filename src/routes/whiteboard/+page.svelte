@@ -6,7 +6,7 @@
 	const room = roomById('whiteboard')!;
 </script>
 
-<RoomShell {room}>
+<RoomShell {room} fill={6}>
 	<!-- The board's shape while the rooms open: its tools in a row, and the board under them. -->
 	{#snippet bones()}
 		<div class="wait">
@@ -40,15 +40,21 @@
 		min-height: calc(var(--cell) * 8);
 	}
 
-	/* On a phone the tools are on the dock, and the board has the room they left. */
+	/* On a phone the tools are on the dock, and the board has the rest of the window, down to it (RoomShell's `fill`). */
 	@media (max-width: 760px) {
+		.wait {
+			flex: 1;
+			grid-template-rows: minmax(0, 1fr);
+			min-height: 0;
+		}
+
 		.tools {
 			display: none;
 		}
 
 		.board {
-			--bone-h: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
-			min-height: calc(var(--cell) * 6);
+			--bone-h: 100%;
+			min-height: 0;
 		}
 	}
 </style>
