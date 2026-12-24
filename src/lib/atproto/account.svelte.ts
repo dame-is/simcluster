@@ -35,6 +35,8 @@ import { KeptSignIn } from './kept-sign-in.ts';
 import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
+	COLIBRI,
+	COLIBRI_SCOPES,
 	DECLARE_SCOPES,
 	FILE_SCOPES,
 	FOLLOW_SCOPES,
@@ -56,6 +58,7 @@ import {
 import {
 	coversSignIn,
 	grantsAnnouncing,
+	grantsColibri,
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
@@ -116,6 +119,7 @@ const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_SCORES = 'simcluster:asking-scores';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
+const ASKING_COLIBRI = 'simcluster:asking-colibri';
 
 const ASKING_GROUP = 'simcluster:asking-group';
 
@@ -164,7 +168,8 @@ type More =
 	| 'mutes'
 	| 'labels'
 	| 'scores'
-	| 'photos';
+	| 'photos'
+	| 'colibri';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -177,7 +182,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
 	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
 	scores: { key: ASKING_SCORES, scopes: SCORE_SCOPES },
-	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
+	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES },
+	colibri: { key: ASKING_COLIBRI, scopes: COLIBRI_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -192,7 +198,8 @@ const NOT_ASKED: Asked = {
 	mutes: false,
 	labels: false,
 	scores: false,
-	photos: false
+	photos: false,
+	colibri: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -310,6 +317,8 @@ class Account {
 	readingLabelPrefs = $state<Posting>('unknown');
 	readingScores = $state<Posting>('unknown');
 	photos = $state<Posting>('unknown');
+	/** The channel of Colibri's in the Chat room, on a build that shows one. */
+	colibri = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -611,6 +620,7 @@ class Account {
 		this.readingLabelPrefs = 'unknown';
 		this.readingScores = 'unknown';
 		this.photos = 'unknown';
+		this.colibri = 'unknown';
 	}
 
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
@@ -646,6 +656,7 @@ class Account {
 				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
 				this.readingScores = allowed(grantsReadingScores(info.scope), asked.scores);
 				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
+				this.colibri = allowed(grantsColibri(info.scope, COLIBRI), asked.colibri);
 			},
 			() => {}
 		);
@@ -898,7 +909,8 @@ class Account {
 			mutes: this.readingMutes,
 			labels: this.readingLabelPrefs,
 			scores: this.readingScores,
-			photos: this.photos
+			photos: this.photos,
+			colibri: this.colibri
 		}[more];
 		return state === 'yes';
 	}
@@ -929,6 +941,10 @@ class Account {
 
 	allowPhotos() {
 		return this.#allow('photos');
+	}
+
+	allowColibri() {
+		return this.#allow('colibri');
 	}
 
 	/**

@@ -15,6 +15,7 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { colibri } from '#lib/colibri/colibri.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
@@ -195,7 +196,7 @@
 	$effect(() => {
 		const asked = group.isMember || access().kind === 'checking';
 		const session = asked ? account.session : null;
-		const spaces = [store.shared, redthat.space, photos.space];
+		const spaces = [store.shared, redthat.space, photos.space, colibri.space];
 		const writers = spaces.flatMap((space) => (space ? [...space.writers, ...space.expected] : []));
 		const mutes = group.isMember && settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
@@ -220,13 +221,16 @@
 			rainshare.keep(session, member);
 			redthat.keep(session, member && !redthatShut);
 			photos.keep(session, member && !photosShut);
+			colibri.keep(session, member);
 		});
 	});
 
 	// While what is showing is from the last visit, and what has changed since is still
 	// being read, the mark waits: nothing else says so.
 	const catchingUp = $derived(
-		[store.shared, redthat.space, photos.space, rainshare.space].some((one) => one?.catchingUp)
+		[store.shared, redthat.space, photos.space, rainshare.space, colibri.space].some(
+			(one) => one?.catchingUp
+		)
 	);
 	$effect(() => {
 		if (catchingUp) return busy.hold();

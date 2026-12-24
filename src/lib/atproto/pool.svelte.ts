@@ -257,11 +257,16 @@ export abstract class Pool {
 		}
 	};
 
+	/** How long to wait between looks while nothing is wrong. A space someone is talking in looks more often. */
+	protected every(): number {
+		return EVERY_MS;
+	}
+
 	#schedule(ms?: number) {
 		clearTimeout(this.#timer);
 		if (this.closed || document.visibilityState === 'hidden') return;
 		const wait =
-			ms ?? (this.#failures ? Math.min(BACKOFF_MS, EVERY_MS * 2 ** this.#failures) : EVERY_MS);
+			ms ?? (this.#failures ? Math.min(BACKOFF_MS, EVERY_MS * 2 ** this.#failures) : this.every());
 		this.#timer = setTimeout(() => void this.#sync(), wait);
 	}
 

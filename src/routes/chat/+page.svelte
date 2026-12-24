@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { COLIBRI } from '#lib/atproto/config.ts';
+	import { COLIBRI_ID } from '#lib/colibri/address.ts';
+	import ColibriChannel from '#lib/colibri/ColibriChannel.svelte';
 	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { roomById } from '#lib/rooms.ts';
@@ -23,10 +26,15 @@
 	 *
 	 * The channel open is in the address (`?channel=polls`), so it can be
 	 * linked to: notifications and the back room link to a line's channel.
+	 *
+	 * A build can be given a channel of Colibri's to show beside them, which
+	 * is being tried out (src/lib/colibri/ColibriChannel.svelte).
 	 */
 
 	const room = roomById('chat')!;
 	const channel = $derived(channelInSearch(page.url.searchParams));
+	const onColibri = $derived(!!COLIBRI && page.url.searchParams.get('channel') === COLIBRI_ID);
+	const current = $derived(onColibri ? COLIBRI_ID : channel);
 	const other = $derived(channel === MAIN ? null : roomOf(channel));
 	const here = $derived(presence.in('chat'));
 	const there = $derived(other ? presence.in(other.id).length : 0);
@@ -41,8 +49,12 @@
 	];
 </script>
 
-<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={6}>
-	{#snippet beside()}<ChannelPicker current={channel} />{/snippet}
+<RoomShell
+	{room}
+	title={onColibri ? `Colibri · ${room.name}` : other ? `${other.name} · ${room.name}` : room.name}
+	fill={6}
+>
+	{#snippet beside()}<ChannelPicker {current} />{/snippet}
 
 	{#snippet bones()}
 		<div class="chat">
@@ -71,13 +83,21 @@
 
 	<div class="chat">
 		<div class="card log">
-			{#key channel}
-				<Channel {channel} place="chat" head={other && !display.phone ? channelHead : undefined} />
-			{/key}
+			{#if onColibri}
+				<ColibriChannel />
+			{:else}
+				{#key channel}
+					<Channel
+						{channel}
+						place="chat"
+						head={other && !display.phone ? channelHead : undefined}
+					/>
+				{/key}
+			{/if}
 		</div>
 
 		<div class="list">
-			<ChannelList current={channel} />
+			<ChannelList {current} />
 		</div>
 
 		<aside class="who" aria-label="Here now">

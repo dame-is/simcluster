@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { COLIBRI } from '#lib/atproto/config.ts';
+	import { COLIBRI_ID } from '#lib/colibri/address.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -17,12 +19,16 @@
 	 * room at its foot. On its corner is how many lines are new in the other
 	 * channels, which the list says one by one.
 	 *
+	 * In a channel of Colibri's (src/lib/colibri) it says Colibri, and the way
+	 * at the foot goes there.
+	 *
 	 * A wide window has the list beside the log instead (src/routes/chat).
 	 */
-	let { current }: { current: ChannelId } = $props();
+	let { current }: { current: ChannelId | typeof COLIBRI_ID } = $props();
 
 	const id = $props.id();
-	const room = $derived(roomOf(current));
+	const colibri = $derived(current === COLIBRI_ID);
+	const room = $derived(roomOf(current === COLIBRI_ID ? MAIN : current));
 	const other = $derived(current !== MAIN);
 	const fresh = $derived(
 		CHANNELS.reduce((sum, channel) => sum + (channel === current ? 0 : talk.unseen(channel)), 0)
@@ -41,9 +47,9 @@
 	style:--on-room={room.on}
 >
 	{#if other}
-		<i class="swatch" aria-hidden="true"></i>
+		<i class="swatch" data-hollow={colibri || undefined} aria-hidden="true"></i>
 		<span class="sr-only">Channel: </span>
-		<span class="name">{room.short ?? room.name}</span>
+		<span class="name">{colibri ? 'Colibri' : (room.short ?? room.name)}</span>
 		<span class="sr-only">. Choose another</span>
 	{:else}
 		<span class="name">Channels</span>
@@ -65,7 +71,13 @@
 	<div class="scroll" {@attach fades}>
 		<ChannelList {current} onpick={hide} />
 	</div>
-	{#if other}
+	{#if colibri}
+		<div class="foot">
+			<a class="go" href={COLIBRI?.page} target="_blank" rel="noopener noreferrer" onclick={hide}>
+				Open it on Colibri
+			</a>
+		</div>
+	{:else if other}
 		<div class="foot">
 			<a class="go" href={resolve(room.path)} onclick={hide}>
 				Go to {room.name}
@@ -103,6 +115,11 @@
 		height: 12px;
 		background: var(--room);
 		border-radius: min(3px, var(--radius-control));
+	}
+
+	.swatch[data-hollow] {
+		background: none;
+		border: 2px solid var(--room);
 	}
 
 	.name {

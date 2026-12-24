@@ -27,6 +27,11 @@ import {
 	TANGLED_WRITE,
 	WHOLE_METHOD
 } from './config.ts';
+import {
+	CHANNEL_TYPE,
+	COLLECTIONS as COLIBRI_RECORDS,
+	type ColibriChannel
+} from '#lib/colibri/address.ts';
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 
 const POST = 'app.bsky.feed.post';
@@ -205,6 +210,19 @@ export const grantsPhotos = (granted: string | null | undefined) =>
 		Object.values(GRAIN.collections),
 		['read', 'create', 'delete']
 	) && grantsBlob(granted, 'image/jpeg');
+
+/** Whether a sign-in may read a channel of Colibri's, write and react in it, and take back what it wrote. */
+export const grantsColibri = (
+	granted: string | null | undefined,
+	channel: Pick<ColibriChannel, 'community' | 'key'> | null
+) =>
+	!!channel &&
+	grantsSpace(
+		granted,
+		{ type: CHANNEL_TYPE, authority: channel.community, skey: channel.key },
+		Object.values(COLIBRI_RECORDS),
+		['read', 'create', 'delete']
+	);
 
 /**
  * Whether `asked`, the space-separated scopes a sign-in asked for, takes in

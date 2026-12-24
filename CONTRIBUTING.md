@@ -72,6 +72,7 @@ src/
                         a line, the pictures that go with one, links and @mentions in what people write, emoji
                         reactions and their picker, calls (@@handle), links to places on the site and the # list
                         that writes them, and pins
+    colibri/            one channel of a Colibri Space in the Chat room, being tried out (docs/colibri.md)
     moderation/         the "…" menu on what members write, the report form, the back room's queue
     map/                the graph explorer
     directory/          the list built from the graph, the summary and small map at its top, the cards

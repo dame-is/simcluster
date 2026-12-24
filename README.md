@@ -76,6 +76,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - Rooms: [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Tangled](docs/tangled.md)
 - [Crossings](docs/crossings.md): the game played across the Map
 - [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), [messages on Bluesky](docs/messages.md), and [share cards](docs/share-cards.md)
+- [A channel from Colibri](docs/colibri.md) in the Chat room, being tried out
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)
 
 ## Contributing

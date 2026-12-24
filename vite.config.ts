@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { readChannel } from './src/lib/colibri/address.ts';
 
 /**
  * The address the site is served from, decided when it is built. Signing in
@@ -65,6 +66,25 @@ function pushKey(): string | null {
 	return key;
 }
 
+/**
+ * A channel of Colibri's for the Chat room to show beside its own
+ * (docs/colibri.md), as its page's address on colibri.social or its own in
+ * atproto. It is being tried out, so with none, as on the live site, nothing
+ * of it shows and no sign-in asks for it. An address that isn't a text
+ * channel's stops the build, so a mistake in it isn't taken for none.
+ */
+function colibriChannel(): string | null {
+	const named = process.env.PUBLIC_COLIBRI_CHANNEL?.trim();
+	if (!named) return null;
+	const channel = readChannel(named);
+	if (!channel) {
+		throw new Error(
+			'PUBLIC_COLIBRI_CHANNEL is not a Colibri text channel. Open the channel on colibri.social and give the address of that page.'
+		);
+	}
+	return channel.space;
+}
+
 /** The role an old-style Supabase key (a JWT) carries, if it is one. */
 function jwtRole(key: string): string | null {
 	const part = key.split('.')[1];
@@ -91,7 +111,8 @@ export default defineConfig({
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
 		__SUPABASE__: JSON.stringify(supabase()),
 		__PUSH_KEY__: JSON.stringify(pushKey()),
-		__ANALYTICS__: JSON.stringify(analytics())
+		__ANALYTICS__: JSON.stringify(analytics()),
+		__COLIBRI_CHANNEL__: JSON.stringify(colibriChannel())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },

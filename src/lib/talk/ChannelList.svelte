@@ -4,11 +4,14 @@
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { COLIBRI } from '#lib/atproto/config.ts';
+	import { COLIBRI_HREF, COLIBRI_ID } from '#lib/colibri/address.ts';
+	import { colibri } from '#lib/colibri/colibri.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
-	import { CHANNELS, channelHref, roomOf, type ChannelId } from './channels.ts';
+	import { CHANNELS, channelHref, MAIN, roomOf, type ChannelId } from './channels.ts';
 	import { talk } from './channels.svelte.ts';
 
 	/**
@@ -18,12 +21,15 @@
 	 * a phone it is in two columns, in what the room's name opens
 	 * (./ChannelPicker.svelte). While the rooms open, `bones` stands in for the
 	 * list beside the log.
+	 *
+	 * On a build that shows a channel of Colibri's (src/lib/colibri), it comes
+	 * last, with a hollow mark, since it is no room's.
 	 */
 	let {
 		current,
 		onpick
 	}: {
-		current: ChannelId;
+		current: ChannelId | typeof COLIBRI_ID;
 		/** A channel was pressed: for whatever the list is open in to be put away. */
 		onpick?: () => void;
 	} = $props();
@@ -96,6 +102,22 @@
 				</a>
 			</li>
 		{/each}
+		{#if COLIBRI}
+			<li>
+				<a
+					class="channel"
+					href={resolve(COLIBRI_HREF)}
+					aria-current={current === COLIBRI_ID ? 'page' : undefined}
+					data-sveltekit-reset="false"
+					onclick={onpick}
+					style:--room={roomOf(MAIN).color}
+				>
+					<i class="swatch" data-hollow aria-hidden="true"></i>
+					<span class="name">{colibri.space?.talk.name ?? 'Colibri'}</span>
+					{#if colibri.space?.talk.name}<span class="small muted">Colibri</span>{/if}
+				</a>
+			</li>
+		{/if}
 	</ul>
 </nav>
 
@@ -152,6 +174,11 @@
 		height: 12px;
 		background: var(--room);
 		border-radius: min(3px, var(--radius-control));
+	}
+
+	.swatch[data-hollow] {
+		background: none;
+		border: 2px solid var(--room);
 	}
 
 	.mark {

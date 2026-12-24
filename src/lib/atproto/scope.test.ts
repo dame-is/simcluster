@@ -5,6 +5,8 @@ import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
 	ANNOUNCEMENT,
+	COLIBRI_SCOPES,
+	colibriScopes,
 	DECLARATION,
 	DECLARE_SCOPES,
 	FILE_SCOPES,
@@ -30,11 +32,13 @@ import {
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE
 } from './config.ts';
+import { readChannel } from '#lib/colibri/address.ts';
 import {
 	asksFor,
 	coversSignIn,
 	grants,
 	grantsAnnouncing,
+	grantsColibri,
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
@@ -491,6 +495,36 @@ describe('grantsPhotos', () => {
 		expect(grantsPhotos(BY_NAME)).toBe(false);
 		expect(grantsPhotos('atproto transition:generic')).toBe(false);
 		expect(grantsPhotos(`atproto ${GROUP_SPACES}`)).toBe(false);
+	});
+});
+
+describe('a channel of Colibri’s', () => {
+	const at = (did: string, key: string) =>
+		readChannel(`at:space/${did}/social.colibri.beta.channel.text/${key}`)!;
+	const test = at('did:plc:test', '3mchannel');
+	const asked = ['atproto', ...colibriScopes(test)].join(' ');
+
+	it('is asked for by itself, and nothing else of the account’s', () => {
+		expect(colibriScopes(test)).toEqual([
+			'space:social.colibri.beta.channel.text?authority=did:plc:test&skey=3mchannel&collection=*'
+		]);
+		expect(grantsColibri(asked, test)).toBe(true);
+		expect(grantsColibri(asked, at('did:plc:test', '3mother'))).toBe(false);
+		expect(grantsColibri(asked, at('did:plc:else', '3mchannel'))).toBe(false);
+	});
+
+	it('is in what signing in asks for already, when it is the group’s', () => {
+		const own = at(GROUP.did, '3mchannel');
+		expect(colibriScopes(own)).toEqual([GROUP_SPACES]);
+		expect(grantsColibri(SCOPE, own)).toBe(true);
+		expect(grantsColibri(SCOPE, test)).toBe(false);
+	});
+
+	it('is asked of nobody on a build that has none', () => {
+		expect(COLIBRI_SCOPES).toEqual([]);
+		expect(colibriScopes(null)).toEqual([]);
+		expect(grantsColibri(SCOPE, null)).toBe(false);
+		expect(ALL_SCOPE).not.toContain('colibri');
 	});
 });
 

@@ -18,6 +18,9 @@ declare global {
 
 	/** Whether the site counts its page views with Vercel Web Analytics: built on Vercel. */
 	const __ANALYTICS__: boolean;
+
+	/** The channel of Colibri's the Chat room shows, by its address in atproto, or null for none. */
+	const __COLIBRI_CHANNEL__: string | null;
 }
 
 export {};

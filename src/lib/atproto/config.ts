@@ -4,6 +4,7 @@
  * Everything here is public, and the same for every visitor.
  */
 
+import { CHANNEL_TYPE, readChannel, type ColibriChannel } from '#lib/colibri/address.ts';
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 import { ROOMS } from '#lib/rooms.ts';
 
@@ -132,6 +133,17 @@ export const GRAIN = {
 	/** Grain's own page for the group, where its galleries show to members signed in there. */
 	page: `https://grain.social/profile/${GROUP.handle}`
 } as const;
+
+/**
+ * A channel of Colibri's (https://colibri.social) for the Chat room to show
+ * beside its own, on a build that was given one (PUBLIC_COLIBRI_CHANNEL,
+ * vite.config.ts); null on any other, the live site's included. It is being
+ * tried out (docs/colibri.md). The channel need not be the group's: a test
+ * one belongs to whichever account its Colibri Space is.
+ */
+export const COLIBRI: ColibriChannel | null = readChannel(
+	typeof __COLIBRI_CHANNEL__ === 'undefined' ? null : __COLIBRI_CHANNEL__
+);
 
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
@@ -490,6 +502,25 @@ export const FILE_SCOPES: string[] = [
 export const PHOTO_SCOPES: string[] = [GROUP_SPACES, 'blob:image/*'];
 
 /**
+ * Reading and writing in one channel of Colibri's: everything in its space,
+ * and nothing in the account's other channels. A channel of the group's own
+ * account is in GROUP_SPACES already.
+ */
+export const colibriScopes = (channel: ColibriChannel | null): string[] =>
+	!channel
+		? []
+		: channel.community === GROUP.did
+			? [GROUP_SPACES]
+			: [`space:${CHANNEL_TYPE}?authority=${channel.community}&skey=${channel.key}&collection=*`];
+
+/**
+ * The channel of Colibri's in the Chat room (COLIBRI), asked for the first
+ * time someone opens it. Empty on a build that has none, so no sign-in there
+ * asks for it or could.
+ */
+export const COLIBRI_SCOPES = colibriScopes(COLIBRI);
+
+/**
  * Everything the site may ask for, as its client metadata declares it: a
  * server refuses a sign-in that asks for anything not named there.
  */
@@ -504,7 +535,8 @@ export const ALL_SCOPE = [
 		...OPTOUT_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-		...PHOTO_SCOPES
+		...PHOTO_SCOPES,
+		...COLIBRI_SCOPES
 	])
 ].join(' ');
 
