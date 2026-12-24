@@ -13,6 +13,7 @@ import {
 	midiOf,
 	MODULES,
 	nameOf,
+	OFFERED,
 	played,
 	resized,
 	stepSeconds,
@@ -37,6 +38,25 @@ function full(): Tape {
 	});
 	return tape;
 }
+
+describe('what the board offers', () => {
+	it('offers every module but a voice, whose take is not saved with the tape', () => {
+		expect(OFFERED.map((module) => module.id)).toEqual([
+			'drums',
+			'synth',
+			'bass',
+			'strings',
+			'theremin',
+			'pads'
+		]);
+	});
+
+	it('still knows a voice, so a tape that has one keeps it', () => {
+		expect(MODULES.some((module) => module.kind === 'voice')).toBe(true);
+		const tape = { ...blank('tape1', NOW), tracks: [trackOf('voice', blank('tape1', NOW), 't0')] };
+		expect(tapeFrom(tape, NOW)?.tracks.map((track) => track.kind)).toEqual(['voice']);
+	});
+});
 
 describe('time', () => {
 	it('counts sixteen steps to a bar and four to a beat', () => {

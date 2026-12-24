@@ -1,9 +1,10 @@
 <!--
   The music board in the Create room: a tape deck at the head, and under it a rack
   of modules, one for each track of the tape. A module is a drum machine, a
-  synth, strings, a theremin, pads or a voice, and folds down to a strip
-  that still shows what it plays. Everything on it is the room's ink and the
-  palette's four, on the room's paper.
+  synth, strings, a theremin or pads (or a voice, on a tape that already has
+  one: the board no longer offers it), and folds down to a strip that still
+  shows what it plays. Everything on it is the room's ink and the palette's
+  four, on the room's paper.
 
   This component lays the board out and owns what belongs to it alone: the
   keys on the computer's keyboard, the sheet for sharing a tape, the card
