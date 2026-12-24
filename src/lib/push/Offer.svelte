@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -12,7 +13,7 @@
 	import { summons } from '#lib/talk/summons.svelte.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
-	import { defaultKinds } from './config.ts';
+	import { defaultKinds, type Offered } from './config.ts';
 	import { offer } from './offer.svelte.ts';
 	import type { Way } from './offer.ts';
 	import { push } from './push.svelte.ts';
@@ -20,7 +21,8 @@
 	/**
 	 * The card that offers a member notifications, once: what they would be
 	 * told of, ticked already, how it reaches them (a Bluesky DM, this device, or
-	 * both), one button to turn it on and one to say no.
+	 * both), one button to turn it on and one to say no. An admin or moderator can
+	 * tick reports from members as well, which nobody has without ticking them.
 	 * ./offer.svelte.ts has when, and does it. Everything finer is under
 	 * Settings. For someone who joined before there were any, it says they are new.
 	 *
@@ -33,16 +35,23 @@
 	 */
 
 	const uid = $props.id();
-	const usual = defaultKinds(true);
-	const NAMES: Record<(typeof usual)[number], string> = {
+	/** An admin or moderator has a tick for reports too, and it is theirs to make: it starts empty. */
+	const offered = $derived<Offered[]>([
+		'mentions',
+		'announcements',
+		'digest:weekly',
+		...(moderation.powers.read ? (['reports'] as const) : [])
+	]);
+	const NAMES: Record<Offered, string> = {
 		mentions: 'Mentions',
+		reports: 'Reports from members',
 		announcements: 'Announcements',
 		'digest:weekly': 'A weekly digest of what you missed'
 	};
 	const WAYS: Record<Way, string> = { bluesky: 'Bluesky DM', device: 'This device' };
 
 	let dialog = $state<HTMLDialogElement>();
-	let ticked = $state([...usual]);
+	let ticked = $state<Offered[]>(defaultKinds(true));
 	let picked = $state<Way[]>(['bluesky']);
 
 	const messages = $derived(offer.messages);
@@ -131,7 +140,7 @@
 			<p>For when you’re not on the site.</p>
 			<fieldset disabled={busy}>
 				<legend class="sr-only">What to be told of</legend>
-				{#each usual as kind (kind)}
+				{#each offered as kind (kind)}
 					<label>
 						<input type="checkbox" value={kind} bind:group={ticked} />
 						<span>{NAMES[kind]}</span>

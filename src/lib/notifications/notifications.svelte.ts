@@ -10,6 +10,8 @@
  *   read (./group.ts).
  * - What happened while a member was away is one, for a member who chose
  *   to have it here rather than as a card (src/lib/away).
+ * - Reports waiting in the back room are one, for a moderator who is signed
+ *   in as the group (src/lib/moderation/waiting.svelte.ts).
  *
  * What is new is what is dated after the last time the list was looked at
  * (./seen.svelte.ts). An announcement someone signed in has dismissed
@@ -22,11 +24,14 @@ import { awayNote, due, summaryOf } from '#lib/away/away.ts';
 import { away } from '#lib/away/away.svelte.ts';
 import { vouched } from '#lib/away/vouched.svelte.ts';
 import { ANNOUNCEMENT, ANNOUNCERS } from '#lib/atproto/config.ts';
+import { moderation } from '#lib/atproto/moderation.svelte.ts';
 import { nameOf } from '#lib/atproto/names.svelte.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, own, refusalOf, remote } from '#lib/atproto/xrpc.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
+import { waitingNote } from '#lib/moderation/waiting.ts';
+import { waitingReports } from '#lib/moderation/waiting.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
 import { profiles, shown, thumb, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
@@ -120,6 +125,8 @@ class Notifications {
 				if (note) lists.push([note]);
 			}
 		}
+		const reports = waitingNote(waitingReports.list);
+		if (reports) lists.push([reports]);
 		return together(...lists);
 	});
 
@@ -162,6 +169,11 @@ class Notifications {
 		document.addEventListener('visibilitychange', this.#wake);
 		void this.#announce();
 		$effect.root(() => {
+			// The queue of reports, for whoever may read it as the group.
+			$effect(() => {
+				const session = moderation.powers.read ? account.groupSession : null;
+				untrack(() => waitingReports.keep(session));
+			});
 			// The list moves on while it is being looked at, which one in a tab out of view isn't.
 			$effect(() => {
 				if (this.#watching > 0 && looked.visible && this.notes.length)

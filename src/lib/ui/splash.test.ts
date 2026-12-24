@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { LEFT } from '#lib/update/version.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { LEFT, mayTry, readLeft } from '#lib/update/version.ts';
 
 /*
  * The script under the splash in src/app.html, run with stand-ins for the
- * browser: how far the bar has got as a page's files arrive, and what the
- * splash says when it is a new version that is loading. The drawing has its
- * own tests, in ./logo.test.ts.
+ * browser: how far the bar has got as a page's files arrive, what the splash
+ * says when it is a new version that is loading, and what happens when the
+ * page is an old one whose files are gone. The drawing has its own tests, in
+ * ./logo.test.ts.
  */
 
 const shell = readFileSync('src/app.html', 'utf8');
@@ -91,5 +92,86 @@ describe('the words', () => {
 		const plain = splash(['a.js']);
 		expect(plain.node.dataset.new).toBeUndefined();
 		expect(plain.span.textContent).toBe('simcluster.net is loading');
+	});
+});
+
+describe('a file that fails', () => {
+	/** The page as it is in src/app.html, before the build has written its version in. */
+	const THIS = '%sveltekit.version%';
+	const NOW = Date.parse('2026-12-24T01:00:00Z');
+
+	/**
+	 * Has one of the page's files fail, on a server whose newest version is
+	 * `newest` (or that can't be reached), and says how often the page was
+	 * loaded again and what was left in the tab.
+	 */
+	async function fails(
+		newest: string | Error,
+		{ note = null as string | null, started = false, how = 'error', keeps = true } = {}
+	) {
+		const heard: Record<string, () => void> = {};
+		const node = { isConnected: true, dataset: {}, querySelector: () => ({}) };
+		const reload = vi.fn();
+		const ask = vi.fn(async (_path: string, _init: RequestInit) => {
+			if (newest instanceof Error) throw newest;
+			if (started) node.isConnected = false;
+			return { json: async () => ({ version: newest }) };
+		});
+		let left = note;
+		const names = ['document', 'sessionStorage', 'addEventListener', 'fetch', 'location', 'Date'];
+		new Function(...names, script)(
+			{ getElementById: () => node, querySelectorAll: () => [] },
+			{
+				getItem: () => left,
+				setItem: (key: string, value: string) => {
+					if (!keeps || key !== LEFT) throw new Error();
+					left = value;
+				}
+			},
+			(type: string, listener: () => void) => (heard[type] = listener),
+			ask,
+			{ reload },
+			{ now: () => NOW }
+		);
+		// One missing file seldom comes alone.
+		heard[how]();
+		heard[how]();
+		await new Promise((done) => setTimeout(done));
+		return { loads: reload.mock.calls.length, left, ask };
+	}
+
+	it.each(['error', 'unhandledrejection'])(
+		'loads the page again, once, when there is a newer version (%s)',
+		async (how) => {
+			const { loads, left, ask } = await fails('newer', { how });
+			expect(loads).toBe(1);
+			expect(ask).toHaveBeenCalledExactlyOnceWith('/_app/version.json', { cache: 'no-store' });
+			// What it leaves is read by the page that comes, and by this one if it comes again.
+			expect(readLeft(left)).toMatchObject({ version: THIS, at: NOW });
+			expect(mayTry(readLeft(left), THIS, NOW + 1)).toBe(false);
+		}
+	);
+
+	it('leaves the page where it is when it is the newest, or there is no saying', async () => {
+		expect((await fails(THIS)).loads).toBe(0);
+		expect((await fails(new Error('offline'))).loads).toBe(0);
+	});
+
+	it('leaves a page that has started in the meantime', async () => {
+		expect((await fails('newer', { started: true })).loads).toBe(0);
+	});
+
+	it.each([
+		['one minute ago', 60_000, THIS],
+		['eleven minutes ago', 11 * 60_000, THIS],
+		['one minute ago, from another version', 60_000, 'older']
+	])('tries again only as src/lib/update would: %s', async (_, ago, version) => {
+		const note = JSON.stringify({ version, at: NOW - ago });
+		const may = mayTry(readLeft(note), THIS, NOW);
+		expect((await fails('newer', { note })).loads).toBe(may ? 1 : 0);
+	});
+
+	it('doesn’t load by itself where the tab can’t keep that it has', async () => {
+		expect((await fails('newer', { keeps: false })).loads).toBe(0);
 	});
 });

@@ -174,6 +174,18 @@ export function grantsSpace(
 	return false;
 }
 
+/**
+ * Whether a sign-in as the group was given anything in the group's spaces of
+ * this type, for telling one from before the site asked for that. It asks
+ * no more than that, since each host may write what it grants its own way:
+ * what this lets through, the host can still refuse.
+ */
+export const reachesSpace = (granted: string | null | undefined, type: string): boolean =>
+	(granted ?? '').split(/\s+/).some((scope) => {
+		const { resource, positional } = parse(scope);
+		return resource === 'space' && (positional === type || positional === '*');
+	});
+
 /** Whether `granted` lets a sign-in upload files of type `mime` (image/jpeg, say). */
 function grantsBlob(granted: string | null | undefined, mime: string): boolean {
 	const kind = `${mime.split('/')[0]}/*`;

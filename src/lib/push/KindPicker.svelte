@@ -16,7 +16,8 @@
 
 	/**
 	 * What someone is told of, a tick each: about them, for everyone, and
-	 * everything in a room. And how often they have a digest. Settings draws
+	 * everything in a room, with reports from members for whoever may read
+	 * those. And how often they have a digest. Settings draws
 	 * one for notifications on this device (./PushSettings.svelte) and one for
 	 * Bluesky messages (src/lib/dm/MessageSettings.svelte).
 	 */
@@ -26,12 +27,22 @@
 		/** Whether Bluesky's own notifications can be chosen: not by Bluesky message. */
 		bluesky?: boolean;
 		member: boolean;
+		/** Whether they may read what members report: an admin or moderator. */
+		moderator?: boolean;
 		/** Whether what is about one person can be chosen, which needs them signed in. */
 		signedIn: boolean;
 		busy: boolean;
 		choose: (kinds: Kind[]) => Promise<unknown>;
 	};
-	let { kinds, bluesky = false, member, signedIn, busy, choose }: Props = $props();
+	let {
+		kinds,
+		bluesky = false,
+		member,
+		moderator = false,
+		signedIn,
+		busy,
+		choose
+	}: Props = $props();
 
 	const uid = $props.id();
 	const on = $derived(new Set<Kind>(spread(kinds)));
@@ -50,6 +61,7 @@
 		mentions: 'Mentions and calls to the chat',
 		replies: 'Replies to you',
 		comments: 'Comments on your polls',
+		reports: 'Reports from members',
 		bluesky: 'Bluesky: replies, mentions, quotes and follows from the cluster',
 		announcements: 'Announcements'
 	};
@@ -83,6 +95,12 @@
 		<fieldset>
 			<legend class="small muted">About you{signedIn ? '' : ' (sign in to choose)'}</legend>
 			{#each about as kind (kind)}{@render tick(kind, NAMES[kind]!)}{/each}
+		</fieldset>
+	{/if}
+	{#if moderator}
+		<fieldset>
+			<legend class="small muted">For the group’s admins and moderators</legend>
+			{@render tick('reports', NAMES.reports!)}
 		</fieldset>
 	{/if}
 	<fieldset>

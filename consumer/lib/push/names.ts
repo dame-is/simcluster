@@ -25,11 +25,27 @@ export const RELAY_REASONS = [
 	'reply',
 	'thread-reply',
 	'answer-reply',
-	'comment'
+	'comment',
+	'report'
 ] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
 export const RELAY_ROOMS = ['chat', 'forum', 'polls', 'icebreakers'] as const;
 export type RelayRoom = (typeof RELAY_ROOMS)[number];
+
+/** Where something reported can be. `backroom` stands for anywhere else. */
+export const REPORT_ROOMS = [
+	'chat',
+	'polls',
+	'icebreakers',
+	'whiteboard',
+	'arcade',
+	'photos',
+	'rainshare',
+	'redthat',
+	'forum',
+	'backroom'
+] as const;
+export type ReportRoom = (typeof REPORT_ROOMS)[number];
 
 /** The rooms someone can ask to be told of everything in. */
 export const NEWS_ROOMS = [
@@ -46,13 +62,14 @@ export type NewsRoom = (typeof NEWS_ROOMS)[number];
 /**
  * What someone can ask for, on a device or by Bluesky message (the site's
  * copy says what each is). The database's list is notice_kinds() in
- * consumer/sql/007_notice_kinds.sql.
+ * consumer/sql/008_reports.sql.
  */
 export const NOTICE_KINDS = [
 	'rooms',
 	'mentions',
 	'replies',
 	'comments',
+	'reports',
 	'announcements',
 	...NEWS_ROOMS.map((room) => `room:${room}` as const),
 	'digest:daily',
@@ -66,12 +83,17 @@ const ABOUT: Record<RelayReason, NoticeKind> = {
 	reply: 'replies',
 	'thread-reply': 'replies',
 	'answer-reply': 'replies',
-	comment: 'comments'
+	comment: 'comments',
+	report: 'reports'
 };
 
-/** Whether something about someone is one of the kinds they asked for: notice_wanted() in the database. */
+/**
+ * Whether what they would be told of is one of the kinds they asked for:
+ * notice_wanted() in the database. `rooms` is everything about them, which a
+ * report isn't.
+ */
 export const wanted = (kinds: readonly string[], why: string): boolean =>
-	kinds.includes('rooms') || kinds.includes(ABOUT[why as RelayReason]);
+	kinds.includes(ABOUT[why as RelayReason]) || (why !== 'report' && kinds.includes('rooms'));
 
 /** How often someone with these kinds has a digest: digest_every() in the database. */
 export const digestEvery = (kinds: readonly string[]): 'day' | 'week' | null =>

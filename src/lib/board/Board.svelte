@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { flushSync, onMount, untrack } from 'svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { NOTE_TEXT, store } from '#lib/data/store.svelte.ts';
 	import type { Ink, Note, NoteColor } from '#lib/data/types.ts';
 	import { unsent, type NoteDraft } from '#lib/forum/unsent.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { CELL } from '#lib/rooms.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
@@ -13,6 +15,7 @@
 		BOARD,
 		clampView,
 		contentBox,
+		drawingAt,
 		frameBox,
 		INKS,
 		keepLine,
@@ -48,6 +51,9 @@
 	 * One finger or the mouse draws, erases or puts a note up, depending on
 	 * the tool; two fingers move and zoom. Scrolling moves the board, and
 	 * pinching or Ctrl and scrolling zooms it, as in other drawing tools.
+	 *
+	 * With the Move tool, a press on what someone else put up says whose it is
+	 * and has the "…" to report it (src/lib/moderation/ModMenu.svelte).
 	 */
 
 	type Mode = 'move' | Tool | 'note';
@@ -287,8 +293,8 @@
 		| { kind: 'draw'; id: number; tool: Tool; color: Ink; width: number; points: Pt[] }
 		| { kind: 'pan'; id: number; from: Pt; start: View }
 		| { kind: 'pinch'; a: number; b: number; mid: Pt; span: number; start: View }
-		/** Down in move or note mode: a tap, or the start of a pan or of moving a note. */
-		| { kind: 'press'; id: number; at: Pt; note: Note | null }
+		/** Down in move or note mode: a tap, or the start of a pan or of moving a note, if it is on one of theirs. */
+		| { kind: 'press'; id: number; at: Pt; note: Note | null; other: Note | null }
 		| { kind: 'drag'; id: number; note: Note; grab: Pt }
 		/** Fingers still down after a pinch: nothing happens until they are all up. */
 		| { kind: 'done' };
@@ -346,7 +352,14 @@
 		} else {
 			const el = (e.target as Element).closest<HTMLElement>('[data-note]');
 			const note = el ? notes.find((n) => n.id === el.dataset.note) : undefined;
-			gesture = { kind: 'press', id: e.pointerId, at, note: note && mine(note) ? note : null };
+			const own = !!note && mine(note);
+			gesture = {
+				kind: 'press',
+				id: e.pointerId,
+				at,
+				note: own ? note : null,
+				other: note && !own ? note : null
+			};
 		}
 	}
 
@@ -474,7 +487,8 @@
 				else if (mode === 'note') {
 					const p = toBoard(view, g.at.x, g.at.y);
 					startNote(p);
-				}
+				} else if (g.other) pointOut(g.other);
+				else pointAt(toBoard(view, g.at.x, g.at.y));
 				return;
 			case 'drag':
 				if (!cancelled && dragAt) {
@@ -548,6 +562,7 @@
 
 	function openEditor(next: NoteDraft) {
 		if (unsent.note) finishEditing();
+		pointed = null;
 		unsent.note = next;
 		// The keyboard comes up only for a field focused while the tap is still being handled.
 		flushSync();
@@ -642,10 +657,52 @@
 		}
 	}
 
+	/* ── What someone else put up ── */
+
+	/** Someone else's note or drawing, pressed with the Move tool, and where on the board it was pressed. */
+	let pointed = $state.raw<{ kind: 'note' | 'drawing'; id: string; at: Pt } | null>(null);
+	let tagSize = $state({ w: 0, h: 0 });
+
+	/** What was pressed, as it is now: null once it has been taken down or hidden. */
+	const about = $derived.by(() => {
+		const p = pointed;
+		if (p?.kind === 'note') {
+			const note = notes.find((n) => n.id === p.id);
+			return note
+				? {
+						...p,
+						by: note.by,
+						at: { x: note.x, y: note.y + NOTE },
+						line: 'Note by',
+						what: 'this note'
+					}
+				: null;
+		}
+		const drawing = p && drawings.find((d) => d.id === p.id);
+		return drawing ? { ...p, by: drawing.by, line: 'Drawn by', what: 'this drawing' } : null;
+	});
+
+	/** Where its bar goes: under it, and always in the window over the board. */
+	const tagAt = $derived(
+		about && {
+			left: Math.max(8, Math.min(size.w - tagSize.w - 8, view.x + about.at.x * view.k)),
+			top: Math.max(8, Math.min(size.h - tagSize.h - 8, view.y + about.at.y * view.k + 8))
+		}
+	);
+
+	const pointOut = (note: Note) => (pointed = { kind: 'note', id: note.id, at: note });
+
+	/** A press on the board itself: on what someone else drew there, or on nothing, which puts the bar away. */
+	function pointAt(at: Pt) {
+		const drawing = drawingAt(drawings, at, 8 / view.k);
+		pointed = drawing && drawing.by.id !== me?.id ? { kind: 'drawing', id: drawing.id, at } : null;
+	}
+
 	/* ── Tools and keys ── */
 
 	function pick(next: Mode, e?: MouseEvent) {
 		if (editing) finishEditing();
+		pointed = null;
 		mode = next;
 		ring = null;
 		// Chosen from the keyboard, the note tool puts a note up straight away: there is no pointer to place it with.
@@ -674,6 +731,8 @@
 			return;
 		}
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		// Escape puts away the bar's own menu first, if that is open.
+		if (e.key === 'Escape' && !port?.querySelector(':popover-open')) pointed = null;
 		if (e.key === ' ') {
 			// Space held down moves the board, as in other drawing tools.
 			if (!(e.target instanceof HTMLButtonElement)) e.preventDefault();
@@ -839,7 +898,7 @@
 		<p class="small muted tip">Rubs out earlier ink, anyone’s. Nobody’s records change.</p>
 	{:else if mode === 'move'}
 		<p class="small muted tip">
-			Drag to move round. Press a note of yours to change it, or drag it.
+			Drag to move. Press your notes to change them, others’ work to report it.
 		</p>
 	{/if}
 {/snippet}
@@ -940,18 +999,20 @@
 						<span class="by">{note.by.name}</span>
 					</button>
 				{:else}
-					<div
+					<!-- As with their own, the board takes a press and this click is the keyboard's. -->
+					<button
+						type="button"
 						class="note"
 						data-note={note.id}
 						style:left="{note.x}px"
 						style:top="{note.y}px"
 						style:--note={cssInk(note.color)}
-						role="note"
-						aria-label="Note by {note.by.name}"
+						aria-label="Note by {note.by.name}: {note.text}. More about it."
+						onclick={(e) => e.detail === 0 && pointOut(note)}
 					>
-						<p class="text" style:font-size="{noteFont(note.text)}px">{note.text}</p>
+						<span class="text" style:font-size="{noteFont(note.text)}px">{note.text}</span>
 						<span class="by">{note.by.name}</span>
-					</div>
+					</button>
 				{/if}
 			{/each}
 
@@ -1028,6 +1089,29 @@
 				>
 					{editing.id ? 'Save' : 'Put it up'}
 				</button>
+			</div>
+		{/if}
+
+		{#if about && tagAt && me && !editing}
+			<div
+				class="editbar"
+				role="group"
+				aria-label="{about.line} {about.by.name}"
+				bind:clientWidth={tagSize.w}
+				bind:clientHeight={tagSize.h}
+				style:left="{tagAt.left}px"
+				style:top="{tagAt.top}px"
+				onpointerdown={(e) => e.stopPropagation()}
+			>
+				<span class="small">{about.line} <b>{about.by.name}</b></span>
+				{#key about.id}
+					<ModMenu
+						collection={COLLECTIONS[about.kind]}
+						id={about.id}
+						by={about.by}
+						what={about.what}
+					/>
+				{/key}
 			</div>
 		{/if}
 
@@ -1339,8 +1423,17 @@
 		}
 	}
 
-	/* A phone: the tools are on the dock, what goes with the tool floats at the top of the board. */
+	/*
+	 * A phone: the tools are on the dock, what goes with the tool floats at the top of the board,
+	 * and the board has the rest of the window, down to the dock (RoomShell's `fill`).
+	 */
 	@media (max-width: 760px) {
+		.whiteboard {
+			flex: 1;
+			grid-template-rows: minmax(0, 1fr);
+			min-height: 0;
+		}
+
 		.bar {
 			display: none;
 		}
@@ -1350,8 +1443,8 @@
 		}
 
 		.port {
-			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
-			min-height: calc(var(--cell) * 6);
+			height: auto;
+			min-height: 0;
 		}
 
 		.float {

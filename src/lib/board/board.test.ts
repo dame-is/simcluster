@@ -6,6 +6,7 @@ import {
 	clampView,
 	clipRuns,
 	contentBox,
+	drawingAt,
 	frameBox,
 	keepLine,
 	MAX_PAIRS,
@@ -32,6 +33,39 @@ const marker = (points: number[], width = 8): Stroke => ({
 	color: 'ink',
 	width,
 	points
+});
+
+describe('drawingAt', () => {
+	const by = (id: string, ...strokes: Stroke[]): Drawing => ({ ...drawing(...strokes), id });
+	const eraser = (points: number[], width = 24): Stroke => ({
+		...marker(points, width),
+		tool: 'eraser'
+	});
+	const across = by('across', marker([0, 100, 200, 100]));
+
+	it('finds the ink at a point, with some slack for a thin line and a finger', () => {
+		expect(drawingAt([across], { x: 90, y: 103 })?.id).toBe('across');
+		expect(drawingAt([across], { x: 90, y: 110 })).toBeNull();
+		expect(drawingAt([across], { x: 90, y: 110 }, 8)?.id).toBe('across');
+		expect(drawingAt([across], { x: 260, y: 100 }, 8)).toBeNull();
+		expect(drawingAt([by('dot', marker([50, 50]))], { x: 52, y: 51 })?.id).toBe('dot');
+		expect(drawingAt([], { x: 0, y: 0 })).toBeNull();
+	});
+
+	it('gives the drawing on top where two cross', () => {
+		const down = by('down', marker([100, 0, 100, 200]));
+		expect(drawingAt([across, down], { x: 100, y: 100 })?.id).toBe('down');
+		expect(drawingAt([down, across], { x: 100, y: 100 })?.id).toBe('across');
+	});
+
+	it('finds nothing where the ink has been rubbed out, but does where more was drawn after', () => {
+		const rubbed = by('rubbed', eraser([80, 100, 120, 100]));
+		const again = by('again', marker([100, 90, 100, 110]));
+		expect(drawingAt([across, rubbed], { x: 100, y: 100 })).toBeNull();
+		expect(drawingAt([across, rubbed], { x: 20, y: 100 })?.id).toBe('across');
+		expect(drawingAt([rubbed, across], { x: 100, y: 100 })?.id).toBe('across');
+		expect(drawingAt([across, rubbed, again], { x: 100, y: 100 })?.id).toBe('again');
+	});
 });
 
 describe('clipRuns', () => {

@@ -272,14 +272,38 @@
 			</div>
 		</div>
 		<script>
-			// How far the page's own files have got: src/lib/ui/splash.ts says how, and splash.test.ts runs this.
+			// How far the page's own files have got, and what to do if they are gone: src/lib/ui/splash.ts says how, and splash.test.ts runs this.
 			(function () {
+				var splash = document.getElementById('splash');
+				var NOTE = 'simcluster:new-version';
 				try {
-					var splash = document.getElementById('splash');
-					if (sessionStorage.getItem('simcluster:new-version')) {
+					var note = sessionStorage.getItem(NOTE);
+					if (note) {
 						splash.dataset.new = '';
 						splash.querySelector('span').textContent = 'Loading the new version';
 					}
+				} catch (e) {}
+				try {
+					var version = '%sveltekit.version%';
+					var asked = false;
+					var failed = function () {
+						if (asked || !splash.isConnected) return;
+						asked = true;
+						fetch('/_app/version.json', { cache: 'no-store' })
+							.then(function (answer) {
+								return answer.json();
+							})
+							.then(function (newest) {
+								if (!newest.version || newest.version === version || !splash.isConnected) return;
+								var left = JSON.parse(note || '{}') || {};
+								if (left.version === version && Date.now() - left.at < 600000) return;
+								sessionStorage.setItem(NOTE, JSON.stringify({ version: version, at: Date.now() }));
+								location.reload();
+							})
+							.catch(function () {});
+					};
+					addEventListener('error', failed, true);
+					addEventListener('unhandledrejection', failed);
 				} catch (e) {}
 				try {
 					var bar = splash.querySelector('i');

@@ -30,11 +30,15 @@ consumer/
     005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
     006_dm.sql           messages on Bluesky: after 004, see docs/messages.md
     007_notice_kinds.sql finer choices for both, rooms with something new, and digests: after 006, see docs/push.md
+    008_reports.sql      reports from members, for admins and moderators: after 007, see docs/push.md
+    009_seen_there.sql   a message is dropped only for writing in the room it is about: after 008, see docs/messages.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
     test_dm.sql          checks for 006, on a local Postgres
     test_notice_kinds.sql   checks for 007, on a local Postgres
+    test_reports.sql     checks for 008, on a local Postgres
+    test_seen_there.sql  checks for 009, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -61,6 +65,10 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 `consumer/sql/006_dm.sql` adds messages on Bluesky, after 004. They need an account to send from: `docs/messages.md`, "Setting it up", has the steps.
 
 `consumer/sql/007_notice_kinds.sql` lets someone choose each kind of push or message on its own, and ask for everything in a room or for a digest (`docs/push.md`, "What a device can ask for"). It goes in after 006.
+
+`consumer/sql/008_reports.sql` lets the group's admins and moderators be told that something was reported (`docs/push.md`, "Reports"). It goes in after 007.
+
+`consumer/sql/009_seen_there.sql` changes when a message about someone is dropped as already seen: when they write in the room it is about, and not in any room (`docs/messages.md`, "How it works"). It goes in after 008.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -241,6 +249,22 @@ psql -q -d sc_kinds -f consumer/sql/roles.sql
 psql -q -v ON_ERROR_STOP=1 -d sc_kinds -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/test_notice_kinds.sql
 ```
 
-It ends with `kinds: all checks passed`. The checks for push and for messages pass with 007 in too.
+It ends with `kinds: all checks passed`. The checks for push and for messages pass with 007 in too. Reports have theirs, on 008 as well:
+
+```sh
+dropdb --if-exists sc_reports; createdb sc_reports
+psql -q -d sc_reports -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_reports -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/test_reports.sql
+```
+
+It ends with `reports: all checks passed`. The other three pass with 008 in too. What is dropped as already seen has its own, on 009 as well:
+
+```sh
+dropdb --if-exists sc_seen; createdb sc_seen
+psql -q -d sc_seen -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_seen -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/test_seen_there.sql
+```
+
+It ends with `seen there: all checks passed`. The other four pass with 009 in too.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

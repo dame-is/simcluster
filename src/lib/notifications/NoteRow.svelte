@@ -11,6 +11,7 @@
 		announcement: 'M2.5 6.5v3h2l5 3v-9l-5 3zM12 5.5a3.5 3.5 0 0 1 0 5',
 		react:
 			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5',
+		report: 'M4 13.5v-11M4 3h7.5l-2 2.75 2 2.75H4',
 		away: 'M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4'
 	};
 
@@ -33,6 +34,7 @@
 		beat: 'beat',
 		thread: 'thread',
 		announcement: 'announcement',
+		report: 'report',
 		away: 'away'
 	};
 </script>
@@ -86,7 +88,9 @@
 			? 'Announcement'
 			: note.source === 'away'
 				? 'Welcome back'
-				: room?.name
+				: note.kind === 'report'
+					? 'Back room'
+					: room?.name
 	);
 	const names = $derived(
 		whoLine(

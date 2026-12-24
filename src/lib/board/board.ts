@@ -241,6 +241,32 @@ export function contentBox(drawings: readonly Drawing[], notes: readonly Note[])
 	return { x, y, w: right - x, h: bottom - y };
 }
 
+/** Whether a point is within `reach` of a stroke's line. */
+function onLine(points: readonly number[], p: Pt, reach: number): boolean {
+	const box = boundsOf(points, reach);
+	if (p.x < box.x || p.x > box.x + box.w || p.y < box.y || p.y > box.y + box.h) return false;
+	const at = (i: number): Pt => ({ x: points[i], y: points[i + 1] });
+	for (let i = 0; i + 1 < points.length; i += 2) {
+		const next = i + 3 < points.length ? at(i + 2) : at(i);
+		if (distance2(p, at(i), next) <= reach * reach) return true;
+	}
+	return false;
+}
+
+/**
+ * The drawing whose ink is on top at a point on the board, or within `slack`
+ * of it, since a line is thin and a finger isn't. Null where there is no
+ * ink, or where it has been rubbed out since.
+ */
+export function drawingAt(drawings: readonly Drawing[], p: Pt, slack = 0): Drawing | null {
+	for (const drawing of [...drawings].reverse())
+		for (const { tool, points, width } of [...drawing.strokes].reverse()) {
+			if (tool === 'eraser' && onLine(points, p, width / 2)) return null;
+			if (tool === 'marker' && onLine(points, p, width / 2 + slack)) return drawing;
+		}
+	return null;
+}
+
 /* ── Notes ── */
 
 /** Where a note can go: wholly on the board, in whole units. */

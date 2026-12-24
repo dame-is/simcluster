@@ -20,6 +20,17 @@
  * the bar say so (src/lib/update/NewVersion.svelte leaves a note of it in
  * the tab).
  *
+ * The page can be an old one whose files are gone. A phone opening a tab it
+ * had put away, or going back, may take the page from the browser's cache
+ * without asking the server, and a new version of the site takes the old
+ * one's files away. None of the site's code comes then, so what moves an open
+ * tab to a new version (src/lib/update) isn't there to do it. So the script
+ * listens for anything failing while the splash is up, asks which version is
+ * the newest, and loads the page again if this isn't it. It leaves the same
+ * note in the tab as src/lib/update does, and keeps to the same ten minutes
+ * between tries, so it can't go round and round. Where the page is the newest
+ * there is, it was the network, and loading by itself wouldn't mend that.
+ *
  * It holds back before it shows, so a page that arrives quickly never flashes
  * it. If the code is slow to come, or never does, the mark would go round for
  * ever: after ten seconds it says so, and offers to load the page again.
