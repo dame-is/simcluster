@@ -333,17 +333,69 @@ export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
 	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
 );
 
+/** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
+const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
+
+/**
+ * The accounts someone mutes, and the lists they mute everyone on, read as
+ * them through their server. Both are about the person alone, so asking tells
+ * Bluesky nothing about who is in the rooms.
+ */
+export const MUTE_METHODS = {
+	accounts: 'app.bsky.graph.getMutes',
+	lists: 'app.bsky.graph.getListMutes'
+} as const;
+
+/**
+ * Hiding the people someone mutes on Bluesky from them in the rooms
+ * (src/lib/blocks). Mutes are private, so they can only be read as the
+ * person; blocks are public records and need nothing.
+ *
+ * Hiding them is how the rooms start out, so every sign-in asks for this,
+ * and none needs it. Someone who signed in before it was asked for can allow
+ * it on Blocks and mutes, under Settings.
+ */
+export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
+
+/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
+export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
+
+/**
+ * Doing the same here with pictures under a warning as the person has chosen
+ * on Bluesky (src/lib/labels). Bluesky has no way to ask for less than all
+ * their settings, so the site keeps the choices about warnings and drops the
+ * rest.
+ *
+ * Every sign-in asks for this too, and none needs it: without it, everything
+ * with a warning is covered. Someone who signed in before it was asked for
+ * can allow it on Content warnings, under Settings.
+ */
+export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
+
+/**
+ * Showing the person's Bluesky notifications among the site's own
+ * (src/lib/notifications). It only reads: nothing is marked as seen on
+ * Bluesky, so the Bluesky app's own count is untouched.
+ *
+ * Every sign-in asks for this as well, and none needs it. A sign-in that has
+ * it shows them until the person disconnects them, under Settings, which is
+ * kept in their account. Someone who signed in before it was asked for can
+ * allow it there or from the notifications.
+ */
+export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
+export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
+
 /** What every sign-in asks for. */
 export const SIGN_IN_SCOPES: string[] = [
 	...SCOPES,
 	...WHOLE_SCOPES,
 	...SCORE_SCOPES,
-	...PUSH_SCOPES
+	...PUSH_SCOPES,
+	...MUTE_SCOPES,
+	...LABEL_PREFS_SCOPES,
+	...NOTIFY_SCOPES
 ];
 export const SCOPE = SIGN_IN_SCOPES.join(' ');
-
-/** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
-const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
 
 /**
  * Liking and reposting from the Feed. The two AppView methods come with it so
@@ -364,35 +416,6 @@ export const FOLLOW_SCOPES: string[] = [
 	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
 	...Object.values(BSKY_METHODS).map(appview)
 ];
-
-/**
- * The accounts someone mutes, and the lists they mute everyone on, read as
- * them through their server. Both are about the person alone, so asking tells
- * Bluesky nothing about who is in the rooms.
- */
-export const MUTE_METHODS = {
-	accounts: 'app.bsky.graph.getMutes',
-	lists: 'app.bsky.graph.getListMutes'
-} as const;
-
-/**
- * Hiding the people someone mutes on Bluesky from them in the rooms
- * (src/lib/blocks). Mutes are private, so they can only be read as the
- * person; blocks are public records and need nothing. Asked for by Blocks and
- * mutes, under Settings.
- */
-export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
-
-/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
-export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
-
-/**
- * Doing the same here with pictures under a warning as the person has chosen
- * on Bluesky (src/lib/labels). Asked for by Content warnings, under Settings.
- * Bluesky has no way to ask for less than all their settings, so the site
- * keeps the choices about warnings and drops the rest.
- */
-export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
 /**
  * Posting to Bluesky (src/lib/bluesky/): making posts and replies, editing
@@ -450,14 +473,6 @@ export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [
 export const ANNOUNCE_SCOPES: string[] = [`repo:${ANNOUNCEMENT}?action=create&action=delete`];
 
 /**
- * Reading the person's Bluesky notifications, through their server. Asked for
- * by the Bluesky part of the notifications panel. It only reads: nothing is
- * marked as seen on Bluesky, so the Bluesky app's own count is untouched.
- */
-export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
-export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
-
-/**
  * Filing an issue on the site's repository on Tangled
  * (src/lib/forge/file.ts). Asked for the first time someone files one.
  *
@@ -496,12 +511,9 @@ export const ALL_SCOPE = [
 		...POST_SCOPES,
 		...DECLARE_SCOPES,
 		...ANNOUNCE_SCOPES,
-		...NOTIFY_SCOPES,
 		...OPTOUT_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-		...MUTE_SCOPES,
-		...LABEL_PREFS_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

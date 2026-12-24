@@ -408,7 +408,8 @@
 		overscroll-behavior: contain;
 	}
 
-	.scroll[data-loose] {
+	/* Lets the handle suggestions hang below the box, while there can be any (./SignIn.svelte). */
+	.scroll[data-loose]:not(:has(:global([data-step='found']))) {
 		overflow: visible;
 	}
 

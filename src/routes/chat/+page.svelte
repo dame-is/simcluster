@@ -290,4 +290,11 @@
 			display: none;
 		}
 	}
+
+	/* The buttons are a row of their own here, under the box (src/lib/talk/Channel.svelte). */
+	@media (max-width: 374px) {
+		.bone-compose {
+			padding-bottom: 62px;
+		}
+	}
 </style>
