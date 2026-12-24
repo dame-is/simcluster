@@ -1,24 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, FLOOR, ROOMS } from '#lib/rooms.ts';
 import {
-	catchUp,
+	cellAt,
 	cellNear,
 	exits,
 	lanesOf,
 	middleOf,
-	nearestOf,
-	offAt,
+	nextCell,
 	onEdge,
-	onward,
 	openCells,
-	PACE,
+	RIM,
 	seeded,
-	setOff,
-	SIDE,
-	walkOff,
+	spaceIn,
+	stepTo,
+	WALL,
 	wayOut,
-	whereAt,
-	type Roamer
+	wayTo,
+	within
 } from './roam.ts';
 
 /*
@@ -34,17 +32,6 @@ const at = (c: number, r: number) => r * 5 + c;
 
 /** A random source that gives the same number every time. */
 const always = (n: number) => () => n;
-
-const walking = (from: number, to: number, start = 0): Roamer => ({
-	from,
-	to,
-	start,
-	leg: 1000,
-	rest: 0,
-	pace: 1000,
-	dx: 0,
-	dy: 0
-});
 
 describe('lanesOf', () => {
 	it('shuts the cells under what is taken and leaves the rest open', () => {
@@ -101,106 +88,94 @@ describe('onEdge', () => {
 	});
 });
 
+describe('spaceIn', () => {
+	it('stops short of the walls, and goes right up to a side that is open', () => {
+		// Beside the room: a wall on the left only.
+		expect(spaceIn(small, at(3, 1))).toEqual({
+			left: 3 * CELL + WALL,
+			top: CELL,
+			right: 4 * CELL,
+			bottom: 2 * CELL
+		});
+	});
+
+	it('stops further short of the floor’s own edge, which the window cuts', () => {
+		const corner = spaceIn(small, at(0, 0));
+		expect(corner).toEqual({ left: RIM, top: RIM, right: CELL, bottom: CELL });
+		expect(spaceIn(small, at(4, 3))).toMatchObject({
+			right: 5 * CELL - RIM,
+			bottom: 4 * CELL - RIM
+		});
+	});
+});
+
 describe('middleOf', () => {
-	it('is the middle of a cell inside the floor', () => {
-		expect(middleOf(small, at(3, 1))).toEqual({ x: 3.5 * CELL, y: 1.5 * CELL });
-	});
-
-	it('is drawn in towards the rooms on the floor’s edge', () => {
-		expect(middleOf(small, at(0, 0))).toEqual({ x: 0.7 * CELL, y: 0.7 * CELL });
-		expect(middleOf(small, at(4, 3))).toEqual({ x: 4.3 * CELL, y: 3.3 * CELL });
+	it('is the middle of what there is to walk in', () => {
+		expect(middleOf(small, at(3, 1))).toEqual({ x: 3.5 * CELL + WALL / 2, y: 1.5 * CELL });
 	});
 });
 
-describe('setOff', () => {
-	it('heads for an open cell next to where it starts, at a pace in range, near the lane’s middle', () => {
-		const rand = seeded(1);
-		for (let n = 0; n < 50; n++) {
-			const roamer = setOff(small, at(3, 1), 500, rand);
-			expect(exits(small, at(3, 1))).toContain(roamer.to);
-			expect(roamer.start).toBe(500);
-			expect(roamer.pace).toBeGreaterThanOrEqual(PACE[0]);
-			expect(roamer.pace).toBeLessThanOrEqual(PACE[1]);
-			expect(Math.abs(roamer.dx)).toBeLessThanOrEqual(SIDE);
-			expect(Math.abs(roamer.dy)).toBeLessThanOrEqual(SIDE);
-		}
-	});
-
-	it('stands where it is in a cell with no way out', () => {
-		const shut = lanesOf(3, 3, [
-			{ x: 1, y: 0, w: 1, h: 1 },
-			{ x: 0, y: 1, w: 1, h: 1 },
-			{ x: 2, y: 1, w: 1, h: 1 },
-			{ x: 1, y: 2, w: 1, h: 1 }
-		]);
-		expect(setOff(shut, 4, 0, seeded(2)).to).toBe(4);
+describe('cellAt', () => {
+	it('is the cell a point is in, or the nearest to a point off the floor', () => {
+		expect(cellAt(small, { x: 3.2 * CELL, y: 1.9 * CELL })).toBe(at(3, 1));
+		expect(cellAt(small, { x: -5, y: 9 * CELL })).toBe(at(0, 3));
 	});
 });
 
-describe('onward', () => {
+describe('stepTo', () => {
+	it('goes where it is told when nothing is in the way', () => {
+		const to = { x: 3.6 * CELL, y: 1.4 * CELL };
+		expect(stepTo(small, { x: 3.5 * CELL, y: 1.5 * CELL }, to)).toEqual(to);
+	});
+
+	it('stops short of a wall and slides along it', () => {
+		// From beside the room, down and into it.
+		const from = { x: 3.2 * CELL, y: 1.5 * CELL };
+		expect(stepTo(small, from, { x: 2.9 * CELL, y: 1.6 * CELL })).toEqual({
+			x: 3 * CELL + WALL,
+			y: 1.6 * CELL
+		});
+	});
+
+	it('goes through to the next cell where that is open', () => {
+		const to = { x: 4.05 * CELL, y: 1.5 * CELL };
+		expect(stepTo(small, { x: 3.95 * CELL, y: 1.5 * CELL }, to)).toEqual(to);
+	});
+
+	it('keeps as far from a room’s corner as from its walls', () => {
+		// The room's top right corner is at (3, 1); this is just up and right of it.
+		const round = stepTo(small, { x: 3 * CELL + 8, y: CELL - 8 }, { x: 3 * CELL + 1, y: CELL - 1 });
+		expect(Math.hypot(round.x - 3 * CELL, round.y - CELL)).toBeCloseTo(WALL);
+	});
+
+	it('never cuts across a corner into a room', () => {
+		const round = stepTo(small, { x: 3 * CELL + 2, y: CELL - 2 }, { x: 3 * CELL - 3, y: CELL + 3 });
+		expect(small.open[cellAt(small, round)]).toBe(true);
+	});
+
+	it('stays inside the floor’s edge', () => {
+		const to = stepTo(small, { x: 30, y: 30 }, { x: 5, y: 5 });
+		expect(to).toEqual({ x: RIM, y: RIM });
+	});
+});
+
+describe('nextCell', () => {
 	it('keeps on the way it was going, when it can and chooses to', () => {
-		const next = onward(small, walking(at(0, 0), at(1, 0)), always(0));
-		expect(next.from).toBe(at(1, 0));
-		expect(next.to).toBe(at(2, 0));
-		expect(next.start).toBe(1000);
+		expect(nextCell(small, at(0, 0), at(1, 0), always(0))).toBe(at(2, 0));
 	});
 
 	it('turns, rather than going back, where it cannot go on', () => {
 		// Along the top to the corner: the only way not back is down.
-		const next = onward(small, walking(at(3, 0), at(4, 0)), always(0));
-		expect(next.to).toBe(at(4, 1));
+		expect(nextCell(small, at(3, 0), at(4, 0), always(0))).toBe(at(4, 1));
 	});
 
 	it('goes back the way it came only at a dead end', () => {
-		const lane = lanesOf(3, 1, []);
-		const next = onward(lane, walking(1, 2), always(0.99));
-		expect(next.to).toBe(1);
+		expect(nextCell(lanesOf(3, 1, []), 1, 2, always(0.99))).toBe(1);
 	});
 
-	it('sometimes stops a while at a cell, and always sets off at the end of the last leg and stop', () => {
-		const stops = onward(small, walking(at(0, 0), at(1, 0)), always(0.05));
-		expect(stops.rest).toBeGreaterThan(0);
-		const after = onward(small, stops, always(0.5));
-		expect(after.start).toBe(stops.start + stops.leg + stops.rest);
-	});
-});
-
-describe('whereAt', () => {
-	it('goes from the middle of one cell to the next over a leg, and waits there', () => {
-		const roamer = { ...walking(at(3, 1), at(3, 2), 1000), dx: 2, dy: -3 };
-		expect(whereAt(small, roamer, 0)).toEqual({ x: 3.5 * CELL + 2, y: 1.5 * CELL - 3 });
-		expect(whereAt(small, roamer, 1500)).toEqual({ x: 3.5 * CELL + 2, y: 2 * CELL - 3 });
-		expect(whereAt(small, roamer, 5000)).toEqual({ x: 3.5 * CELL + 2, y: 2.5 * CELL - 3 });
-	});
-});
-
-describe('catchUp', () => {
-	it('takes every leg finished by then, and keeps to the open cells', () => {
-		const rand = seeded(3);
-		let roamer = setOff(small, at(0, 0), 0, rand);
-		for (let now = 0; now < 60_000; now += 700) {
-			roamer = catchUp(small, roamer, now, rand);
-			expect(now).toBeLessThan(roamer.start + roamer.leg + roamer.rest);
-			expect(small.open[roamer.from] && small.open[roamer.to]).toBe(true);
-			expect(exits(small, roamer.from)).toContain(roamer.to);
-		}
-	});
-
-	it('sets off afresh from where it got to after a long time away', () => {
-		const roamer = walking(at(0, 0), at(1, 0));
-		const later = catchUp(small, roamer, 3_600_000, always(0.5));
-		expect(later.from).toBe(at(1, 0));
-		expect(later.start).toBeLessThanOrEqual(3_600_000);
-		expect(later.start + later.leg + later.rest).toBeGreaterThan(3_600_000);
-	});
-});
-
-describe('nearestOf', () => {
-	it('finds the one nearest a point, or none', () => {
-		const roamers = [walking(at(0, 0), at(0, 0)), walking(at(4, 3), at(4, 3))];
-		expect(nearestOf(small, roamers, { x: 180, y: 130 }, 0)).toBe(1);
-		expect(nearestOf(small, roamers, { x: 0, y: 0 }, 0)).toBe(0);
-		expect(nearestOf(small, [], { x: 0, y: 0 }, 0)).toBe(-1);
+	it('goes any way there is from a standstill, and nowhere from a cell shut in', () => {
+		expect(exits(small, at(3, 1))).toContain(nextCell(small, at(3, 1), at(3, 1), always(0.4)));
+		expect(nextCell(lanesOf(1, 1, []), 0, 0, always(0.4))).toBe(0);
 	});
 });
 
@@ -267,29 +242,28 @@ describe('wayOut', () => {
 	});
 });
 
-describe('walkOff', () => {
-	it('walks the way out briskly without stopping, and stands at the end of it', () => {
-		// Up and right are as short as each other; up is tried first.
-		const leaving = walkOff(small, at(3, 1), 1000, always(0.5));
-		expect(leaving.to).toBe(at(3, 0));
-		expect(leaving.route).toEqual([]);
-		expect(leaving.pace).toBe(PACE[0]);
-		expect(offAt(leaving)).toBe(1000 + PACE[0]);
-		const later = catchUp(small, leaving, 1000 + 5 * PACE[0], always(0.05));
-		expect(later.to).toBe(at(3, 0));
-		expect(later.rest).toBe(0);
+describe('wayTo', () => {
+	it('goes the shortest way to a cell that will do, round what is in between', () => {
+		// From left of the room to right of it: three across and one up and one down, whichever way round.
+		const way = wayTo(small, at(0, 1), (cell) => cell === at(3, 1));
+		expect(way).toHaveLength(5);
+		expect(way.at(-1)).toBe(at(3, 1));
 	});
 
-	it('takes as long as its way is long', () => {
-		const lane = lanesOf(5, 3, [
-			{ x: 0, y: 0, w: 5, h: 1 },
-			{ x: 0, y: 2, w: 4, h: 1 },
-			{ x: 0, y: 1, w: 1, h: 1 }
-		]);
-		// From (1, 1) along the middle row to (4, 1) on the right edge: three legs.
-		const leaving = walkOff(lane, 6, 0, always(0.5));
-		expect([leaving.to, ...leaving.route!]).toEqual([7, 8, 9]);
-		expect(offAt(leaving)).toBe(3 * PACE[0]);
+	it('has nowhere to go from a cell that will do already', () => {
+		expect(wayTo(small, at(0, 1), (cell) => cell === at(0, 1))).toEqual([]);
+	});
+});
+
+describe('within', () => {
+	it('gives how many steps off each cell near one is, by the ways there are', () => {
+		const near = within(small, at(0, 1), 2);
+		expect(near.get(at(0, 1))).toBe(0);
+		expect(near.get(at(0, 0))).toBe(1);
+		expect(near.get(at(1, 0))).toBe(2);
+		// Two across, but the room is in between.
+		expect(near.has(at(2, 1))).toBe(false);
+		expect(near.has(at(2, 0))).toBe(false);
 	});
 });
 
