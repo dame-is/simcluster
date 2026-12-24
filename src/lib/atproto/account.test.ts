@@ -170,7 +170,7 @@ describe('picking up a kept sign-in', () => {
 		const account = await load();
 		await account.start();
 		// Still waiting, still kept: not signed out.
-		expect(account.status).toBe('starting');
+		expect(account.status).toBe('in');
 		expect(localStorage.getItem(KEY)).not.toBeNull();
 		await vi.advanceTimersByTimeAsync(2e3);
 		expect(fake.restore).toHaveBeenCalledTimes(2);
@@ -184,10 +184,12 @@ describe('picking up a kept sign-in', () => {
 		const account = await load();
 		await account.start();
 		await vi.advanceTimersByTimeAsync(2e3);
-		expect(account.status).toBe('starting');
+		expect(account.status).toBe('in');
 		await vi.advanceTimersByTimeAsync(5e3);
 		expect(fake.restore).toHaveBeenCalledTimes(3);
 		expect(account.status).toBe('out');
+		expect(account.did).toBeNull();
+		expect(account.session).toBeNull();
 		expect(account.error).toMatch(/still trying/);
 		expect(localStorage.getItem(KEY)).not.toBeNull();
 
@@ -247,6 +249,115 @@ describe('picking up a kept sign-in', () => {
 		await account.start();
 		expect(account.status).toBe('in');
 		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+	});
+});
+
+describe('going by the kept sign-in while it is picked up', () => {
+	/** A session whose requests to their server can be seen. */
+	const asking = (did: string) => ({
+		...session(did),
+		fetchHandler: vi.fn(async (path: string) => new Response(path))
+	});
+
+	/** The page opened by someone kept signed in, whose session is still on its way. */
+	async function opened() {
+		keep();
+		let come = (_: unknown) => {};
+		let fail = (_: Error) => {};
+		fake.restore.mockImplementation(
+			() =>
+				new Promise((yes, no) => {
+					come = yes;
+					fail = no;
+				})
+		);
+		const account = await load();
+		const started = account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		return { account, started, come: (s: unknown) => come(s), fail: (e: Error) => fail(e) };
+	}
+
+	it('takes them as signed in at once, and holds what is asked of their server until then', async () => {
+		const { account, started, come } = await opened();
+		expect(account.status).toBe('in');
+		expect(account.did).toBe(ME);
+		const before = account.session!;
+		expect(before.did).toBe(ME);
+		const asked = before.fetchHandler('/xrpc/one', { method: 'POST' });
+
+		const real = asking(ME);
+		expect(real.fetchHandler).not.toHaveBeenCalled();
+		come(real);
+		await started;
+		expect(await (await asked).text()).toBe('/xrpc/one');
+		expect(real.fetchHandler).toHaveBeenCalledTimes(1);
+		// The same session to everything that took it, so nothing starts over.
+		expect(account.session).toBe(before);
+		expect(account.status).toBe('in');
+		expect(account.error).toBeNull();
+	});
+
+	it('says where they sign in once the session has come', async () => {
+		const { account, started, come } = await opened();
+		expect(account.server).toBeNull();
+		come(asking(ME));
+		await started;
+		expect(account.server).toBe('pds.example');
+	});
+
+	it('fails what waited when the sign-in has run out, and shows them signed out', async () => {
+		const { account, started, fail } = await opened();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		fail(new fake.Over('Refresh token expired'));
+		await started;
+		await expect(asked).rejects.toThrow();
+		expect(account.status).toBe('out');
+		expect(account.did).toBeNull();
+		expect(account.session).toBeNull();
+		expect(account.error).toMatch(/run out/);
+		expect(localStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('leaves letting go of it to the pick-up, when the library says it is gone meanwhile', async () => {
+		const { account, started, fail } = await opened();
+		// The library says so first, and then fails the pick-up.
+		fake.deleted!(ME, new Error('Revoked'));
+		expect(account.status).toBe('in');
+		fail(new fake.Over('The session was revoked'));
+		await started;
+		expect(account.status).toBe('out');
+		expect(account.error).toMatch(/run out/);
+	});
+
+	it('fails what waited once their server has not been reached for a few tries', async () => {
+		keep();
+		fake.restore.mockImplementation(offline);
+		const account = await load();
+		await account.start();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		await vi.advanceTimersByTimeAsync(7e3);
+		await expect(asked).rejects.toThrow(/could not be picked up/);
+		expect(account.status).toBe('out');
+		expect(account.whose).toBe(ME);
+	});
+
+	it('signs them out when they ask before it has come, and ends the session that then does', async () => {
+		const { account, started, come } = await opened();
+		const asked = account.session!.fetchHandler('/xrpc/one');
+		asked.catch(() => {});
+		await account.signOut();
+		await expect(asked).rejects.toThrow(/Signed out/);
+		expect(account.status).toBe('out');
+		expect(localStorage.getItem(KEY)).toBeNull();
+		// Renewed meanwhile: the library has it in the browser again.
+		store(ME);
+		come(asking(ME));
+		await started;
+		expect(account.status).toBe('out');
+		expect(account.session).toBeNull();
+		expect(fake.stored.size).toBe(0);
 	});
 });
 
@@ -394,10 +505,10 @@ describe('whose sign-in the browser keeps', () => {
 		const started = account.start();
 		await vi.advanceTimersByTimeAsync(0);
 		expect(account.whose).toBe(ME);
-		expect(account.did).toBeNull();
 		answer(new fake.Over('The session was revoked'));
 		await started;
 		expect(account.whose).toBeNull();
+		expect(account.did).toBeNull();
 	});
 
 	it('is still theirs while their server cannot be reached', async () => {
