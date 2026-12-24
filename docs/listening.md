@@ -83,7 +83,7 @@ The links go to the track's page on plyr.fm, `https://plyr.fm/at/<did>/fm.plyr.t
 
 There is one player for the visit (`src/lib/listening/player.svelte.ts`), drawn at the foot of every page while it has a track (`src/lib/listening/MiniPlayer.svelte`, mounted in `src/routes/+layout.svelte`). Walking between rooms doesn't stop it; reloading the page does. It plays the list the track was pressed from, in the order shown, and stops after the last one.
 
-A phone's lock screen and a keyboard's media keys work it through the Media Session API, where the browser has one. They show it paused when the page's own button pauses it and when the last track ends. While it is out, `--player-space` in `src/app.css` says how tall it is, and it counts in `--dock-space`, so pages, sheets and Home's own tools keep clear of it.
+A phone's lock screen and a keyboard's media keys work it through the Media Session API, where the browser has one. They show it paused when the page's own button pauses it and when the last track ends. While it is out, `--player-space` in `src/app.css` says how tall it is, and it counts in `--dock-space`, so pages, sheets and Home's own tools keep clear of it. The player says on the page's root that it is out, from when it comes up until it has gone down (`src/lib/ui/root.ts`), and the rule reads that.
 
 Playing here doesn't scrobble anything and writes nothing anywhere.
 
