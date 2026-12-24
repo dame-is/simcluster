@@ -109,17 +109,22 @@ export function initials(name: string): string {
 	return letters.join('').toUpperCase();
 }
 
-const segmenter =
-	typeof Intl !== 'undefined' && 'Segmenter' in Intl
-		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-		: null;
+// What tells one character from the next, made the first time something is counted: a
+// browser takes a while to make one, and every page waited for it as the site's code arrived.
+let segmenter: Intl.Segmenter | null | undefined;
+const bySight = () =>
+	(segmenter ??=
+		typeof Intl !== 'undefined' && 'Segmenter' in Intl
+			? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+			: null);
 
 /** How many characters a reader sees (graphemes), as the lexicons' `maxGraphemes` counts them: a flag or an emoji with a skin tone is one. */
 export function graphemes(text: string): number {
 	if (!text) return 0;
-	if (!segmenter) return [...text].length;
+	const split = bySight();
+	if (!split) return [...text].length;
 	let n = 0;
-	for (const _ of segmenter.segment(text)) n++;
+	for (const _ of split.segment(text)) n++;
 	return n;
 }
 
