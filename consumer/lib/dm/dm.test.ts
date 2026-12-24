@@ -4,7 +4,7 @@ import * as site from '#lib/dm/dm.ts';
 import { readConfig } from '../config.ts';
 import { quiet } from '../log.ts';
 import { StoreError } from '../store.ts';
-import { RELAY_REASONS, RELAY_ROOMS } from '../push/names.ts';
+import { RELAY_REASONS, RELAY_ROOMS, REPORT_ROOMS } from '../push/names.ts';
 import type { Checked } from '../push/proof.ts';
 import { Chat, REFUSED_PAUSE_MS } from './chat.ts';
 import { AGAIN_MS, ASK_WAIT_MS, MessageClock, MISSING_RETRY_MS } from './clock.ts';
@@ -51,7 +51,7 @@ describe('what a message says', () => {
 			['simcluster.net/chat?channel=art', 'https://simcluster.net/chat?channel=art']
 		]);
 		const all = RELAY_REASONS.flatMap((why) =>
-			RELAY_ROOMS.map((room): News => ({
+			(why === 'report' ? REPORT_ROOMS : RELAY_ROOMS).map((room): News => ({
 				kind: 'rooms',
 				why,
 				room,
@@ -74,6 +74,36 @@ describe('what a message says', () => {
 				'Reply STOP to stop these.'
 			].join('\n')
 		);
+	});
+
+	it('counts what was reported by the room it was in, and links to the back room', () => {
+		const report = (room: string): News => ({
+			kind: 'rooms',
+			why: 'report',
+			room,
+			path: '/backroom'
+		});
+		const message = newsMessage([
+			report('chat'),
+			report('redthat'),
+			mention,
+			report('chat'),
+			report('attic')
+		])!;
+		expect(message.text).toBe(
+			[
+				'You were mentioned in the chat: simcluster.net/chat?channel=art',
+				'2 things were reported in the chat: simcluster.net/backroom',
+				'Something was reported on redth.at: simcluster.net/backroom',
+				'',
+				'Reply STOP to stop these.'
+			].join('\n')
+		);
+		expect(links(message)[1]).toEqual([
+			'simcluster.net/backroom',
+			'https://simcluster.net/backroom'
+		]);
+		expect(newsMessage([report('attic')])).toBeNull();
 	});
 
 	it('says which rooms have something new, after what is about them', () => {

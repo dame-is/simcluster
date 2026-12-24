@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { defaultKinds } from '#lib/push/config.ts';
 	import KindPicker from '#lib/push/KindPicker.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
@@ -24,6 +25,7 @@
 	const kinds = $derived(messages.now?.kinds ?? []);
 	const standing = $derived(messages.now?.standing);
 	const member = $derived(access().kind === 'member');
+	const moderator = $derived(moderation.powers.read);
 	const note = $derived(
 		account.pushing === 'no'
 			? `You’ll be sent to ${account.server ?? 'your server'} first, to allow it.`
@@ -62,7 +64,11 @@
 					? 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'
 					: 'Get a Bluesky DM for announcements.'}
 				Follow <Sender from={messages.from} /> first, so it can reach you.
-				{#if member}You can change which once they’re on.{/if}
+				{#if moderator}
+					You can change which once they’re on, and add reports from members.
+				{:else if member}
+					You can change which once they’re on.
+				{/if}
 			</p>
 			<div class="row">
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on', again, true)}
@@ -78,6 +84,7 @@
 			<KindPicker
 				{kinds}
 				{member}
+				{moderator}
 				signedIn
 				busy={messages.busy}
 				choose={(chosen) => messages.choose(MESSAGE_KINDS.filter((k) => chosen.includes(k)))}

@@ -12,11 +12,13 @@ import {
 	NEWS_ROOMS,
 	RELAY_REASONS,
 	RELAY_ROOMS,
+	REPORT_ROOMS,
 	SITE,
 	type NewsRoom,
 	type PushMessage,
 	type RelayReason,
-	type RelayRoom
+	type RelayRoom,
+	type ReportRoom
 } from './names.ts';
 import { didOrNull } from '../parse.ts';
 
@@ -186,22 +188,54 @@ const ROOM_WORDS: Record<RelayRoom, string> = {
 	icebreakers: 'Icebreakers'
 };
 
+const REPORT_WORDS: Record<ReportRoom, string> = {
+	chat: 'in the chat',
+	polls: 'in the polls',
+	icebreakers: 'in Icebreakers',
+	whiteboard: 'on the whiteboard',
+	arcade: 'in the arcade',
+	photos: 'in Photos',
+	rainshare: 'on the Rainshare board',
+	redthat: 'on redth.at',
+	forum: 'in the forum',
+	backroom: 'in the group'
+};
+
+/** Where reports are read: what a push or a message about one opens. */
+export const BACK_ROOM = '/backroom';
+
+/**
+ * "Something was reported in the chat", for the group's admins and
+ * moderators. What it was, whose, and who reported it are in the back room.
+ * Null for a room the site doesn't send.
+ */
+export function reported(room: unknown, times = 1): string | null {
+	if (!(REPORT_ROOMS as readonly unknown[]).includes(room)) return null;
+	const what = times > 1 ? `${times} things were` : 'Something was';
+	return `${what} reported ${REPORT_WORDS[room as ReportRoom]}`;
+}
+
 /**
  * What a push from the rooms says: who and where, never what they wrote,
  * since the rooms are members-only and the words never leave members'
- * browsers. Null for anything the site doesn't send.
+ * browsers. One about a report doesn't say who either. Null for anything the
+ * site doesn't send.
  */
 export function relayMessage(
 	row: RelayRow,
 	handle: string | null,
 	now = Date.now()
 ): PushMessage | null {
+	if (row.why === 'report') {
+		const title = reported(row.room);
+		return title ? { title, url: BACK_ROOM, tag: 'reports', at: now } : null;
+	}
 	if (!(RELAY_ROOMS as readonly string[]).includes(row.room)) return null;
 	if (!(RELAY_REASONS as readonly string[]).includes(row.why)) return null;
 	if (!sitePath(row.path) || row.path.length > 300) return null;
 	const who = handle ? `@${handle}` : 'Someone in the group';
 	const room = ROOM_WORDS[row.room as RelayRoom];
-	const what: Record<RelayReason, string> = {
+	const what: Record<Exclude<RelayReason, 'report'>, string> = {
 		call: 'called you to the chat',
 		mention: `mentioned you in ${room}`,
 		reply: `replied to you in ${room}`,
@@ -210,7 +244,7 @@ export function relayMessage(
 		comment: 'commented on your poll'
 	};
 	return {
-		title: clip(`${who} ${what[row.why as RelayReason]}`, MOST_TITLE),
+		title: clip(`${who} ${what[row.why as keyof typeof what]}`, MOST_TITLE),
 		url: row.path,
 		// Calls and mentions in the chat stand for each other: the newest replaces the last.
 		tag: row.room === 'chat' ? 'rooms:chat' : `rooms:${row.ref}`,
