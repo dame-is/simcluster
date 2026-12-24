@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { elsewhere } from '#lib/arcade/elsewhere.svelte.ts';
-	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, gate, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
@@ -65,8 +65,11 @@
 	const shut = $derived(room ? locked(room) : false);
 	/** Shut because it is still being built (UNDER_CONSTRUCTION in src/lib/rooms.ts). */
 	const unbuilt = $derived(room ? building(room) : false);
+	/** Nothing while the room is still opening: what has been read of it so far would be counted as all of it. */
 	const facts = $derived(
-		room && !shut ? roomFacts(room.id, store.db, store.me, clock.now, elsewhere) : []
+		room && !shut && gate(room).kind !== 'opening'
+			? roomFacts(room.id, store.db, store.me, clock.now, elsewhere)
+			: []
 	);
 	// The Arcade's standings count the games made elsewhere, whose scores are read when someone looks.
 	// A phone's sheet leaves out what is lately, so it has no need of them.
@@ -196,14 +199,16 @@
 			</section>
 		{/if}
 
-		<section class="lately">
-			<h3>Lately</h3>
-			<ul class="facts">
-				{#each facts as fact (fact)}
-					<li>{fact}</li>
-				{/each}
-			</ul>
-		</section>
+		{#if facts.length}
+			<section class="lately">
+				<h3>Lately</h3>
+				<ul class="facts">
+					{#each facts as fact (fact)}
+						<li>{fact}</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	{/if}
 {:else if person}
 	<PresenceCard {person} {onroom} {close} />

@@ -31,9 +31,11 @@
  * On a first visit there is nothing kept to open on, and the slowest
  * members' servers have the page waiting. So the group's host is asked at
  * the same time for what it has of the whole space (./whole.ts), and `lay`
- * lays that where nothing has been read yet. Each repo, once its own server
- * has sent it, takes the place of what the host said of it, and only what
- * servers sent is kept.
+ * lays that where nothing has been read yet, the newest first. Each repo,
+ * once its own server has sent it, takes the place of what the host said of
+ * it, and only what servers sent is kept. Someone whose server does not
+ * answer is there as the host last read them, so it goes on being asked
+ * until everyone has been read or it has said all it has.
  *
  * This knows nothing of what the records mean, and trusts none of them,
  * kept or fresh: whoever uses it checks each before it is shown.
@@ -70,6 +72,12 @@ export type Copied = {
 	cid: string;
 };
 
+/**
+ * Takes some of what the group's host has of a space, as it comes: the
+ * records, and the kinds of record it has older ones of still to come.
+ */
+export type Got = (records: readonly Copied[], short: ReadonlySet<string>) => void;
+
 type Did = `did:${string}:${string}`;
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type Space = Pick<SpaceClient, 'writers' | 'pullRepo'>;
@@ -89,7 +97,7 @@ export type CopyOptions = {
 	name: string;
 	/** Told when a repo's records in `recs` have changed. */
 	changed: (repo: string) => void;
-	/** Told when a repo that was `unread` is not to be waited for: its server failed, or it was put out of the space. */
+	/** Told when more of a repo (`partly`) is not to be waited for: its server failed, or it was put out of the space. */
 	missed?: (repo: string) => void;
 };
 
@@ -113,9 +121,11 @@ export class SpaceCopy {
 	#held = new Map<string, Held>();
 	/** Repos whose records in `recs` are the host's word for them: none has been read from its own server yet. */
 	#laid = new Set<string>();
+	/** Whether what the host has said of the space so far is not all it has. */
+	#part = false;
 	/** A repo whose server sent what the host had said, by its CIDs, which nobody has been told of yet. */
 	#quiet: string | undefined;
-	/** Stops asking the host for the whole space: the round has got there first. */
+	/** Stops asking the host for the whole space: everyone has been read from their own server. */
 	#laying: AbortController | undefined;
 	/** The revision the host last gave for each repo, and when it was written. */
 	#heard = new Map<string, { rev: string; at: number }>();
@@ -154,12 +164,21 @@ export class SpaceCopy {
 	 * though it may still come: its server has neither answered nor failed.
 	 */
 	unread(repo: string): boolean {
-		return (
-			this.#heard.has(repo) &&
-			!this.#held.has(repo) &&
-			!this.#laid.has(repo) &&
-			!this.#trouble.has(repo)
-		);
+		return this.#late(repo) && !this.#laid.has(repo);
+	}
+
+	/**
+	 * Whether there may be more of a repo to come than is here: it is
+	 * `unread`, or all there is of it is some of what the host has, which has
+	 * older records of the space still to send, or could not send them.
+	 */
+	partly(repo: string): boolean {
+		return this.#late(repo) && (this.#part || !this.#laid.has(repo));
+	}
+
+	/** Whether a repo's own server has neither answered nor failed. */
+	#late(repo: string): boolean {
+		return this.#heard.has(repo) && !this.#held.has(repo) && !this.#trouble.has(repo);
 	}
 
 	/**
@@ -220,31 +239,40 @@ export class SpaceCopy {
 
 	/**
 	 * Lay what the host says is in the space where nothing has been read
-	 * yet, and say whether there is something to show for it. It is all laid
-	 * at once, or none of it: not when a round has been gone through in the
-	 * meantime, which has read more than the host can say.
+	 * yet. `read` asks for it and hands it over as it comes, the newest
+	 * first; `laid` hears each time there is more to show, and which kinds
+	 * still have older records to come.
 	 */
-	async lay(read: (signal: AbortSignal) => Promise<Copied[] | null>): Promise<boolean> {
-		if (this.#closed || this.#whole) return false;
-		const { signal } = (this.#laying = new AbortController());
-		let list: Copied[] | null;
+	async lay(
+		read: (signal: AbortSignal, got: Got) => Promise<void>,
+		laid: (short: ReadonlySet<string>) => void
+	): Promise<void> {
+		if (this.#closed || this.#whole) return;
+		const laying = (this.#laying = new AbortController());
+		let said = 0;
+		let any = false;
 		try {
-			list = await read(signal);
+			await read(laying.signal, (list, short) => {
+				if (laying.signal.aborted) return;
+				this.#part = short.size > 0;
+				for (const rec of list) {
+					// Read already, or put out of the space since: the list of writers has been read by the time any repo has.
+					if (this.#held.has(rec.repo) || (this.#cursor && !this.#heard.has(rec.repo))) continue;
+					this.recs.set(keyOf(rec.repo, rec.collection, rec.rkey), rec);
+					this.#laid.add(rec.repo);
+					any = true;
+				}
+				if (!said && list.length) this.#time(`newest ${list.length} records from the group’s host`);
+				said += list.length;
+				if (any) laid(short);
+			});
+			if (said && !laying.signal.aborted) this.#time(`all ${said} records from the group’s host`);
 		} catch (e) {
-			if (!signal.aborted) console.warn(`${this.#options.name}: from the host`, e);
-			// All of it or nothing, so what is still being asked for is no use.
-			this.#laying.abort();
-			return false;
+			if (laying.signal.aborted) return;
+			console.warn(`${this.#options.name}: from the host`, e);
+			// What has come stays, but nothing more is worth asking for.
+			laying.abort();
 		}
-		if (!list || signal.aborted) return false;
-		for (const rec of list) {
-			// Read already, or put out of the space since: the list of writers has been read by the time any repo has.
-			if (this.#held.has(rec.repo) || (this.#cursor && !this.#heard.has(rec.repo))) continue;
-			this.recs.set(keyOf(rec.repo, rec.collection, rec.rkey), rec);
-			this.#laid.add(rec.repo);
-		}
-		this.#time(`${list.length} records from the group’s host`);
-		return this.#laid.size > 0;
 	}
 
 	/** Say in the console how long a first visit took to get here, so the two ways of reading can be compared. */
@@ -290,11 +318,14 @@ export class SpaceCopy {
 		if (this.#heard.size && !this.#held.size) throw new Error('No member’s server could be read');
 		if (this.#quiet) this.#options.changed(this.#quiet);
 		this.#quiet = undefined;
-		const missing = [...this.#heard.keys()].filter((repo) => this.unread(repo)).length;
-		if (!this.#whole && missing * 2 > this.#heard.size) return;
-		if (this.#laying && !this.#whole) this.#time('read from every member’s own server');
+		const all = [...this.#heard.keys()];
+		if (!this.#whole && all.filter((repo) => this.#late(repo)).length * 2 > all.length) return;
+		const read = all.filter((repo) => this.#held.has(repo)).length;
+		if (this.#laying && !this.#whole) {
+			this.#time(`read from ${read} of ${all.length} members’ own servers`);
+		}
 		this.#whole = true;
-		this.#laying?.abort();
+		if (read === all.length) this.#laying?.abort();
 		// The first time, at once: the visit may be a short one, and the next should not have to begin again.
 		if (this.#wholeKept) this.#keepSoon();
 		else void this.keep();
@@ -405,11 +436,11 @@ export class SpaceCopy {
 				(e) => {
 					if (this.#closed || !this.#heard.has(repo)) return;
 					console.warn(`${this.#options.name}: pull`, repo, e);
-					const unread = this.unread(repo);
+					const partly = this.partly(repo);
 					const times = (this.#trouble.get(repo)?.times ?? 0) + 1;
 					const wait = times < 2 ? 0 : Math.min(TROUBLE_MOST_MS, TROUBLE_MS * 2 ** (times - 2));
 					this.#trouble.set(repo, { times, until: Date.now() + wait });
-					if (unread) this.#options.missed?.(repo);
+					if (partly) this.#options.missed?.(repo);
 				}
 			)
 			.finally(() => {
@@ -506,7 +537,8 @@ export class SpaceCopy {
 			after.every(([key, { cid }]) => this.recs.get(key)?.cid === cid);
 		for (const key of before) this.recs.delete(key);
 		for (const [key, rec] of after) this.recs.set(key, rec);
-		if (same) this.#quiet = repo;
+		// While only some of what the host has is here, whoever is all here is waited for no longer, and that shows.
+		if (same && !this.#part) this.#quiet = repo;
 		else this.#options.changed(repo);
 	}
 

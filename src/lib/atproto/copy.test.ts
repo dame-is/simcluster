@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseCid } from '@atproto/lex-data';
-import { SpaceCopy } from './copy.ts';
+import { SpaceCopy, type Copied } from './copy.ts';
 import { keyOf } from './addresses.ts';
 import { forgetSaved, keepFor, readRepos, writeRepos } from './saved.ts';
 import { tid } from './tid.ts';
@@ -416,6 +416,64 @@ describe('between visits', () => {
 		expect(says(copy)).toEqual(['one', 'two']);
 	});
 
+	it('nor when the host has said what is in it: its word is not kept, so the next visit asks again', async () => {
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		host.put(ME, 'm', note('mine'));
+		for (const repo of [ADA, BO, CY]) {
+			host.put(repo, 'a', note('late'));
+			host.hold.set(repo, new Promise(() => {}));
+		}
+		const first = open().copy;
+		await first.lay(
+			async (_, got) =>
+				got(
+					[ADA, BO, CY].map((repo) => ({
+						repo,
+						collection: NOTE,
+						rkey: 'a',
+						value: note('from the host'),
+						cid: CIDS[0]
+					})),
+					new Set()
+				),
+			() => {}
+		);
+		void first.round();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect([ADA, BO, CY].some((repo) => first.unread(repo))).toBe(false);
+		void first.keep();
+		await settle();
+		first.close();
+		expect(await open().copy.restore()).toBe(false);
+	});
+
+	it('knows whose things are here only in part, while the host has older ones to send', async () => {
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		host.put(ME, 'm', note('mine'));
+		host.put(ADA, 'a', note('late'));
+		host.hold.set(ADA, new Promise(() => {}));
+		const { copy } = open();
+		void copy.round();
+		await settle();
+		const some = [{ repo: ADA, collection: NOTE, rkey: 'a', value: note('late'), cid: CIDS[0] }];
+		let rest = () => {};
+		const laying = copy.lay(
+			async (_, got) => {
+				got(some, new Set([NOTE]));
+				await new Promise<void>((done) => (rest = done));
+				got([], new Set());
+			},
+			() => {}
+		);
+		await settle();
+		expect([ME, ADA].map((repo) => copy.unread(repo))).toEqual([false, false]);
+		expect([ME, ADA].map((repo) => copy.partly(repo))).toEqual([false, true]);
+		rest();
+		await laying;
+		expect(copy.partly(ADA)).toBe(false);
+		copy.close();
+	});
+
 	it('does not take a round that hardly anyone’s server answered for the whole space', async () => {
 		host.put(ME, 'm', note('mine'));
 		for (const repo of [ADA, BO, CY]) {
@@ -437,7 +495,9 @@ describe('between visits', () => {
 			value: note('from the host'),
 			cid: CIDS[0]
 		}));
-		expect(await first.lay(async () => list)).toBe(true);
+		const laid = vi.fn();
+		await first.lay(async (_, got) => got(list, new Set()), laid);
+		expect(laid).toHaveBeenCalledOnce();
 		expect(first.unread(ADA)).toBe(false);
 		first.close();
 		// And the next visit does not open on one person's things.
@@ -528,6 +588,16 @@ describe('what the group’s host has of the whole space', () => {
 		cid
 	});
 
+	/** Lay what the host has, in one piece, and say whether there was anything to show. */
+	async function lay(copy: SpaceCopy, list: Copied[] | Error) {
+		const laid = vi.fn();
+		await copy.lay(async (_, got) => {
+			if (list instanceof Error) throw list;
+			got(list, new Set());
+		}, laid);
+		return laid.mock.calls.length > 0;
+	}
+
 	beforeEach(() => {
 		vi.spyOn(console, 'info').mockImplementation(() => {});
 	});
@@ -540,7 +610,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.hold.set(BO, host.hold.get(ADA)!);
 		const { copy, changed } = open();
 		const round = copy.round();
-		expect(await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')])).toBe(true);
+		expect(await lay(copy, [from(ADA, 'a', 'one'), from(BO, 'b', 'two')])).toBe(true);
 		expect(says(copy)).toEqual(['one', 'two']);
 		answer();
 		await round;
@@ -556,11 +626,7 @@ describe('what the group’s host has of the whole space', () => {
 		const { copy } = open();
 		void copy.round();
 		await vi.advanceTimersByTimeAsync(0);
-		await copy.lay(async () => [
-			from(ADA, 'a', 'old'),
-			from(BO, 'b', 'slow'),
-			from(CY, 'c', 'gone')
-		]);
+		await lay(copy, [from(ADA, 'a', 'old'), from(BO, 'b', 'slow'), from(CY, 'c', 'gone')]);
 		expect(says(copy)).toEqual(['read', 'slow']);
 	});
 
@@ -568,7 +634,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(ADA, 'a', note('as signed'));
 		host.put(BO, 'b', note('two'));
 		const { copy, changed } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'made up'), from(BO, 'b', 'two')]);
+		await lay(copy, [from(ADA, 'a', 'made up'), from(BO, 'b', 'two')]);
 		await copy.round();
 		expect(says(copy)).toEqual(['as signed', 'two']);
 		expect(changed).toHaveLength(1);
@@ -577,7 +643,7 @@ describe('what the group’s host has of the whole space', () => {
 	it('goes when the host’s list of writers leaves them out', async () => {
 		host.put(ADA, 'a', note('one'));
 		const { copy } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'one'), from(CY, 'c', 'gone')]);
+		await lay(copy, [from(ADA, 'a', 'one'), from(CY, 'c', 'gone')]);
 		expect(says(copy)).toEqual(['gone', 'one']);
 		await copy.round();
 		expect(says(copy)).toEqual(['one']);
@@ -588,7 +654,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(BO, 'b', note('two'));
 		host.down.add(BO);
 		const { copy } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')]);
+		await lay(copy, [from(ADA, 'a', 'one'), from(BO, 'b', 'two')]);
 		await copy.round();
 		expect(says(copy)).toEqual(['one', 'two']);
 		await settle();
@@ -599,25 +665,83 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(ADA, 'a', note('one'));
 		const { copy } = open();
 		let stopped = false;
+		const laid = vi.fn();
 		const late = copy.lay(
-			(signal) =>
-				new Promise((_, fail) =>
+			(signal, got) =>
+				new Promise<void>((_, fail) =>
 					signal.addEventListener('abort', () => {
 						stopped = true;
+						got([from(BO, 'b', 'late')], new Set());
 						fail(signal.reason);
 					})
-				)
+				),
+			laid
 		);
 		await copy.round();
-		expect(await late).toBe(false);
+		await late;
+		expect(laid).not.toHaveBeenCalled();
 		expect(stopped).toBe(true);
-		expect(await copy.lay(async () => [from(BO, 'b', 'late')])).toBe(false);
+		expect(await lay(copy, [from(BO, 'b', 'late')])).toBe(false);
 		expect(says(copy)).toEqual(['one']);
 		expect(console.warn).not.toHaveBeenCalled();
 
 		const other = open().copy;
-		expect(await other.lay(async () => null)).toBe(false);
-		expect(await other.lay(() => Promise.reject(new Error('no such method')))).toBe(false);
+		await other.lay(async () => {}, laid);
+		expect(laid).not.toHaveBeenCalled();
+		expect(await lay(other, new Error('no such method'))).toBe(false);
 		expect(console.warn).toHaveBeenCalledOnce();
+	});
+
+	it('shows the newest first and the older as it comes, and says what there is more of', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.hold.set(ADA, new Promise(() => {}));
+		const { copy } = open();
+		void copy.round();
+		const seen: unknown[] = [];
+		let older = () => {};
+		const laying = copy.lay(
+			async (_, got) => {
+				got([from(ADA, 'b', 'new')], new Set([NOTE]));
+				await new Promise<void>((done) => (older = done));
+				got([from(ADA, 'a', 'old')], new Set());
+			},
+			(short) => seen.push([says(copy), [...short]])
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		older();
+		await laying;
+		expect(seen).toEqual([
+			[['new'], [NOTE]],
+			[['new', 'old'], []]
+		]);
+	});
+
+	it('keeps what has come when the rest can’t be had', async () => {
+		const { copy } = open();
+		await copy.lay(async (_, got) => {
+			got([from(ADA, 'b', 'new')], new Set([NOTE]));
+			throw new Error('no answer');
+		}, vi.fn());
+		expect(says(copy)).toEqual(['new']);
+		expect(console.warn).toHaveBeenCalledOnce();
+	});
+
+	it('still comes after the others have been read, for someone whose own server did not answer', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.put(BO, 'b', note('two'));
+		host.down.add(BO);
+		const { copy } = open();
+		let answer = () => {};
+		const laid = vi.fn();
+		const laying = copy.lay(async (_, got) => {
+			await new Promise<void>((done) => (answer = done));
+			got([from(ADA, 'a', 'old'), from(BO, 'b', 'two')], new Set());
+		}, laid);
+		await copy.round();
+		expect(says(copy)).toEqual(['one']);
+		answer();
+		await laying;
+		expect(laid).toHaveBeenCalledOnce();
+		expect(says(copy)).toEqual(['one', 'two']);
 	});
 });

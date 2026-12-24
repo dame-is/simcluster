@@ -131,7 +131,7 @@
 	/** What the room puts beside its name, where it is drawn. */
 	const own = $derived(display.phone && inside ? beside : undefined);
 
-	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
+	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaitedIn(room.id) ?? 0) : 0));
 
 	/** How long a room has to set itself down: the last card's wait, and its coming up. */
 	const SETTING = 640;
