@@ -13,7 +13,8 @@
 
   What is written here is the mark standing still. Once it is on the page,
   src/lib/ui/mark.ts takes the drawing over and moves it, unless the device
-  asks for less motion.
+  asks for less motion. The outlines of a moving mark are worked out in a
+  worker (src/lib/ui/elsewhere.ts), so the page is free while it moves.
 
   src/lib/assets/favicon.svg is the same drawing for a browser tab, and
   src/lib/ui/logo.test.ts fails if the two drift apart.
@@ -35,6 +36,7 @@
 	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import type { Attachment } from 'svelte/attachments';
+	import { elsewhere } from '#lib/ui/elsewhere.ts';
 	import { Mark, run } from '#lib/ui/mark.ts';
 
 	let {
@@ -96,6 +98,8 @@
 						}
 			);
 	if (only) mark?.wait(true, true);
+	// Its outlines are worked out beside the page where they can be, which leaves the page free.
+	if (mark) mark.far = elsewhere;
 
 	/**
 	 * Hands the drawing to the mark, where there is one to hand it to. It

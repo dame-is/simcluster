@@ -7,11 +7,12 @@ import {
 	Mark,
 	OUTWARD,
 	PART,
-	outlines,
 	run,
 	type Arrival,
+	type Elsewhere,
 	type Idle
 } from '#lib/ui/mark.ts';
+import { outlines } from '#lib/ui/outlines.ts';
 
 /*
  * src/lib/ui/Logo.svelte draws the mark standing still, and src/lib/ui/mark.ts
@@ -119,25 +120,53 @@ describe('the mark at rest', () => {
 	});
 });
 
-describe('drawing', () => {
-	/** Something to draw on that only remembers what it was told. */
-	const page = () => {
-		const kept = new Map<string, { told: Map<string, string> }[]>();
-		const part = () => {
-			const told = new Map<string, string>();
-			return { told, setAttribute: (name: string, value: string) => told.set(name, value) };
-		};
-		const svg = {
-			querySelectorAll(selector: string) {
-				if (!kept.has(selector)) kept.set(selector, Array.from({ length: LINKS.length }, part));
-				return kept.get(selector)!;
+/** Something to draw on that only remembers what it was told, and how often. */
+function page() {
+	const kept = new Map<string, { told: Map<string, string> }[]>();
+	let written = 0;
+	const part = () => {
+		const told = new Map<string, string>();
+		return {
+			told,
+			setAttribute: (name: string, value: string) => {
+				written++;
+				told.set(name, value);
 			}
 		};
-		const widths = (selector: string) =>
-			kept.get(selector)!.map((path) => Number(path.told.get('stroke-width')));
-		return { svg: svg as unknown as SVGSVGElement, widths };
 	};
+	const svg = {
+		querySelectorAll(selector: string) {
+			if (!kept.has(selector)) kept.set(selector, Array.from({ length: LINKS.length }, part));
+			return kept.get(selector)!;
+		}
+	};
+	const parts = (selector: string) => kept.get(selector)!;
+	const widths = (selector: string) =>
+		parts(selector).map((path) => Number(path.told.get('stroke-width')));
+	/**
+	 * What would be seen of it. A circle of no size is nowhere and a cut of no
+	 * width follows no line, whatever either was last told.
+	 */
+	const shown = () =>
+		[...kept].flatMap(([selector, list]) =>
+			list.map(({ told }, at) => {
+				const size = told.get('r');
+				const wide = told.get('stroke-width');
+				const what =
+					size !== undefined
+						? size === '0'
+							? 'no size'
+							: `${told.get('cx')} ${told.get('cy')} ${size}`
+						: wide === '0'
+							? 'no width'
+							: `${told.get('d')} ${wide ?? ''}`;
+				return `${selector} ${at}: ${what}`;
+			})
+		);
+	return { svg: svg as unknown as SVGSVGElement, widths, parts, shown, written: () => written };
+}
 
+describe('drawing', () => {
 	it('cuts each follow twice, as wide as it is drawn and at the least it may be', () => {
 		const mark = new Mark();
 		const { svg, widths } = page();
@@ -171,6 +200,212 @@ describe('drawing', () => {
 
 		expect(widest).toBe(CUT[0][0]);
 		expect(narrowest).toBe(0);
+	});
+
+	it('writes only what has changed', () => {
+		const mark = new Mark();
+		const { svg, written } = page();
+		mark.attach(svg);
+		mark.draw();
+		const first = written();
+		mark.draw();
+
+		expect(first).toBeGreaterThan(50);
+		expect(written()).toBe(first);
+
+		// One account a little way off: its hole, its follows and the outlines, and nothing else.
+		mark.X[9] += 3;
+		mark.draw();
+		expect(written() - first).toBeGreaterThan(3);
+		expect(written() - first).toBeLessThan(16);
+	});
+
+	it('leaves what cannot be seen as it was until it can be', () => {
+		const mark = new Mark();
+		const { svg, parts } = page();
+		mark.attach(svg);
+		mark.draw();
+		const across = LINKS.map((_, l) => l).filter(
+			(l) => HOME[LINKS[l][0]][2] !== HOME[LINKS[l][1]][2]
+		);
+
+		// A follow between two communities is cut out of neither, so the line it follows is not written.
+		for (const l of across) {
+			expect(parts('.cuts path')[l].told.get('stroke-width')).toBe('0');
+			expect(parts('.cuts path')[l].told.has('d')).toBe(false);
+			expect(parts('.least path')[l].told.has('d')).toBe(false);
+		}
+		// Nothing has reached an account, so its dot has no size and is put nowhere.
+		const dot = parts('.pulse circle:not(.bead)')[3];
+		expect(dot.told.get('r')).toBe('0');
+		expect(dot.told.has('cx')).toBe(false);
+
+		mark.land(3);
+		mark.blink[3] = 0.5;
+		mark.draw();
+		expect(Number(dot.told.get('r'))).toBeGreaterThan(0);
+		expect([dot.told.get('cx'), dot.told.get('cy')]).toEqual([
+			String(HOME[3][0]),
+			String(HOME[3][1])
+		]);
+	});
+});
+
+describe('drawing with the outlines worked out elsewhere', () => {
+	/** Somewhere else, standing in for the worker: it keeps what it is asked and answers when told to. */
+	function later() {
+		const jobs: {
+			X: Float32Array;
+			paths: () => string[];
+			then: (paths: string[] | null) => void;
+		}[] = [];
+		const far: Elsewhere = (X, Y, W, reach, step, then) => {
+			// A worker is sent a copy, so the mark moving on does not change what it was asked.
+			const [x, y, w, r] = [X, Y, W, reach].map((one) => one.slice());
+			jobs.push({ X: x, paths: () => outlines(x, y, w, r, step), then });
+			return true;
+		};
+		/** Answer the one asked longest ago, with its outlines or with word that they are not coming. */
+		const answer = (coming = true) => {
+			const job = jobs.shift();
+			job?.then(coming ? job.paths() : null);
+		};
+		return { far, jobs, answer };
+	}
+
+	/** Two marks that do the same things: one draws here, the other asks elsewhere. */
+	function pair() {
+		const [here, there] = [1, 2].map(
+			() => new Mark({ arrive: ['gather'], rest: ['drift', 'visit', 'signal'] }, 7)
+		);
+		const [a, b] = [page(), page()];
+		here.attach(a.svg);
+		there.attach(b.svg);
+		const worker = later();
+		there.far = worker.far;
+		here.arrive();
+		there.arrive();
+		return { here, there, a, b, worker };
+	}
+
+	it('draws what it would have drawn here', () => {
+		const { here, there, a, b, worker } = pair();
+		for (let frame = 0; frame < 600; frame++) {
+			here.tick(1 / 60);
+			there.tick(1 / 60);
+			worker.answer();
+			there.settle();
+			if (frame % 20 === 0) expect(b.shown()).toEqual(a.shown());
+		}
+
+		expect(b.shown()).toEqual(a.shown());
+		// Without doing the sums here: not once in ten seconds.
+		expect(there.far).toBe(worker.far);
+	});
+
+	it('writes nothing until the outlines are back, then the whole drawing', () => {
+		const { there, b, worker } = pair();
+		const before = b.written();
+		there.tick(1 / 60);
+
+		expect(b.written()).toBe(before);
+		expect(worker.jobs).toHaveLength(1);
+
+		worker.answer();
+		// It waits for whatever keeps the mark going to come round, so every mark is written in one frame.
+		expect(b.written()).toBe(before);
+		there.settle();
+		expect(b.written()).toBeGreaterThan(before + 20);
+	});
+
+	it('asks for one drawing at a time, and shows a true frame of an earlier moment when the answer is slow', () => {
+		const { here, there, a, b, worker } = pair();
+		const frames: string[] = [];
+		for (let frame = 0; frame < 300; frame++) {
+			here.tick(1 / 60);
+			there.tick(1 / 60);
+			frames.push(a.shown().join('\n'));
+			expect(worker.jobs.length).toBeLessThanOrEqual(1);
+			// An answer every third frame.
+			if (frame % 3 === 2) worker.answer();
+			there.settle();
+			if (frame > 3) expect(frames.slice(-6)).toContain(b.shown().join('\n'));
+		}
+
+		// Once it is all back, it is where the other is.
+		worker.answer();
+		there.settle();
+		worker.answer();
+		there.settle();
+		expect(b.shown()).toEqual(a.shown());
+		// What it asked for last was the mark as it had become.
+		expect(worker.jobs).toHaveLength(0);
+	});
+
+	it('stops asking when nothing comes back, and draws here', () => {
+		const { here, there, a, b, worker } = pair();
+		for (let frame = 0; frame < 30; frame++) {
+			here.tick(1 / 60);
+			there.tick(1 / 60);
+			there.settle();
+		}
+		// Half a second is not long: something slow may still be at it.
+		expect(there.far).toBe(worker.far);
+		for (let frame = 0; frame < 40; frame++) {
+			here.tick(1 / 60);
+			there.tick(1 / 60);
+			there.settle();
+		}
+
+		expect(there.far).toBeNull();
+		expect(worker.jobs).toHaveLength(1);
+		expect(b.shown()).toEqual(a.shown());
+
+		// What it had asked for turns up after all, and is not used.
+		worker.answer();
+		there.settle();
+		expect(b.shown()).toEqual(a.shown());
+	});
+
+	it('draws here when it is told the outlines are not coming', () => {
+		const { here, there, a, b, worker } = pair();
+		here.tick(1 / 60);
+		there.tick(1 / 60);
+		worker.answer(false);
+
+		expect(there.far).toBeNull();
+		expect(b.shown()).toEqual(a.shown());
+
+		play(here, 2);
+		play(there, 2);
+		expect(b.shown()).toEqual(a.shown());
+	});
+
+	it('does not undo a drawing made at once with outlines that were still on their way', () => {
+		const { there, b, worker } = pair();
+		there.tick(1 / 60);
+		there.rest();
+		there.draw();
+		const drawn = b.shown();
+		worker.answer();
+		there.settle();
+
+		expect(b.shown()).toEqual(drawn);
+		expect(there.back).toBeNull();
+	});
+
+	it('draws here when what it asks does not take the work on', () => {
+		const { here, there, a, b } = pair();
+		let asked = 0;
+		there.far = () => {
+			asked++;
+			return false;
+		};
+		play(here, 1);
+		play(there, 1);
+
+		expect(asked).toBeGreaterThan(30);
+		expect(b.shown()).toEqual(a.shown());
 	});
 });
 
@@ -448,6 +683,45 @@ describe('keeping it going', () => {
 		frames(600);
 		mark.wait(true);
 		expect(frames(60)).toBe(60);
+	});
+
+	it('writes outlines that have come back with its next frame, and comes round for them when it was asleep', () => {
+		const mark = new Mark({}, 1);
+		const { svg, written } = page();
+		mark.attach(svg);
+		const jobs: (() => void)[] = [];
+		mark.far = (X, Y, W, reach, step, then) => {
+			const [x, y, w, r] = [X, Y, W, reach].map((one) => one.slice());
+			jobs.push(() => then(outlines(x, y, w, r, step)));
+			return true;
+		};
+		let now = 0;
+		let next: FrameRequestCallback | undefined;
+		vi.spyOn(performance, 'now').mockImplementation(() => now);
+		vi.stubGlobal('requestAnimationFrame', (step: FrameRequestCallback) => ((next = step), 1));
+		vi.stubGlobal('cancelAnimationFrame', () => (next = undefined));
+		const frame = () => {
+			now += 1000 / 60;
+			const step = next;
+			next = undefined;
+			step?.(now);
+		};
+		const before = written();
+		const stop = run(mark);
+
+		// Its first frame asks, and with nothing else to do it is soon asleep.
+		for (let n = 0; n < 5 && next; n++) frame();
+		expect(jobs).toHaveLength(1);
+		expect(next).toBeUndefined();
+		expect(written()).toBe(before);
+
+		// The answer wakes it, and is written when the screen next comes round.
+		jobs.shift()?.();
+		expect(written()).toBe(before);
+		expect(next).toBeDefined();
+		frame();
+		expect(written()).toBeGreaterThan(before + 20);
+		stop();
 	});
 
 	it('goes the same way at the same pace, however often it is drawn', () => {
