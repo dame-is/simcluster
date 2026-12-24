@@ -4,6 +4,7 @@
  * knows where they live (the group's rooms space).
  */
 
+import type { Tape } from '#lib/create/tape.ts';
 import type { ChannelId } from '#lib/talk/channels.ts';
 import type { Reaction } from '#lib/talk/reactions.ts';
 
@@ -202,6 +203,19 @@ export type Note = {
 	moved: number;
 };
 
+/** A tape on the group's shelf, in Create's Music (src/lib/create/group.ts). */
+export type ShelfTape = {
+	id: string;
+	by: Author;
+	/** When it was put up, and when whoever put it up last changed it. */
+	at: number;
+	changed: number;
+	/** The music, checked and ready for the board. Its own id is its record's key. */
+	tape: Tape;
+	/** The tape on the shelf it says it was made from, by that one's id. It may not be there any more. */
+	from: string | null;
+};
+
 export type Db = {
 	v: 1;
 	messages: Message[];
@@ -217,5 +231,7 @@ export type Db = {
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
+	/** The group's shelf of tapes, the one put up last first. */
+	tapes: ShelfTape[];
 	reactions: Reaction[];
 };

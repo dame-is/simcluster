@@ -1,0 +1,205 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.tape",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A tape from the music board in Create, put on the group's shelf: a short loop, and the modules that play it. Whoever put it up can change it or take it down. Every number is whole: times are in quarter steps, sixteen steps to a bar, and shares are out of 100. A voice module is left out, since its take stays in the browser it was recorded in.",
+			"record": {
+				"type": "object",
+				"required": ["name", "tempo", "key", "scale", "bars", "tracks", "createdAt"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 600,
+						"maxGraphemes": 60
+					},
+					"tempo": {
+						"type": "integer",
+						"minimum": 60,
+						"maximum": 180,
+						"description": "Beats a minute."
+					},
+					"swing": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 60,
+						"description": "How late every other step falls."
+					},
+					"key": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 11,
+						"description": "The first note of the scale, as semitones above C."
+					},
+					"scale": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["bright", "soft", "dreamy", "odd", "major", "minor"]
+					},
+					"bars": {
+						"type": "integer",
+						"enum": [1, 2, 4],
+						"description": "How long the loop is."
+					},
+					"tracks": {
+						"type": "array",
+						"maxLength": 8,
+						"items": {
+							"type": "ref",
+							"ref": "#track"
+						}
+					},
+					"from": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The tape on the shelf this one was made from, if it was."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When whoever put it up last changed it."
+					}
+				}
+			}
+		},
+		"track": {
+			"type": "object",
+			"description": "One module of the board and what is played on it.",
+			"required": ["kind", "name"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["drums", "synth", "strings", "theremin", "pads"]
+				},
+				"name": {
+					"type": "string",
+					"maxLength": 320,
+					"maxGraphemes": 32
+				},
+				"ink": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 4,
+					"description": "Which of the palette's four drawing inks it wears. Each person sees it in the palette they have chosen."
+				},
+				"level": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100,
+					"description": "How loud."
+				},
+				"pan": {
+					"type": "integer",
+					"minimum": -100,
+					"maximum": 100,
+					"description": "Where between the left ear (-100) and the right (100)."
+				},
+				"reverb": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100
+				},
+				"echo": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100
+				},
+				"mute": {
+					"type": "boolean"
+				},
+				"notes": {
+					"type": "array",
+					"maxLength": 1600,
+					"items": {
+						"type": "integer"
+					},
+					"description": "Four numbers a note: when it starts, in quarter steps; what it is, a step of the scale for a tuned module and the place of a sound in the kit for drums and pads; how long it lasts, in quarter steps; and how loud."
+				},
+				"kit": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["paper", "boom", "chip", "desk"],
+					"description": "Drums and pads: which kit."
+				},
+				"sound": {
+					"type": "ref",
+					"ref": "#sound",
+					"description": "Synth and strings: the sound."
+				},
+				"sweeps": {
+					"type": "array",
+					"maxLength": 12,
+					"items": {
+						"type": "ref",
+						"ref": "#sweep"
+					},
+					"description": "Theremin: what was played."
+				},
+				"snap": {
+					"type": "boolean",
+					"description": "Theremin: whether it keeps to the scale."
+				},
+				"range": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 2,
+					"description": "Theremin: how wide it is, from one octave to three."
+				},
+				"tone": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["pure", "soft", "reed"]
+				},
+				"vibrato": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100
+				}
+			}
+		},
+		"sound": {
+			"type": "object",
+			"description": "A synth's sound: its wave, nine knobs, and how many octaves up or down it plays.",
+			"required": ["wave"],
+			"properties": {
+				"wave": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["sine", "triangle", "sawtooth", "square"]
+				},
+				"thick": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"bell": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"sub": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"cutoff": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"bite": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"attack": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"release": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"hold": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"wobble": { "type": "integer", "minimum": 0, "maximum": 100 },
+				"octave": { "type": "integer", "minimum": -2, "maximum": 2 }
+			}
+		},
+		"sweep": {
+			"type": "object",
+			"description": "One slide across the theremin.",
+			"required": ["points"],
+			"properties": {
+				"points": {
+					"type": "array",
+					"maxLength": 192,
+					"items": {
+						"type": "integer"
+					},
+					"description": "Three numbers a point: when, in quarter steps; how far across; and how far up."
+				}
+			}
+		}
+	}
+}

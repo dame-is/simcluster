@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tid } from '#lib/atproto/tid.ts';
+import { blank } from '#lib/create/tape.ts';
 import {
 	CHAT_LINES,
 	type Answer,
@@ -183,6 +184,14 @@ describe('spotOf', () => {
 		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
 		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
 		expect(spot('/photos?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
+		expect(spot('/create/music?tape=zAbC-_9')).toMatchObject({
+			room: { id: 'whiteboard' },
+			sub: { id: 'music' },
+			what: { kind: 'tape' },
+			path: '/create/music?tape=zAbC-_9'
+		});
+		expect(spot('/create')?.what).toEqual({ kind: 'room' });
+		expect(spot('/create?tape=zAbC-_9')?.what).toEqual({ kind: 'room' });
 		expect(spot('/landmarks/museum?piece=x')).toMatchObject({
 			room: { id: 'landmarks' },
 			sub: { id: 'museum' },
@@ -223,6 +232,64 @@ describe('labelOf', () => {
 			gone: false
 		});
 		expect(label('/')).toMatchObject({ where: null, what: 'Home' });
+	});
+
+	it('names a tape in a link as a tape, in Music’s ink, without opening it out', () => {
+		expect(label('/create/music?tape=zAbC-_9')).toEqual({
+			where: 'Music',
+			what: 'A tape',
+			ink: 'var(--data-2)',
+			gone: false
+		});
+	});
+
+	it('names a tape on the group’s shelf by its name and who put it up', () => {
+		const id = 'did:plc:bo/3ltapeaaaaaaa';
+		const path = `/create/music?shelf=${encodeURIComponent(id)}`;
+		expect(spot(path)?.what).toEqual({ kind: 'tape', shelf: id });
+		const entry = {
+			id,
+			by: bo,
+			at: 1,
+			changed: 1,
+			tape: blank('3ltapeaaaaaaa', 1, 'Night bus'),
+			from: null
+		};
+		expect(label(path, { ...known, tapes: [entry] })).toEqual({
+			where: 'Music',
+			what: '“Night bus” by Bo',
+			ink: 'var(--data-2)',
+			gone: false
+		});
+		// Not read yet, it is a tape; once the rooms have been read through, it is gone.
+		expect(label(path).what).toBe('A tape');
+		expect(label(path, known, true)).toMatchObject({
+			what: 'Tape not on the shelf now',
+			gone: true
+		});
+	});
+
+	it('names Create and the Whiteboard in it, and reads a link to where the board was as one to where it is', () => {
+		expect(label('/create')).toEqual({
+			where: null,
+			what: 'Create',
+			ink: 'var(--room-whiteboard)',
+			gone: false
+		});
+		expect(label('/create/whiteboard')).toEqual({
+			where: null,
+			what: 'Whiteboard',
+			ink: 'var(--data-1)',
+			gone: false
+		});
+		expect(spot('/whiteboard')).toMatchObject({
+			room: { id: 'whiteboard' },
+			sub: { id: 'board' },
+			path: '/create/whiteboard'
+		});
+		expect(label('/whiteboard').what).toBe('Whiteboard');
+		expect(spot('/tangled')?.path).toBe('/tangled');
+		expect(spot('/forge?new=problem')?.path).toBe('/tangled?new=problem');
 	});
 
 	it('names what is in a room by what it is, after the room', () => {

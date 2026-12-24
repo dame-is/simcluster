@@ -45,6 +45,7 @@ import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
+import type { TapeBody } from '#lib/create/record.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type {
@@ -57,7 +58,7 @@ import type {
 	TypingMode
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
-import type { NewsRoom } from '#lib/push/config.ts';
+import type { News } from '#lib/push/config.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
@@ -153,8 +154,8 @@ const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
 
 /** What to say was written, for something about nobody. */
 const other =
-	(room: NewsRoom) =>
-	(id: string): Written => ({ kind: 'other', id, room });
+	(news: News) =>
+	(id: string): Written => ({ kind: 'other', id, ...news });
 
 /** Whether two records say the same, or neither is there. */
 const sameRecord = (a: Copied | null, b: Copied | null) =>
@@ -907,11 +908,19 @@ export class SharedRooms {
 	}
 
 	addScore(game: GameId, value: number, mode?: TypingMode) {
-		return this.#fire(make.score(game, value, Date.now(), mode), false, other('arcade'));
+		return this.#fire(
+			make.score(game, value, Date.now(), mode),
+			false,
+			other({ room: 'arcade', what: 'score' })
+		);
 	}
 
 	answer(prompt: string, text: string) {
-		return this.#fire(make.answer(prompt, text), true, other('icebreakers'));
+		return this.#fire(
+			make.answer(prompt, text),
+			true,
+			other({ room: 'icebreakers', what: 'answer' })
+		);
 	}
 
 	replyToAnswer(answer: string, body: string, parent: string | null = null) {
@@ -944,7 +953,7 @@ export class SharedRooms {
 		return this.#fire(
 			make.poll(question, options, results, closes, Date.now(), method),
 			false,
-			other('polls')
+			other({ room: 'polls', what: 'poll' })
 		);
 	}
 
@@ -994,7 +1003,7 @@ export class SharedRooms {
 	/* ── The whiteboard ── */
 
 	draw(strokes: readonly Stroke[]) {
-		return this.#fire(make.drawing(strokes), false, other('whiteboard'));
+		return this.#fire(make.drawing(strokes), false, other({ room: 'whiteboard', what: 'drawing' }));
 	}
 
 	/**
@@ -1022,7 +1031,11 @@ export class SharedRooms {
 	}
 
 	addNote(text: string, x: number, y: number, color: NoteColor) {
-		return this.#fire(make.note(text, x, y, color), false, other('whiteboard'));
+		return this.#fire(
+			make.note(text, x, y, color),
+			false,
+			other({ room: 'whiteboard', what: 'note' })
+		);
 	}
 
 	/** Move or change one of this member's notes. False when it is not one of theirs, or not here. */
@@ -1043,6 +1056,30 @@ export class SharedRooms {
 
 	removeNote(rkey: string) {
 		void this.#remove(COLLECTIONS.note, rkey);
+	}
+
+	/* ── The shelf of tapes, in Create ── */
+
+	/**
+	 * Put a tape on the group's shelf. Nobody is told of it, as they are of a
+	 * drawing: the only word for news in Create that a notification has is
+	 * the whiteboard's.
+	 */
+	putTape(body: TapeBody, from: string | null) {
+		return this.#fire(make.tape(body, from));
+	}
+
+	/** Change the music of one of this member's tapes on the shelf. False when it is not theirs, or not here. */
+	changeTape(rkey: string, body: TapeBody) {
+		const rec = this.#recs.get(keyOf(this.did, COLLECTIONS.tape, rkey));
+		const valid = rec ? check(rec) : null;
+		if (valid?.kind !== 'tape') return false;
+		const { from, createdAt } = valid.value;
+		return this.#fire(make.retape(rkey, body, { from, createdAt }), true) !== null;
+	}
+
+	removeTape(rkey: string) {
+		void this.#remove(COLLECTIONS.tape, rkey);
 	}
 
 	dismiss() {

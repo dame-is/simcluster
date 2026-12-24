@@ -102,12 +102,16 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 	const parent = ROOMS.find((room) => room.id === sub.parent)!;
 	return {
 		path: sub.path,
-		image: `${parent.id}-${sub.id}`,
+		// Named for its address: `landmarks-museum`, `create-whiteboard`.
+		image: sub.path.slice(1).replace('/', '-'),
 		name: sub.name,
 		line: sub.blurb,
 		title: titled(sub.name),
 		description: sub.blurb,
-		alt: `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
+		alt:
+			parent.id === 'landmarks'
+				? `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`
+				: `${sub.name}, in ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
 		within: parent.name,
 		room: parent.id,
 		ink: `data-${sub.ink}`,

@@ -11,7 +11,7 @@ Before you open a pull request, run `npm run check`, `npm test` and `npm run lin
 - **Something to type.** Typing speed's sentences and passages are in `src/lib/arcade/texts.ts`, under the page each is from. They are from the docs and blog at [atproto.com](https://atproto.com), word for word, and can be checked against [the site's repository](https://github.com/bluesky-social/atproto-website). Give the title, the writer and the address of any page you add: the game lists them, as the text's licence asks. Text from anywhere else has to be under a licence that allows it, or used with the writer's permission. `src/lib/arcade/texts.test.ts` fails if one has a character an ordinary keyboard doesn't, such as a curly quote or a long dash.
 - **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
 - **A date on the About page.** Add its source to `src/lib/about/sources.ts`, cite it in the essay, and add a moment to `MOMENTS` in `src/lib/about/timeline.ts`. The line is laid out from that list. `src/lib/about/timeline.test.ts` fails if a moment cites a source that is not listed, if it cannot be found in the section it names, or if two tiles would overlap.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. (To close a room and keep its page for old links, move it to `CLOSED_ROOMS` there, as the forum was.) If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. (To close a room and keep its page for old links, move it to `CLOSED_ROOMS` there, as the forum was.) Something to go inside a room is a page of that room, which shares its chat and its count of who is in: add it to `SUBROOMS`, as the Whiteboard and Music are in Create, and Home draws it as a door in the room's tile. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A keyboard shortcut.** Add it to `ACTIONS` in `src/lib/keys/actions.ts`, and what it does to `run` in `src/lib/keys/KeyHost.svelte` (and to `can`, if it only works some of the time). `src/lib/keys/keys.test.ts` fails if its keys don't read or clash with another shortcut's. A page that uses keys of its own should list them in `PAGE_KEYS` and call `keys.claim()` with their id while it is open.
 - **An announcer.** Add their DID to `ANNOUNCERS` in `src/lib/atproto/config.ts`. A group admin who isn't listed finds their DID on the Notifications page.
 - **A word for an emoji.** The emoji pickers find an emoji by its name and by Unicode's words for it. If people call it something else, add that to `ALSO` in `scripts/build-emoji.ts` (a search for it then puts that emoji first) or to `WORDS` (it finds it among others), and run `npm run emoji`.
@@ -25,7 +25,9 @@ src/
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        Home: the canvas of rooms
-    chat/ feed/ forum/ icebreakers/ listening/ map/ polls/ whiteboard/
+    chat/ feed/ forum/ icebreakers/ listening/ map/ polls/
+    create/             the front, and music/ and whiteboard/ inside it
+    whiteboard/         where the Whiteboard was, which sends people on to /create/whiteboard
     arcade/             the arcade, one folder per game
     directory/          the list, hosts/ for the servers they are on, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
@@ -67,6 +69,10 @@ src/
     data/               the store, presence and statuses, text helpers, the icebreaker rotation, poll tallies
     arcade/             scoring for each game, the scoreboards and the standings, games made elsewhere, and what Typing speed gives to type
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
+    create/             the Create room: its front, and the music board in it (the tape, its link, the
+                        sound engine, the deck, the modules and their instruments, and the group's
+                        shelf of tapes). The Whiteboard, Create's other page, is in board/
+                        (docs/create.md)
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to
                         a line, the pictures that go with one, links and @mentions in what people write, emoji

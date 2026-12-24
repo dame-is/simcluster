@@ -6,7 +6,7 @@
 			"type": "space",
 			"key": "literal:self",
 			"title": "simcluster rooms",
-			"description": "The shared rooms of the simcluster site: chat, forum, polls, lab, arcade, icebreakers, the whiteboard, and who is where. One per group: the group creates it, and its members write to it.",
+			"description": "The shared rooms of the simcluster site: chat, forum, polls, lab, arcade, icebreakers, the whiteboard, the shelf of tapes, and who is where. One per group: the group creates it, and its members write to it.",
 			"collections": [
 				"net.simcluster.message",
 				"net.simcluster.thread",
@@ -20,7 +20,8 @@
 				"net.simcluster.note",
 				"net.simcluster.poll",
 				"net.simcluster.ballot",
-				"net.simcluster.question"
+				"net.simcluster.question",
+				"net.simcluster.tape"
 			]
 		}
 	}

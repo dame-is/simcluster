@@ -5,7 +5,9 @@ import type { PlyrTrack } from './plyr.ts';
  * where each track's audio is kept (plyr.ts). There is one for the whole
  * visit, so a track keeps playing while the visitor walks into another room
  * (MiniPlayer.svelte shows it). It plays the list a track was pressed in,
- * and stops after the last.
+ * and stops after the last. The music board in the Create room hands it a tape the
+ * same way, as a sound file made in the browser
+ * (src/lib/create/studio.svelte.ts).
  *
  * Nothing is written anywhere: listening here does not scrobble.
  */

@@ -10,6 +10,7 @@
  * It also makes a subject of whatever the group labels, reported or not.
  */
 
+import { shelfHref } from '#lib/create/group.ts';
 import { obj } from '#lib/data/json.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
@@ -388,7 +389,14 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A note on the whiteboard',
 				says: cut(valid.value.text),
-				href: '/whiteboard'
+				href: '/create/whiteboard'
+			};
+		case 'tape':
+			return {
+				...base,
+				what: 'A tape on the shelf in Create',
+				says: cut(valid.value.name),
+				href: shelfHref(id)
 			};
 		case 'drawing': {
 			const n = valid.value.strokes.length;
@@ -396,7 +404,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A drawing on the whiteboard',
 				says: `${n} ${n === 1 ? 'stroke' : 'strokes'}`,
-				href: '/whiteboard'
+				href: '/create/whiteboard'
 			};
 		}
 		case 'score':

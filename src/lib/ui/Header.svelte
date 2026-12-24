@@ -5,7 +5,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, doorBuilding, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
@@ -967,6 +967,10 @@
 								>
 									<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 									<span class="dest-name">{sub.name}</span>
+									{#if doorBuilding(sub)}
+										<span class="dest-note" title="Under construction"><Wip size={12} /></span>
+										<span class="sr-only">(under construction)</span>
+									{/if}
 									<Kbd id={goKeys(sub.path)} quiet />
 								</a>
 							</li>

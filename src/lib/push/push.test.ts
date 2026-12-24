@@ -590,7 +590,7 @@ describe('relaying from the rooms', () => {
 					room: 'chat',
 					path: '/chat#line-did_plc_me~3lbcdefghij2a'
 				},
-				{ why: 'news', room: 'chat' }
+				{ why: 'news', room: 'chat', what: 'chat' }
 			]
 		});
 		// Nine minutes on, the proof has under a minute left: a new one.
@@ -599,17 +599,20 @@ describe('relaying from the rooms', () => {
 		expect(fake.own).toHaveLength(2);
 	});
 
-	it('says only which room something is new in, when it is about nobody', async () => {
+	it('says only what is new and in which room, when it is about nobody', async () => {
 		browser();
 		const push = await fresh();
 		await push.relayWrite(line('just me @me.example.com'), empty);
-		await push.relayWrite({ kind: 'other', id: 'did:plc:me/x', room: 'arcade' }, empty);
-		await push.relayNews('photos');
+		await push.relayWrite(
+			{ kind: 'other', id: 'did:plc:me/x', room: 'arcade', what: 'score' },
+			empty
+		);
+		await push.relayNews({ room: 'photos', what: 'album' });
 		await push.sayHere();
 		expect(fake.relayed.map((r) => r.items)).toEqual([
-			[{ why: 'news', room: 'chat' }],
-			[{ why: 'news', room: 'arcade' }],
-			[{ why: 'news', room: 'photos' }],
+			[{ why: 'news', room: 'chat', what: 'chat' }],
+			[{ why: 'news', room: 'arcade', what: 'score' }],
+			[{ why: 'news', room: 'photos', what: 'album' }],
 			[{ why: 'here' }]
 		]);
 	});
@@ -622,7 +625,7 @@ describe('relaying from the rooms', () => {
 		expect(push.untold).toEqual([]);
 		await push.relayWrite(line('hi @bo.example.com'), empty);
 		expect(push.untold.map((item) => item.why)).toEqual(['mention']);
-		await push.relayNews('photos');
+		await push.relayNews({ room: 'photos', what: 'album' });
 		expect(push.untold).toHaveLength(1);
 		expect(fake.own).toEqual([]);
 		expect(fake.relayed).toEqual([]);

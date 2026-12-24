@@ -15,6 +15,26 @@ import type { Db, Me } from './types.ts';
  */
 export type Elsewhere = { all: 'reading' | 'read' | 'failed'; boards: readonly OtherBoard[] };
 
+/** What is on the Whiteboard, in Create: how much, and when it last changed. */
+export function boardFacts(db: Db, now: number): string[] {
+	const strokes = db.drawings.reduce((sum, d) => sum + d.strokes.length, 0);
+	if (!strokes && !db.notes.length) return ['Nothing on the whiteboard yet'];
+	const last = Math.max(
+		db.drawings.at(-1)?.at ?? 0,
+		db.notes.reduce((most, n) => Math.max(most, n.moved), 0)
+	);
+	return [
+		`${count(db.notes.length, 'note')}, ${count(strokes, 'stroke')} on the whiteboard`,
+		`Last change ${timeAgo(last, now)}`
+	];
+}
+
+/** How many tapes are on the group's shelf, in Create's Music. */
+export const shelfFact = (db: Db) =>
+	db.tapes.length
+		? `${count(db.tapes.length, 'tape')} on the group’s shelf`
+		: 'Nothing on the group’s shelf yet';
+
 export function roomFacts(
 	room: RoomId,
 	db: Db,
@@ -77,18 +97,9 @@ export function roomFacts(
 				'The accounts of the simcluster and who follows whom',
 				'Zoom in, search, compare any two'
 			];
-		case 'whiteboard': {
-			const strokes = db.drawings.reduce((sum, d) => sum + d.strokes.length, 0);
-			if (!strokes && !db.notes.length) return ['Nothing on it yet'];
-			const last = Math.max(
-				db.drawings.at(-1)?.at ?? 0,
-				db.notes.reduce((most, n) => Math.max(most, n.moved), 0)
-			);
-			return [
-				`${count(db.notes.length, 'note')}, ${count(strokes, 'stroke')}`,
-				`Last change ${timeAgo(last, now)}`
-			];
-		}
+		// Create, whose id is the Whiteboard's (src/lib/rooms.ts). The shelf of tapes is left out while Music is open to admins only.
+		case 'whiteboard':
+			return [boardFacts(db, now)[0]];
 		case 'redthat':
 			// Its posts are in a space of its own, opened only on its page, so it says what it is for.
 			return ['Links, pictures and posts, voted up or down', 'The same posts are on redth.at'];

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import type { Person } from '#lib/data/presence.svelte.ts';
 	import { newWords, shownCount } from '#lib/news/news.ts';
+	import { doorBuilding } from '#lib/atproto/access.svelte.ts';
 	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -168,6 +169,7 @@
 					<a class="door" href={resolve(sub.path)} style:--sub={subColor(sub)}>
 						<i aria-hidden="true"></i>
 						<span class="door-name">{sub.name}</span>
+						{#if doorBuilding(sub)}<span class="sr-only"> (under construction)</span>{/if}
 					</a>
 				</li>
 			{/each}
