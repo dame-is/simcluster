@@ -1,7 +1,7 @@
 /**
  * Content warnings on pictures: the labels someone puts on what they post,
  * and what each person sees of it, by the choices they have made on Bluesky.
- * One set of rules, used by the Feed (src/lib/feed/moderation.ts), Photos and
+ * One set of rules, used by the Feed (src/lib/feed/moderation.ts), Grain and
  * redth.at, so a warning means the same in every room. Pure, so it can be
  * tested.
  *

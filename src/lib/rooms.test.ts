@@ -140,7 +140,7 @@ describe('roomForPath', () => {
 describe('a room that has moved', () => {
 	it('is found at the address it had, which still has a page to send people on', () => {
 		const moved = ROOMS.filter((room) => room.was);
-		expect(moved.map((room) => room.id)).toEqual(['whiteboard', 'forge']);
+		expect(moved.map((room) => room.id)).toEqual(['whiteboard', 'forge', 'photos']);
 		for (const room of moved) {
 			expect(roomForPath(room.was!)).toBe(room);
 			expect(existsSync(`src/routes${room.was}/+page.ts`), room.was).toBe(true);

@@ -64,7 +64,7 @@ type After =
 const POOLS = { redthat, photos, rainshare };
 const CALLED = {
 	redthat: 'the community',
-	photos: 'Photos',
+	photos: 'Grain',
 	rainshare: 'the Rainshare board'
 } as const;
 

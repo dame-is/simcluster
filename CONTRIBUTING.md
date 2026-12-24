@@ -33,7 +33,8 @@ src/
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
     redthat/            the group's redth.at community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
-    photos/             the group's albums: every album, one album, sharing one
+    grain/              the group's albums of photos: every album, one album, sharing one
+    photos/             where that room was, which sends people on to /grain
     tangled/            the site's code from Tangled: files, changes, issues, and filing one
     forge/              where that room was, which sends people on to /tangled
     about/              what the simcluster is

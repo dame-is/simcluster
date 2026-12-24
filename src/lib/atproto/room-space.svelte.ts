@@ -1,7 +1,7 @@
 /**
  * A room's hold on a space of its own: opened for a member when they first
  * go into the room, and closed when they sign out or stop being a member.
- * The Photos, redth.at and Rainshare rooms each have one, and the code for
+ * The Grain, redth.at and Rainshare rooms each have one, and the code for
  * the space is fetched only when it is opened.
  */
 

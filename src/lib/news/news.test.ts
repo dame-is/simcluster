@@ -205,7 +205,7 @@ describe('newsOf', () => {
 		expect(newsOf(empty(), ME, anHourAgo, { now: NOW })).toEqual({});
 	});
 
-	it('counts albums in the Photos room once it has been read, and not your own', () => {
+	it('counts albums in the Grain room once it has been read, and not your own', () => {
 		const albums = [
 			{ at: NOW - H / 2, mine: false },
 			{ at: NOW - H / 4, mine: false },

@@ -39,13 +39,18 @@
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	/**
-	 * Photos, for the group's members: albums of photos, with favourites and
-	 * comments. The albums are Grain's galleries (https://grain.social), kept
+	 * The Grain room, for the group's members: albums of photos, with
+	 * favourites and comments. The albums are galleries on grain.social, kept
 	 * in the group's members-only pool there, so an album made here shows on
-	 * Grain once the group has connected it, and one made on Grain shows
+	 * grain.social once the group has connected it, and one made there shows
 	 * here. Only members can read the pool: the group's host decides that,
 	 * not this page, which shows what the pool hands back and says why when
 	 * it hands back nothing.
+	 *
+	 * The room was called Photos until 24 December 2026, when it took the
+	 * name of where its albums are kept. Its id is still `photos`, and so is
+	 * the code's name for it (src/lib/photos/); its old address, /photos, goes
+	 * on to this one (src/routes/photos/+page.ts).
 	 *
 	 * The room asks for its own permission the first time a member comes in
 	 * (src/lib/atproto/account.svelte.ts, `allowPhotos`), so signing in
@@ -107,7 +112,7 @@
 	// Still `wait` while it isn't known whether there is a block: the album isn't shown until it is.
 	const openSight = $derived(open ? sightOf(open) : null);
 	const openVeil = $derived(openSight === 'wait' ? null : openSight);
-	const linkTo = (id: string) => resolve(`/photos?album=${encodeURIComponent(id)}`);
+	const linkTo = (id: string) => resolve(`/grain?album=${encodeURIComponent(id)}`);
 
 	/* ── Making an album ── */
 
@@ -116,7 +121,7 @@
 	/** Open the album just made, unless whoever made it has gone somewhere else while its photos went up. */
 	function made(id: string) {
 		compose?.close();
-		const atList = page.url.pathname === resolve('/photos') && !page.url.searchParams.has('album');
+		const atList = page.url.pathname === resolve('/grain') && !page.url.searchParams.has('album');
 		if (atList) void goto(linkTo(id));
 	}
 
@@ -255,7 +260,7 @@
 	const forget = (album: Album) =>
 		act('delete', async () => {
 			const gone = await space!.deleteAlbum(album);
-			if (gone) void goto(resolve('/photos'));
+			if (gone) void goto(resolve('/grain'));
 			return gone;
 		});
 </script>
@@ -456,20 +461,20 @@
 		<div class="card say">
 			<h2 class="display">No photos to open yet</h2>
 			<p>
-				{groupName} hasn’t made its members-only photo pool on Grain yet, or doesn’t let you read it.
-				Once it has one, albums shared here are seen only by the group’s members, here and on Grain.
+				{groupName} hasn’t made its members-only photo pool on grain.social yet, or doesn’t let you read
+				it. Once it has one, albums shared here are seen only by the group’s members, here and on grain.social.
 			</p>
 			{#if isAdmin}
 				<p class="small">
-					As an admin, you can make it from the group’s page on Grain: connect Grain to the group,
-					and choose to keep its galleries for members. That makes the pool (a space of the type
-					<code>{GRAIN.type}</code> with the key <code>self</code>, which members read and write)
-					and lets Grain show the albums.
+					As an admin, you can make it from the group’s page on grain.social: connect it to the
+					group, and choose to keep its galleries for members. That makes the pool (a space of the
+					type <code>{GRAIN.type}</code> with the key <code>self</code>, which members read and
+					write) and lets grain.social show the albums.
 					<a href="{REPO_URL}/blob/main/docs/atproto.md">More on the spaces</a>.
 				</p>
 			{/if}
 			<div class="row">
-				<a class="btn" href={GRAIN.page} rel="noopener">The group on Grain</a>
+				<a class="btn" href={GRAIN.page} rel="noopener">The group on grain.social</a>
 			</div>
 		</div>
 	{:else if status === 'denied'}
@@ -477,10 +482,10 @@
 			<h2 class="display">The pool won’t let the site in</h2>
 			<p>
 				{groupName}’s photo pool doesn’t let this site read it. An admin can let it in from the
-				group’s settings for its spaces. Grain still shows the albums to members.
+				group’s settings for its spaces. The albums still show to members on grain.social.
 			</p>
 			<div class="row">
-				<a class="btn" href={GRAIN.page} rel="noopener">The group on Grain</a>
+				<a class="btn" href={GRAIN.page} rel="noopener">The group on grain.social</a>
 			</div>
 		</div>
 	{:else if openId}
@@ -494,7 +499,7 @@
 				{:else if open && openVeil}
 					<div class="card post">
 						<Veiled veil={openVeil} what="album" ids={[open.id]} />
-						<p><a href={resolve('/photos')}>Every album</a></p>
+						<p><a href={resolve('/grain')}>Every album</a></p>
 					</div>
 				{:else if open}
 					<header class="hero">
@@ -782,7 +787,7 @@
 							Whoever shared it may have deleted it, or the group took it down. Or the photos are
 							still being read: give it a moment.
 						</p>
-						<p><a href={resolve('/photos')}>Every album</a></p>
+						<p><a href={resolve('/grain')}>Every album</a></p>
 					</div>
 				{/if}
 			</div>
@@ -846,7 +851,7 @@
 								{#if sure}
 									<p class="small muted">
 										The photos, and your own comments and favourite on it, go with it, here and on
-										Grain.
+										grain.social.
 									</p>
 								{:else if open.photos.length >= MAX_PHOTOS}
 									<p class="small muted">
@@ -876,7 +881,7 @@
 					{/if}
 
 					<p class="small">
-						<a href={resolve('/photos')}>Every album ({shown.length})</a>
+						<a href={resolve('/grain')}>Every album ({shown.length})</a>
 					</p>
 				</aside>
 			{/if}
@@ -886,8 +891,8 @@
 			<div class="lists">
 				<p class="small muted lede">
 					Only {groupName}’s members can see the photos here. Each album is a gallery on
-					<a href={GRAIN.page} rel="noopener">Grain</a> too, and galleries shared there with the group
-					show here.
+					<a href={GRAIN.page} rel="noopener">grain.social</a> too, and galleries shared there with the
+					group show here.
 				</p>
 
 				{#if shown.length}
@@ -914,7 +919,7 @@
 				bind:this={compose}
 				title="Share an album"
 				action="New album"
-				note="Only {groupName}’s members will see it, here and on Grain."
+				note="Only {groupName}’s members will see it, here and on grain.social."
 			>
 				{#if space}
 					{#key space.did}

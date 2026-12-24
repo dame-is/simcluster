@@ -75,7 +75,8 @@ export const CHANNELS: Readonly<Record<string, string>> = {
 	rainshare: 'Rainshare',
 	forge: 'Tangled',
 	landmarks: 'Landmarks',
-	photos: 'Photos'
+	// The room Photos was, under the id it had (src/lib/rooms.ts).
+	photos: 'Grain'
 };
 
 /**

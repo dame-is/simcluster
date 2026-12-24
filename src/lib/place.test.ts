@@ -76,11 +76,11 @@ describe('placeFor', () => {
 			label: 'Everything asked'
 		});
 		expect(placeFor('/rainshare', '?suggest').up).toEqual({ href: '/', label: 'Home' });
-		expect(placeFor('/photos', '?album=did:plc:abc/3k2').up).toEqual({
-			href: '/photos',
+		expect(placeFor('/grain', '?album=did:plc:abc/3k2').up).toEqual({
+			href: '/grain',
 			label: 'Every album'
 		});
-		expect(placeFor('/photos').up).toEqual({ href: '/', label: 'Home' });
+		expect(placeFor('/grain').up).toEqual({ href: '/', label: 'Home' });
 		expect(placeFor('/map').up).toEqual({ href: '/', label: 'Home' });
 	});
 

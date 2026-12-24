@@ -474,14 +474,14 @@ export function poolGist(about: InPool, value: unknown, max = 200): Gist {
 			return gist('Something on redth.at', '', '/redthat');
 		}
 		case 'photos': {
-			const album = (of: string) => `/photos?album=${encodeURIComponent(of)}`;
+			const album = (of: string) => `/grain?album=${encodeURIComponent(of)}`;
 			if (collection === GRAIN.collections.gallery)
-				return gist('An album in Photos', said(v.title, v.description), album(id));
+				return gist('An album on Grain', said(v.title, v.description), album(id));
 			if (collection === GRAIN.collections.comment) {
 				const on = pointedAt(room, v.subject, GRAIN.collections.gallery);
-				return gist('A comment on an album', said(v.text), on ? album(on) : '/photos');
+				return gist('A comment on an album', said(v.text), on ? album(on) : '/grain');
 			}
-			return gist('Something in Photos', '', '/photos');
+			return gist('Something on Grain', '', '/grain');
 		}
 		case 'rainshare': {
 			const { seed, delivery, comment } = RAINSHARE.collections;
