@@ -118,15 +118,16 @@ export const anyWaits = (kinds: readonly Kind[]) =>
 	kinds.some((kind) => kind.startsWith('room:') || kind.startsWith('digest:'));
 
 /** What the card that offers notifications has a tick for (./Offer.svelte). */
-export type Offered = 'mentions' | 'reports' | 'announcements' | 'digest:weekly';
+export type Offered = 'rooms' | 'reports' | 'announcements' | 'digest:weekly';
 
 /**
  * What someone has when they turn notifications on, until they choose
- * otherwise. Never `reports`: an admin or moderator has those only by ticking
- * them.
+ * otherwise. For a member that is everything about them (`rooms`): a reply or
+ * a comment on their poll is as much to them as a mention. Never `reports`: an
+ * admin or moderator has those only by ticking them.
  */
 export const defaultKinds = (member: boolean): Exclude<Offered, 'reports'>[] =>
-	member ? ['mentions', 'announcements', 'digest:weekly'] : ['announcements'];
+	member ? ['rooms', 'announcements', 'digest:weekly'] : ['announcements'];
 
 /**
  * Why someone is told about a write in the rooms, most about them first.

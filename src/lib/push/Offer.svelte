@@ -37,13 +37,13 @@
 	const uid = $props.id();
 	/** An admin or moderator has a tick for reports too, and it is theirs to make: it starts empty. */
 	const offered = $derived<Offered[]>([
-		'mentions',
+		'rooms',
 		'announcements',
 		'digest:weekly',
 		...(moderation.powers.read ? (['reports'] as const) : [])
 	]);
 	const NAMES: Record<Offered, string> = {
-		mentions: 'Mentions',
+		rooms: 'Mentions, replies and poll comments',
 		reports: 'Reports from members',
 		announcements: 'Announcements',
 		'digest:weekly': 'A weekly digest of what you missed'

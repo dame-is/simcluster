@@ -14,6 +14,8 @@ import {
 	newsMessage,
 	refusal,
 	roomLink,
+	started,
+	stopped,
 	welcome,
 	type ChatMessage,
 	type News
@@ -32,6 +34,13 @@ const links = ({ text, facets }: ChatMessage) =>
 		f.features[0].uri
 	]);
 
+/** What every one of them ends with. */
+const FOOT = '\n\nChange what you get: simcluster.net/settings/notifications\nReply STOP to stop.';
+const SETTINGS = [
+	'simcluster.net/settings/notifications',
+	'https://simcluster.net/settings/notifications'
+];
+
 // ── What they say ──
 
 describe('what a message says', () => {
@@ -45,10 +54,11 @@ describe('what a message says', () => {
 	it('says what and where, and nothing of who', () => {
 		const message = newsMessage([mention])!;
 		expect(message.text).toBe(
-			'You were mentioned in the chat: simcluster.net/chat?channel=art\n\nReply STOP to stop these.'
+			`You were mentioned in the chat: simcluster.net/chat?channel=art${FOOT}`
 		);
 		expect(links(message)).toEqual([
-			['simcluster.net/chat?channel=art', 'https://simcluster.net/chat?channel=art']
+			['simcluster.net/chat?channel=art', 'https://simcluster.net/chat?channel=art'],
+			SETTINGS
 		]);
 		const all = RELAY_REASONS.flatMap((why) =>
 			(why === 'report' ? REPORT_ROOMS : RELAY_ROOMS).map((room): News => ({
@@ -69,10 +79,8 @@ describe('what a message says', () => {
 			[
 				'You were called to the chat: simcluster.net/chat',
 				'You were mentioned 2 times in the chat: simcluster.net/chat?channel=art',
-				'Someone commented on your poll: simcluster.net/polls',
-				'',
-				'Reply STOP to stop these.'
-			].join('\n')
+				'Someone commented on your poll: simcluster.net/polls'
+			].join('\n') + FOOT
 		);
 	});
 
@@ -94,10 +102,8 @@ describe('what a message says', () => {
 			[
 				'You were mentioned in the chat: simcluster.net/chat?channel=art',
 				'2 things were reported in the chat: simcluster.net/backroom',
-				'Something was reported on redth.at: simcluster.net/backroom',
-				'',
-				'Reply STOP to stop these.'
-			].join('\n')
+				'Something was reported on redth.at: simcluster.net/backroom'
+			].join('\n') + FOOT
 		);
 		expect(links(message)[1]).toEqual([
 			'simcluster.net/backroom',
@@ -127,7 +133,7 @@ describe('what a message says', () => {
 			about
 		});
 		expect(newsMessage([news(['chat'], { 'chat:chat': 6 })])!.text).toBe(
-			'6 new messages in the chat: simcluster.net/chat\n\nReply STOP to stop these.'
+			`6 new messages in the chat: simcluster.net/chat${FOOT}`
 		);
 		const message = newsMessage([
 			news(['chat', 'polls', 'photos'], { 'chat:polls': 2, 'polls:comment': 1 }),
@@ -142,7 +148,8 @@ describe('what a message says', () => {
 		expect(links(message).map(([, to]) => to)).toEqual([
 			'https://simcluster.net/chat?channel=polls',
 			'https://simcluster.net/polls',
-			'https://simcluster.net/photos'
+			'https://simcluster.net/photos',
+			SETTINGS[1]
 		]);
 	});
 
@@ -170,10 +177,8 @@ describe('what a message says', () => {
 				'• 2 replies to you',
 				'• 1 comment on your polls',
 				'• New in the chat and the polls',
-				'simcluster.net',
-				'',
-				'Reply STOP to stop these.'
-			].join('\n')
+				'simcluster.net'
+			].join('\n') + FOOT
 		);
 		expect(links(message)[1]).toEqual(['simcluster.net', 'https://simcluster.net']);
 		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['chat'], about: {} }])!.text).toMatch(
@@ -209,7 +214,10 @@ describe('what a message says', () => {
 			{ kind: 'announcements', text: 'Café night 🎉 tonight', link: '/arcade' }
 		])!;
 		expect(message.text).toMatch(/^Announcement: Café night 🎉 tonight\nsimcluster\.net\/arcade\n/);
-		expect(links(message)).toEqual([['simcluster.net/arcade', 'https://simcluster.net/arcade']]);
+		expect(links(message)).toEqual([
+			['simcluster.net/arcade', 'https://simcluster.net/arcade'],
+			SETTINGS
+		]);
 		for (const link of [null, 'https://example.com', '//example.com', 'javascript:alert(1)']) {
 			const [[, to]] = links(newsMessage([{ kind: 'announcements', text: 'Hi', link }])!);
 			expect(to).toBe('https://simcluster.net/notifications');
@@ -224,7 +232,7 @@ describe('what a message says', () => {
 		}));
 		const { text } = newsMessage(long)!;
 		expect(text.length).toBeLessThan(1000);
-		expect(text).toContain('More: simcluster.net/notifications');
+		expect(text).toContain(`More: simcluster.net/notifications${FOOT}`);
 	});
 
 	it('says nothing for what the site doesn’t send', () => {
@@ -245,8 +253,10 @@ describe('what a message says', () => {
 		expect(message.text).toContain(
 			'here from simcluster.net: mentions, replies, comments on your polls and announcements.'
 		);
-		expect(message.text).toContain('Reply STOP');
-		expect(links(message)[0][1]).toBe('https://simcluster.net/settings/notifications');
+		const most = ' Three a day at most, not counting announcements and digests.';
+		expect(message.text.endsWith(most + FOOT)).toBe(true);
+		expect(welcome(['announcements', 'digest:weekly', 'reports']).text).not.toContain('Three');
+		expect(links(message)).toEqual([SETTINGS]);
 		expect(welcome(['announcements']).text).toContain('simcluster.net: announcements.');
 		expect(welcome(['mentions', 'room:chat', 'room:polls']).text).toContain(
 			': mentions and what’s new in the rooms you picked.'
@@ -254,6 +264,16 @@ describe('what a message says', () => {
 		expect(welcome(['mentions', 'announcements', 'digest:weekly']).text).toContain(
 			': mentions, announcements and a weekly digest.'
 		);
+	});
+});
+
+describe('the answers to STOP and START', () => {
+	it('say how to undo it, and where to change what comes', () => {
+		expect(stopped().text).toBe(
+			'Okay, no more messages. Reply START to get them again, or change what you get: simcluster.net/settings/notifications'
+		);
+		expect(started().text).toBe(`Okay, you’ll get them again.${FOOT}`);
+		expect([links(stopped()), links(started())]).toEqual([[SETTINGS], [SETTINGS]]);
 	});
 });
 

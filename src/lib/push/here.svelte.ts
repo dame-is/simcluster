@@ -1,9 +1,9 @@
 /**
  * Saying that a member is on the site, for someone who asked to be told of
- * everything in a room (docs/push.md, "Everything in a room") or for a
- * digest. What is new waits before it is sent, a quarter of an hour at the
- * least, and this has it dropped once they are here to see it. For anyone
- * else nothing is said.
+ * everything in a room (docs/push.md, "Everything in a room"), for a digest,
+ * or by Bluesky message of what is about them (docs/messages.md). Each waits
+ * before it is sent, a quarter of an hour at the least, and this has it
+ * dropped once they are here to see it. For anyone else nothing is said.
  *
  * It is said as they come, as they go, and every few minutes between, by
  * whichever browser they are in: whether they asked is kept in their account
