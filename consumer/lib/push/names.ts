@@ -70,7 +70,8 @@ export const CHANNELS: Readonly<Record<string, string>> = {
 	icebreakers: 'Icebreakers',
 	polls: 'Polls',
 	directory: 'Directory',
-	whiteboard: 'Whiteboard',
+	// The room the Whiteboard was, under the id it had (src/lib/rooms.ts): its chat is Create's.
+	whiteboard: 'Create',
 	rainshare: 'Rainshare',
 	forge: 'Tangled',
 	landmarks: 'Landmarks',

@@ -20,6 +20,10 @@ import {
 	uriOfId
 } from './records.ts';
 import { jsonToLex } from '@atproto/lex-json';
+import { SHELF_EACH } from '#lib/create/group.ts';
+import { rolled } from '#lib/create/patterns.ts';
+import { bodyOf } from '#lib/create/record.ts';
+import { blank, trackOf, type Tape } from '#lib/create/tape.ts';
 import { LINE_PICTURES, TYPING_MODES, type Stroke } from '#lib/data/types.ts';
 import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
 import { tidTime } from './tid.ts';
@@ -1323,5 +1327,167 @@ describe('pictures with a line of chat', () => {
 			somethingNew: { a: 1 }
 		});
 		expect(toDb([line], names, NOW).messages[0].pictures).toHaveLength(1);
+	});
+});
+
+describe('the shelf of tapes', () => {
+	/** A tape with drums and a synth on it, and a part on each. */
+	function song(name = 'Night bus'): Tape {
+		let tape = blank('local1', NOW - 5000, name);
+		for (const module of ['drums', 'synth'] as const) {
+			tape = { ...tape, tracks: [...tape.tracks, trackOf(module, tape, `t${tape.tracks.length}`)] };
+		}
+		return { ...tape, tracks: tape.tracks.map((t, i) => rolled(t, tape, i + 1)) };
+	}
+	const body = bodyOf(song());
+
+	it('writes a tape as a record with whole numbers and a date', () => {
+		const write = make.tape(body, null, NOW);
+		expect(write?.collection).toBe(COLLECTIONS.tape);
+		expect(write?.record).toMatchObject({
+			$type: COLLECTIONS.tape,
+			name: 'Night bus',
+			tempo: 96,
+			bars: 2,
+			createdAt: iso(NOW)
+		});
+		expect(write?.record.from).toBeUndefined();
+		// Its key is a record key made here, which is what the shelf reads a tape by.
+		expect(tidTime(write!.rkey)).not.toBeNull();
+	});
+
+	it('reads it back as the music it was, by whoever put it up', () => {
+		const up = rec(ADA, make.tape(body, null, NOW - 4000));
+		const [entry] = toDb([up], names, NOW).tapes;
+		expect(entry.id).toBe(idOf(ADA, up.rkey));
+		expect(entry.by).toEqual({ id: ADA, name: 'Ada' });
+		expect(entry.at).toBe(NOW - 4000);
+		expect(entry.changed).toBe(NOW - 4000);
+		expect(entry.from).toBeNull();
+		expect(bodyOf(entry.tape)).toEqual(body);
+		// The tape's own id is its record's key, which a board can keep it under.
+		expect(entry.tape.id).toBe(up.rkey);
+	});
+
+	it('says which tape on the shelf one was made from', () => {
+		const first = rec(ADA, make.tape(body, null, NOW - 4000));
+		const firstId = idOf(ADA, first.rkey);
+		const remix = rec(BO, make.tape(bodyOf(song('Night bus, late')), firstId, NOW - 2000));
+		expect(remix.value).toMatchObject({ from: uriOf(ADA, COLLECTIONS.tape, first.rkey) });
+		const db = toDb([first, remix], names, NOW);
+		expect(db.tapes.map((t) => t.tape.name)).toEqual(['Night bus, late', 'Night bus']);
+		expect(db.tapes[0].from).toBe(firstId);
+	});
+
+	it('does not take a tape to be made from something that is not a tape', () => {
+		const line = rec(ADA, make.message('hello', NOW - 4000));
+		const odd = rec(BO, make.tape(body, null, NOW - 2000));
+		const from = (uri: string): Rec => ({ ...odd, value: { ...(odd.value as object), from: uri } });
+		const line_uri = uriOf(ADA, line.collection, line.rkey);
+		expect(toDb([line, from(line_uri)], names, NOW).tapes[0].from).toBeNull();
+		// An address outside the group's rooms.
+		const elsewhere = `at://did:plc:other/${COLLECTIONS.tape}/${tid(NOW - 9000)}`;
+		expect(toDb([from(elsewhere)], names, NOW).tapes[0].from).toBeNull();
+	});
+
+	it('changes one in place, keeping when it was put up and what it was made from', () => {
+		const first = rec(ADA, make.tape(body, null, NOW - 9000));
+		const up = rec(BO, make.tape(body, idOf(ADA, first.rkey), NOW - 4000));
+		const was = up.value as { from: string; createdAt: string };
+		const again = rec(BO, make.retape(up.rkey, bodyOf(song('Later')), was, NOW - 1000));
+		expect(again.rkey).toBe(up.rkey);
+		const [entry] = toDb([again], names, NOW).tapes;
+		expect(entry.tape.name).toBe('Later');
+		expect(entry.at).toBe(NOW - 4000);
+		expect(entry.changed).toBe(NOW - 1000);
+		expect(entry.from).toBe(idOf(ADA, first.rkey));
+	});
+
+	it('refuses a tape its lexicon would not take', () => {
+		expect(make.tape({ ...body, tempo: 400 }, null, NOW)).toBeNull();
+		expect(make.tape({ ...body, bars: 3 }, null, NOW)).toBeNull();
+		expect(make.tape({ ...body, name: 'x'.repeat(61) }, null, NOW)).toBeNull();
+		const nine = Array.from({ length: 9 }, () => body.tracks[0]);
+		expect(make.tape({ ...body, tracks: nine }, null, NOW)).toBeNull();
+	});
+
+	it('leaves out a record that is not a tape, or has nothing on it', () => {
+		const at = (value: object, rkey = tid(NOW - 3000)): Rec => ({
+			repo: ADA,
+			collection: COLLECTIONS.tape,
+			rkey,
+			value: { $type: COLLECTIONS.tape, createdAt: iso(NOW - 3000), ...value }
+		});
+		const good = { name: 'x', tempo: 100, key: 0, scale: 'soft', bars: 2 };
+		const drums = { kind: 'drums', name: 'Drums', notes: [0, 0, 4, 85] };
+		expect(toDb([at({ ...good, tracks: [drums] })], names, NOW).tapes).toHaveLength(1);
+		// No tracks, a module this board has not, a voice, a fraction, and a key that is no record key.
+		expect(toDb([at({ ...good, tracks: [] })], names, NOW).tapes).toEqual([]);
+		expect(
+			toDb([at({ ...good, tracks: [{ kind: 'kazoo', name: 'Kazoo' }] })], names, NOW).tapes
+		).toEqual([]);
+		expect(
+			toDb([at({ ...good, tracks: [{ kind: 'voice', name: 'Me' }] })], names, NOW).tapes
+		).toEqual([]);
+		expect(toDb([at({ ...good, tempo: 100.5, tracks: [drums] })], names, NOW).tapes).toEqual([]);
+		expect(toDb([at({ ...good, tracks: [drums] }, 'by-hand')], names, NOW).tapes).toEqual([]);
+		expect(toDb([at({ tracks: [drums] })], names, NOW).tapes).toEqual([]);
+	});
+
+	it('brings what a record says within a tape’s bounds', () => {
+		const loud: Rec = {
+			repo: ADA,
+			collection: COLLECTIONS.tape,
+			rkey: tid(NOW - 3000),
+			value: {
+				$type: COLLECTIONS.tape,
+				name: 'Line one\nline two',
+				tempo: 120,
+				key: 3,
+				scale: 'purple',
+				bars: 1,
+				// A hit in time, and one past the end of a loop of one bar.
+				tracks: [
+					{ kind: 'drums', name: 'Drums', kit: 'gold', notes: [0, 0, 4, 85, 400, 0, 4, 85] }
+				],
+				createdAt: iso(NOW + 86_400_000)
+			}
+		};
+		const [entry] = toDb([loud], names, NOW).tapes;
+		expect(entry.tape.name).toBe('Line one line two');
+		expect(entry.tape.scale).toBe('soft');
+		expect(entry.tape.tracks[0].kit).toBe('paper');
+		expect(entry.tape.tracks[0].notes).toEqual([[0, 0, 1, 0.85]]);
+		// A date ahead of now is read as now.
+		expect(entry.at).toBe(NOW);
+	});
+
+	it('shows no more of one member’s tapes than the shelf holds, their newest', () => {
+		const many = Array.from({ length: SHELF_EACH + 3 }, (_, i) =>
+			rec(ADA, make.tape(bodyOf(song(`Tape ${i}`)), null, NOW - 100_000 + i * 1000))
+		);
+		const other = rec(BO, make.tape(body, null, NOW - 200_000));
+		const tapes = toDb([...many, other], names, NOW).tapes;
+		expect(tapes.filter((t) => t.by.id === ADA)).toHaveLength(SHELF_EACH);
+		expect(tapes[0].tape.name).toBe(`Tape ${SHELF_EACH + 2}`);
+		expect(tapes.some((t) => t.tape.name === 'Tape 0')).toBe(false);
+		expect(tapes.at(-1)?.by.id).toBe(BO);
+	});
+
+	it('leaves out a tape the group has hidden', () => {
+		const up = rec(BO, make.tape(body, null, NOW - 4000));
+		const hide: Rec = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: tid(NOW),
+			value: {
+				$type: 'com.atproto.label.record',
+				uri: uriOf(BO, up.collection, up.rkey),
+				val: '!hide',
+				cts: iso(NOW)
+			}
+		};
+		expect(toDb([up], names, NOW).tapes).toHaveLength(1);
+		expect(toDb([up, hide], names, NOW).tapes).toEqual([]);
 	});
 });

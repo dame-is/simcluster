@@ -8,6 +8,7 @@ import {
 	channelInSearch,
 	channelName,
 	channelOf,
+	roomOf,
 	linesIn,
 	MAIN,
 	newAtFoot,
@@ -43,6 +44,17 @@ describe('channels', () => {
 		expect(channelForPath('/landmarks/museum')).toBe('landmarks');
 		expect(channelForPath('/')).toBeNull();
 		expect(channelForPath('/settings')).toBeNull();
+	});
+
+	it('gives Create one chat for all of it: the channel the Whiteboard had', () => {
+		for (const path of ['/create', '/create/whiteboard', '/create/music', '/whiteboard']) {
+			expect(channelForPath(path)).toBe('whiteboard');
+		}
+		// The lines said there before 24 December 2026 name this channel, so they are Create's now.
+		expect(channelOf('whiteboard')).toBe('whiteboard');
+		expect(roomOf('whiteboard').name).toBe('Create');
+		expect(channelHref('whiteboard')).toBe('/chat?channel=whiteboard');
+		expect(channelOf('create')).toBeNull();
 	});
 
 	it('has none for a room that has closed', () => {

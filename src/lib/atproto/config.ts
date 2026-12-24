@@ -54,7 +54,9 @@ export const COLLECTIONS = {
 	note: `${NS}.note`,
 	poll: `${NS}.poll`,
 	ballot: `${NS}.ballot`,
-	question: `${NS}.question`
+	question: `${NS}.question`,
+	/** A tape from the music board in Create, on the group's shelf. Added on 24 December 2026. */
+	tape: `${NS}.tape`
 } as const;
 
 /** The group's rooms space. */

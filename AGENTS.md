@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 24 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 235 files and 3,064 tests, about 25 seconds
+npm test        # Vitest, 248 files and 3,231 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -76,28 +76,28 @@ Files ported from aturi (`src/lib/map/`, and some in `scripts/`) open with a not
 
 Some things have one name on the site and another in the code.
 
-| Word              | What it is                                                                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.    |
-| simcluster.net    | The site's name (`SITE_NAME`) and the group's handle. The group's own name is simcluster (`GROUP_NAME`), and the simcluster is the scene.                 |
-| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
-| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
-| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
-| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                           |
-| Tangled           | The room for the site's code, read from Tangled. It was called the Forge, and its id and the code say `forge`.                                            |
-| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                       |
-| paper, ink        | A palette's background and its four colours.                                                                                                              |
-| bones             | What stands in for words and pictures while they arrive.                                                                                                  |
-| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                            |
-| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                              |
-| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                 |
-| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                               |
-| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                   |
-| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                      |
-| presence          | The record saying which room someone is in.                                                                                                               |
-| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                               |
-| a guest           | A member the group asked in by hand, who holds the role `guest` beside `member` and has a guest pass in place of a badge.                                 |
-| the consumer      | A separate program for a server, in `consumer/`.                                                                                                          |
+| Word              | What it is                                                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.                                                                             |
+| simcluster.net    | The site's name (`SITE_NAME`) and the group's handle. The group's own name is simcluster (`GROUP_NAME`), and the simcluster is the scene.                                                                                          |
+| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                                                                                            |
+| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. Create is the room the Whiteboard was, and its id is still `whiteboard`. |
+| subroom           | A page of a room that reads as a room inside it: the three in Landmarks, and the Whiteboard and Music in Create (`Subroom` in `rooms.ts`). It has no chat of its own.                                                              |
+| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                                                                                                    |
+| Tangled           | The room for the site's code, read from Tangled. It was called the Forge, and its id and the code say `forge`.                                                                                                                     |
+| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                                                                                                |
+| paper, ink        | A palette's background and its four colours.                                                                                                                                                                                       |
+| bones             | What stands in for words and pictures while they arrive.                                                                                                                                                                           |
+| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                                                                                                     |
+| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                                                                                                       |
+| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                                                                                          |
+| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                                                                                                        |
+| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                                                                                            |
+| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                                                                                               |
+| presence          | The record saying which room someone is in.                                                                                                                                                                                        |
+| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                                                                                                        |
+| a guest           | A member the group asked in by hand, who holds the role `guest` beside `member` and has a guest pass in place of a badge.                                                                                                          |
+| the consumer      | A separate program for a server, in `consumer/`.                                                                                                                                                                                   |
 
 ## atproto: the rules that are easiest to break
 

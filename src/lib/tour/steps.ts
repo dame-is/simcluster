@@ -16,7 +16,14 @@
  */
 
 import type { Db } from '#lib/data/types.ts';
-import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#lib/rooms.ts';
+import {
+	roomById,
+	ROOMS,
+	UNDER_CONSTRUCTION,
+	type Room,
+	type RoomId,
+	type Subroom
+} from '#lib/rooms.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -43,8 +50,8 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 
 export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
-/** Where a thing is done: a room, or the Presence page under Settings. */
-export type TaskPath = Room['path'] | '/settings/presence';
+/** Where a thing is done: a room, a room inside one, or the Presence page under Settings. */
+export type TaskPath = Room['path'] | Subroom['path'] | '/settings/presence';
 
 /** Something to try on the way round. */
 export type Task = {
@@ -91,7 +98,7 @@ export const TASKS: readonly Task[] = [
 		did: 'Left a mark on the whiteboard',
 		how: 'Draw a line, or put a sticky note up.',
 		room: 'whiteboard',
-		path: '/whiteboard'
+		path: '/create/whiteboard'
 	},
 	{
 		id: 'status',

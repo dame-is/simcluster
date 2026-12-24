@@ -8,9 +8,16 @@
  * Add a room here and it shows up on the floor and in the lists of places; it
  * still needs its page under src/routes/.
  *
- * A room's address is its id, but for Tangled's. That room was called the
- * Forge, and its id is still `forge`, since the id is in what members have
- * written (a line in its chat, who is in it, how far along the tour they are).
+ * A room can hold pages that read as rooms inside it: the three in
+ * Landmarks, and the Whiteboard and Music in Create (SUBROOMS below). Someone
+ * in one of those is in the room that holds it, and talks in its chat.
+ *
+ * A room's address is its id, but for two. Tangled was called the Forge, and
+ * its id is still `forge`. Create was the Whiteboard: until 24 December 2026
+ * the board was the whole room, and now it is one of two things in it. Its id
+ * is still `whiteboard`, since the id is in what members have written (a line
+ * in its chat, who is in it, how far along the tour they are), so everything
+ * said in the Whiteboard's chat is in Create's.
  */
 
 export type RoomId =
@@ -38,7 +45,7 @@ export type Room = {
 	name: string;
 	/** A shorter name, for where there is little room for one: the minimap, and a narrow phone's dock. Most rooms need none. */
 	short?: string;
-	path: `/${Exclude<RoomId, 'forge'>}` | '/tangled';
+	path: `/${Exclude<RoomId, 'forge' | 'whiteboard'>}` | '/tangled' | '/create';
 	/** The address it had before, if it has moved: a link to that still finds the room. */
 	was?: `/${string}`;
 	blurb: string;
@@ -164,11 +171,14 @@ export const ROOMS: Room[] = [
 		cells: { x: 29, y: 6, w: 6, h: 9 }
 	},
 	{
+		// The Whiteboard's room, grown: see the note on ids at the head of this file.
 		id: 'whiteboard',
-		name: 'Whiteboard',
-		path: '/whiteboard',
-		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
-		doing: 'drawing',
+		name: 'Create',
+		path: '/create',
+		was: '/whiteboard',
+		blurb:
+			'Things to make with, and a shelf of what was made: the whiteboard, and a board for music.',
+		doing: 'making things',
 		color: 'var(--room-whiteboard)',
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
@@ -250,18 +260,28 @@ export const CLOSED_ROOMS: readonly Room[] = [
 
 export const isClosed = (room: Room): boolean => CLOSED_ROOMS.some((one) => one.id === room.id);
 
-export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
+/** The rooms inside Landmarks. */
+export type LandmarkId = 'top-chicken' | 'museum' | 'bisk';
 
 /**
- * A room inside a room. It has its own page and its own colour, one of the
- * inks for drawings, but people in it are in the room that holds it.
+ * The rooms inside Create. The Whiteboard's is `board`, as its code is
+ * (src/lib/board/): `whiteboard` is the id of Create itself.
+ */
+export type SubroomId = LandmarkId | 'board' | 'music';
+
+/**
+ * A room inside a room: a page of the room holding it. It has its own page
+ * and its own colour, one of the inks for drawings, but people in it are in
+ * the room that holds it, and talk in that room's chat.
  */
 export type Subroom = {
 	id: SubroomId;
-	/** The room it is in. Only Landmarks has rooms inside it so far. */
-	parent: 'landmarks';
+	/** The room it is in: Landmarks, or Create, whose id is `whiteboard`. */
+	parent: 'landmarks' | 'whiteboard';
 	name: string;
-	path: `/landmarks/${SubroomId}`;
+	path: `/landmarks/${LandmarkId}` | '/create/whiteboard' | '/create/music';
+	/** The address it had before, if it has moved: a link to that still finds it. */
+	was?: `/${string}`;
 	blurb: string;
 	/** The ink it wears: --data-1 to --data-3 (src/palettes.css). */
 	ink: 1 | 2 | 3;
@@ -272,9 +292,12 @@ export type Subroom = {
 };
 
 /**
- * The landmarks. Each one is somebody else's project: these rooms read what the
- * project publishes on atproto and show it, and say whose it is
- * (src/lib/landmarks/).
+ * The landmarks, and the two things in Create. Each landmark is somebody
+ * else's project: these rooms read what the project publishes on atproto and
+ * show it, and say whose it is (src/lib/landmarks/). Create's are the site's
+ * own: the Whiteboard (src/lib/board/), which was the whole room at
+ * /whiteboard until 24 December 2026, and Music, a board for making music
+ * with a shelf of the group's tapes (src/lib/create/).
  */
 export const SUBROOMS: Subroom[] = [
 	{
@@ -307,18 +330,49 @@ export const SUBROOMS: Subroom[] = [
 		ink: 3,
 		front: 'All sites',
 		inside: ['site']
+	},
+	{
+		id: 'board',
+		parent: 'whiteboard',
+		name: 'Whiteboard',
+		path: '/create/whiteboard',
+		was: '/whiteboard',
+		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
+		ink: 1,
+		front: 'The board',
+		inside: []
+	},
+	{
+		id: 'music',
+		parent: 'whiteboard',
+		name: 'Music',
+		path: '/create/music',
+		blurb:
+			'A board for making music: drums, a synth, a theremin, strings and your voice, on a tape that goes round.',
+		ink: 2,
+		front: 'The board',
+		inside: []
 	}
 ];
 
 export const subroomsOf = (id: RoomId) => SUBROOMS.filter((sub) => sub.parent === id);
+
+/** The landmarks: the rooms inside Landmarks, each known by its own id. */
+export const LANDMARKS = SUBROOMS.filter(
+	(sub): sub is Subroom & { id: LandmarkId; path: `/landmarks/${LandmarkId}` } =>
+		sub.parent === 'landmarks'
+);
 export const subroomById = (id: SubroomId) => SUBROOMS.find((sub) => sub.id === id)!;
 
 export const subColor = (sub: Subroom) => `var(--data-${sub.ink})`;
 export const subOn = (sub: Subroom) => `var(--on-data-${sub.ink})`;
 
+/** The room inside a room that a path is in. The address one had before counts as its own. */
 export function subroomForPath(pathname: string): Subroom | null {
 	const [first, second] = pathname.split('/').filter(Boolean);
-	return SUBROOMS.find((sub) => sub.path === `/${first}/${second}`) ?? null;
+	return (
+		SUBROOMS.find((sub) => sub.path === `/${first}/${second}` || sub.was === `/${first}`) ?? null
+	);
 }
 
 /**
@@ -343,13 +397,20 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * sign saying the room isn't open yet (src/lib/atproto/access.svelte.ts,
  * src/lib/ui/Locked.svelte). Take a room out of here to open it to members.
  *
- * Only members' rooms can be listed: an open room (OPEN_ROOMS) is let into
- * before anyone is asked who they are (./rooms.test.ts).
+ * A room inside another (SUBROOMS) can be listed by itself, which shuts that
+ * page and leaves the room that holds it open: Create is open, for the
+ * Whiteboard in it, while its Music is tried.
+ *
+ * Only members' rooms can be listed, or what is inside one: an open room
+ * (OPEN_ROOMS) is let into before anyone is asked who they are
+ * (./rooms.test.ts).
  *
  * Like the members-only lock, this is what the site shows, not what keeps
  * anything private: a member could still read the room's space from elsewhere.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>([]);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([
+	'music'
+]);
 
 /**
  * The floor: its size in cells, the square in the middle where the site's mark

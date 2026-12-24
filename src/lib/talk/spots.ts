@@ -43,7 +43,9 @@ export type What =
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
 	| { kind: 'ask' }
-	| { kind: 'album' };
+	| { kind: 'album' }
+	/** A tape for Create's music board: whole in the link, or on the group's shelf by its id there. */
+	| { kind: 'tape'; shelf?: string };
 
 export type Spot = {
 	/** The room it is in, or null for Home and the pages that are not rooms. */
@@ -112,12 +114,19 @@ function decoded(raw: string): string {
 	}
 }
 
-/** A path as the site has it now: one at an address a room had before (`was` in src/lib/rooms.ts), at the room's own. */
+/**
+ * A path as the site has it now: one at an address a room had before (`was`
+ * in src/lib/rooms.ts), at the room's own. A room inside a room comes first,
+ * so the Whiteboard's old address goes to the board and not to the front of
+ * Create, which has the same old address.
+ */
 function nowAt(pathname: string): string {
-	const room = roomForPath(pathname);
-	return room?.was && (pathname === room.was || pathname.startsWith(`${room.was}/`))
-		? `${room.path}${pathname.slice(room.was.length)}`
-		: pathname;
+	for (const one of [subroomForPath(pathname), roomForPath(pathname)]) {
+		if (one?.was && (pathname === one.was || pathname.startsWith(`${one.was}/`))) {
+			return `${one.path}${pathname.slice(one.was.length)}`;
+		}
+	}
+	return pathname;
 }
 
 /**
@@ -197,6 +206,13 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		case 'photos':
 			if (query.get('album')) return at({ kind: 'album' });
 			break;
+		// Create, whose id is the Whiteboard's (src/lib/rooms.ts).
+		case 'whiteboard':
+			if (sub?.id === 'music' && query.get('tape')) return at({ kind: 'tape' });
+			if (sub?.id === 'music' && query.get('shelf')) {
+				return at({ kind: 'tape', shelf: query.get('shelf')! });
+			}
+			break;
 	}
 	return at({ kind: 'room' });
 }
@@ -207,7 +223,8 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 export type Known = Pick<
 	Db,
 	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers' | 'answerReplies'
->;
+> &
+	Partial<Pick<Db, 'tapes'>>;
 
 export type Label = {
 	/** Where it is ("Forum"), said before what it is; null when what it is says it already. */
@@ -316,6 +333,13 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 		case 'album':
 			// Its albums are in a pool opened only in its room, so it can't be named from here.
 			return named('An album');
+		case 'tape': {
+			// One in a link is whole in the link (src/lib/create/link.ts), and is not opened out to name it.
+			if (!what.shelf) return named('A tape');
+			const entry = known.tapes?.find((tape) => tape.id === what.shelf);
+			if (!entry) return missing('A tape', 'Tape not on the shelf now');
+			return named(`“${snippet(entry.tape.name, 80)}” by ${entry.by.name}`);
+		}
 	}
 }
 

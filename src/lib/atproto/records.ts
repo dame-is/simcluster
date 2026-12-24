@@ -13,6 +13,10 @@
  * shape it has is read here; the picture itself is fetched when it is shown
  * (./pictures.svelte.ts).
  *
+ * A tape on the group's shelf is opened out of its record by
+ * src/lib/create/record.ts, which checks every part of the music past what
+ * its lexicon says.
+ *
  * The Lab has closed. Its records (an `experiment` for each project, and a
  * `vote` without an emoji for each upvote) are still checked here, so that a
  * reported one can be described (./moderation.ts); the rooms show none.
@@ -20,6 +24,8 @@
 
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
+import { shelfOf } from '#lib/create/group.ts';
+import { tapeOf, type TapeBody } from '#lib/create/record.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
 import { CHAT_LINES, LINE_PICTURES, TYPING_MODES } from '#lib/data/types.ts';
 import { selfLabels, warningsOf } from '#lib/labels/labels.ts';
@@ -44,6 +50,7 @@ import type {
 	Question,
 	Reply,
 	Score,
+	ShelfTape,
 	Stroke,
 	Thread,
 	TypingMode
@@ -90,6 +97,7 @@ type Checked = {
 	poll: ReturnType<typeof lex.poll.$parse>;
 	ballot: ReturnType<typeof lex.ballot.$parse>;
 	question: ReturnType<typeof lex.question.$parse>;
+	tape: ReturnType<typeof lex.tape.$parse>;
 };
 
 const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
@@ -105,7 +113,8 @@ const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
 	note: lex.note,
 	poll: lex.poll,
 	ballot: lex.ballot,
-	question: lex.question
+	question: lex.question,
+	tape: lex.tape
 };
 
 const KIND = new Map(
@@ -312,6 +321,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
+	const tapes: ShelfTape[] = [];
 	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
@@ -485,6 +495,27 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
+			case 'tape': {
+				// Its key is in its id and in the address that opens it, and it is the tape's own id on the board.
+				if (!TID.test(rkey)) break;
+				const at = when(valid.value.createdAt, now);
+				const { updatedAt, from } = valid.value;
+				const changed = updatedAt ? Math.max(at, when(updatedAt, now)) : at;
+				const tape = tapeOf(valid.value, rkey, now, at, changed);
+				// A tape with no module on it is nothing to put on a shelf.
+				if (!tape?.tracks.length) break;
+				const source = from ? parseUri(from) : null;
+				const made = source?.collection === COLLECTIONS.tape && TID.test(source.rkey);
+				tapes.push({
+					id,
+					by: by(repo),
+					at,
+					changed,
+					tape,
+					from: made ? idOf(source.repo, source.rkey) : null
+				});
+				break;
+			}
 		}
 	}
 
@@ -603,6 +634,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		answerReplies: kept.answerReplies,
 		drawings,
 		notes,
+		tapes: shelfOf(tapes),
 		reactions
 	};
 }
@@ -962,6 +994,35 @@ export const make = {
 		fit(COLLECTIONS.note, rkey, {
 			$type: COLLECTIONS.note,
 			...note,
+			updatedAt: stamp(now)
+		}),
+
+	/**
+	 * A tape for the group's shelf (src/lib/create/record.ts has its body).
+	 * `from` is the id of the tape on the shelf it was made from, if it was.
+	 */
+	tape: (body: TapeBody, from: string | null = null, now = Date.now()) => {
+		const source = from ? uriOfId(COLLECTIONS.tape, from) : null;
+		return fit(COLLECTIONS.tape, tid(now), {
+			$type: COLLECTIONS.tape,
+			...body,
+			...(source ? { from: source } : {}),
+			createdAt: stamp(now)
+		});
+	},
+
+	/** A tape on the shelf with its music changed. What it was made from and when it was put up stay. */
+	retape: (
+		rkey: string,
+		body: TapeBody,
+		was: { from?: string; createdAt: string },
+		now = Date.now()
+	) =>
+		fit(COLLECTIONS.tape, rkey, {
+			$type: COLLECTIONS.tape,
+			...body,
+			...(was.from ? { from: was.from } : {}),
+			createdAt: was.createdAt,
 			updatedAt: stamp(now)
 		})
 };

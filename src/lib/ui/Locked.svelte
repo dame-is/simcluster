@@ -3,7 +3,7 @@
 	import { isAdmin as admin, type Gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
-	import type { Room } from '#lib/rooms.ts';
+	import type { Room, Subroom } from '#lib/rooms.ts';
 	import { GROUP_NAME, INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
@@ -19,8 +19,14 @@
 	 */
 	let {
 		room,
+		sub,
 		gate
-	}: { room: Room; gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }> } = $props();
+	}: {
+		room: Room;
+		/** The page of the room this is, where it is one: it is what is named as not open yet. */
+		sub?: Subroom;
+		gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }>;
+	} = $props();
 
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const policy = $derived(group.face?.joinPolicy);
@@ -99,8 +105,8 @@
 			{#if gate.kind === 'building'}
 				<h2 class="display">Still being built</h2>
 				<p>
-					{room.name} isn’t open yet. While it’s being built, only {groupName}’s admins can come in,
-					to try it out. It opens to members once it’s ready.
+					{sub?.name ?? room.name} isn’t open yet. While it’s being built, only {groupName}’s admins
+					can come in, to try it out. It opens to members once it’s ready.
 				</p>
 			{:else if gate.kind === 'outsider'}
 				<h2 class="display">{outsider.title}</h2>

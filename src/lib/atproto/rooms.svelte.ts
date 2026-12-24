@@ -45,6 +45,7 @@ import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
+import type { TapeBody } from '#lib/create/record.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type {
@@ -1055,6 +1056,30 @@ export class SharedRooms {
 
 	removeNote(rkey: string) {
 		void this.#remove(COLLECTIONS.note, rkey);
+	}
+
+	/* ── The shelf of tapes, in Create ── */
+
+	/**
+	 * Put a tape on the group's shelf. Nobody is told of it, as they are of a
+	 * drawing: the only word for news in Create that a notification has is
+	 * the whiteboard's.
+	 */
+	putTape(body: TapeBody, from: string | null) {
+		return this.#fire(make.tape(body, from));
+	}
+
+	/** Change the music of one of this member's tapes on the shelf. False when it is not theirs, or not here. */
+	changeTape(rkey: string, body: TapeBody) {
+		const rec = this.#recs.get(keyOf(this.did, COLLECTIONS.tape, rkey));
+		const valid = rec ? check(rec) : null;
+		if (valid?.kind !== 'tape') return false;
+		const { from, createdAt } = valid.value;
+		return this.#fire(make.retape(rkey, body, { from, createdAt }), true) !== null;
+	}
+
+	removeTape(rkey: string) {
+		void this.#remove(COLLECTIONS.tape, rkey);
 	}
 
 	dismiss() {
