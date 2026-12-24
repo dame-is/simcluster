@@ -1108,7 +1108,7 @@
 		</a>
 		<SheetClose target="site-notes" />
 	</div>
-	<div class="notes-filter"><NoteFilter compact /></div>
+	<div class="notes-filter"><NoteFilter /></div>
 	<div class="notes-body" {@attach fades}>
 		<NoteList limit={8} compact filter={notifications.view} onpick={shut} />
 	</div>

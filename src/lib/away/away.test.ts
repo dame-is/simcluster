@@ -404,7 +404,6 @@ describe('summaryOf', () => {
 			note({ id: 'mine', at: NOW - H }),
 			note({ id: 'news', personal: false, verb: 'started a thread' }),
 			note({ id: 'said', source: 'announcement', personal: false }),
-			note({ id: 'bsky', source: 'bluesky', personal: true, cluster: true }),
 			note({ id: 'old', at: SINCE - H })
 		];
 		const all = summary(empty(), notes);

@@ -17,8 +17,6 @@ import {
 	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
 	NEEDED_SPACES,
-	NOTIFY_METHOD,
-	NOTIFY_SCOPES,
 	OPTOUT,
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
@@ -40,7 +38,6 @@ import {
 	grantsDeclaring,
 	grantsFiling,
 	grantsFollowing,
-	grantsNotifying,
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
@@ -132,33 +129,39 @@ describe('grantsRpc', () => {
 	it('reads both ways of writing an rpc permission, with the audience escaped or not', () => {
 		expect(
 			grantsRpc(
-				`rpc:${NOTIFY_METHOD}?aud=did:web:api.bsky.app%23bsky_appview`,
-				NOTIFY_METHOD,
+				`rpc:${LABEL_PREFS_METHOD}?aud=did:web:api.bsky.app%23bsky_appview`,
+				LABEL_PREFS_METHOD,
 				APPVIEW
 			)
 		).toBe(true);
-		expect(grantsRpc(`rpc?lxm=${NOTIFY_METHOD}&aud=${APPVIEW}`, NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(
+			grantsRpc(`rpc?lxm=${LABEL_PREFS_METHOD}&aud=${APPVIEW}`, LABEL_PREFS_METHOD, APPVIEW)
+		).toBe(true);
 		expect(
 			grantsRpc(
-				`rpc?lxm=${NOTIFY_METHOD}&aud=did:web:api.bsky.app%23bsky_appview`,
-				NOTIFY_METHOD,
+				`rpc?lxm=${LABEL_PREFS_METHOD}&aud=did:web:api.bsky.app%23bsky_appview`,
+				LABEL_PREFS_METHOD,
 				APPVIEW
 			)
 		).toBe(true);
-		expect(grantsRpc('rpc:*?aud=did:web:api.bsky.app%23bsky_appview', NOTIFY_METHOD, APPVIEW)).toBe(
-			true
-		);
-		expect(grantsRpc(`rpc:${NOTIFY_METHOD}?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(true);
-		expect(grantsRpc('transition:generic', NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(
+			grantsRpc('rpc:*?aud=did:web:api.bsky.app%23bsky_appview', LABEL_PREFS_METHOD, APPVIEW)
+		).toBe(true);
+		expect(grantsRpc(`rpc:${LABEL_PREFS_METHOD}?aud=*`, LABEL_PREFS_METHOD, APPVIEW)).toBe(true);
+		expect(grantsRpc('transition:generic', LABEL_PREFS_METHOD, APPVIEW)).toBe(true);
 	});
 
 	it('is no for another method, another service, or no audience', () => {
-		expect(grantsRpc(`rpc:app.bsky.feed.getPosts?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`rpc:app.bsky.feed.getPosts?aud=*`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
 		expect(
-			grantsRpc(`rpc:${NOTIFY_METHOD}?aud=did:web:example.com%23x`, NOTIFY_METHOD, APPVIEW)
+			grantsRpc(
+				`rpc:${LABEL_PREFS_METHOD}?aud=did:web:example.com%23x`,
+				LABEL_PREFS_METHOD,
+				APPVIEW
+			)
 		).toBe(false);
-		expect(grantsRpc(`rpc:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
-		expect(grantsRpc(`repo:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`rpc:${LABEL_PREFS_METHOD}`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`repo:${LABEL_PREFS_METHOD}`, LABEL_PREFS_METHOD, APPVIEW)).toBe(false);
 	});
 });
 
@@ -272,38 +275,12 @@ describe('the permission to see whom someone mutes', () => {
 	});
 });
 
-describe('the permission to read someone’s Bluesky notifications', () => {
-	it('is one read at Bluesky’s AppView, which can’t mark anything as read there', () => {
-		expect(NOTIFY_SCOPES).toEqual([
-			`rpc:app.bsky.notification.listNotifications?aud=${encodeURIComponent('did:web:api.bsky.app#bsky_appview')}`
-		]);
-	});
-
-	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
-		for (const scope of NOTIFY_SCOPES) {
-			expect(ALL_SCOPE.split(' ')).toContain(scope);
-			expect(SCOPE.split(' ')).toContain(scope);
-			expect(SCOPES).not.toContain(scope);
-		}
-		const before = SCOPE.split(' ').filter((scope) => !NOTIFY_SCOPES.includes(scope));
-		expect(coversSignIn(before.join(' '))).toBe(true);
-		expect(grantsNotifying(before.join(' '))).toBe(false);
-	});
-
-	it('is yes for what asking for it asks for, and no otherwise', () => {
-		expect(grantsNotifying(SCOPE)).toBe(true);
-		expect(grantsNotifying(POST_SCOPE)).toBe(false);
-		expect(grantsNotifying([...SCOPES, ...LABEL_PREFS_SCOPES, ...MUTE_SCOPES].join(' '))).toBe(
-			false
-		);
-	});
-});
-
 describe('what every sign-in asks for on Bluesky', () => {
-	it('is reading whom they mute, their settings and their notifications, and nothing that writes', () => {
+	it('is reading whom they mute and their settings, and nothing that writes', () => {
 		const bluesky = SCOPE.split(' ').filter((scope) => scope.includes('bsky'));
-		expect(bluesky).toEqual([...MUTE_SCOPES, ...LABEL_PREFS_SCOPES, ...NOTIFY_SCOPES]);
+		expect(bluesky).toEqual([...MUTE_SCOPES, ...LABEL_PREFS_SCOPES]);
 		expect(SCOPE).not.toMatch(/(^| )(repo|account|identity)[:?]/);
+		expect(ALL_SCOPE).not.toContain('app.bsky.notification');
 	});
 });
 

@@ -27,11 +27,7 @@ describe('what a dismissed announcement still shows in', () => {
 	const gone: Note = { ...note, dismissed: true };
 
 	it('is the list of announcements, and no other', () => {
-		expect(FILTERS.filter((filter) => shows(filter, note))).toEqual([
-			'all',
-			'simcluster',
-			'announcements'
-		]);
+		expect(FILTERS.filter((filter) => shows(filter, note))).toEqual(['all', 'announcements']);
 		expect(FILTERS.filter((filter) => shows(filter, gone))).toEqual(['announcements']);
 	});
 

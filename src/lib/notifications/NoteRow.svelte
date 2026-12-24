@@ -1,34 +1,20 @@
 <script lang="ts" module>
 	/** A small mark for each kind of notification, drawn on a 16 by 16 grid in the text's colour. */
 	const GLYPHS: Record<string, string> = {
-		like: 'M8 13.5S2.5 10 2.5 6.2A2.7 2.7 0 0 1 8 5a2.7 2.7 0 0 1 5.5 1.2C13.5 10 8 13.5 8 13.5z',
-		repost: 'M3 6.5V5h8.5L9.5 3M13 9.5V11H4.5l2 2',
-		follow:
-			'M6.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM2 13.5c.5-2.5 2.3-3.5 4.5-3.5s4 1 4.5 3.5M12.5 5v4M10.5 7h4',
 		reply: 'M3 3.5h10v7H7.5L4.5 13v-2.5H3z',
 		mention:
 			'M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zm0 0v1a1.5 1.5 0 0 0 3 0V8a5.5 5.5 0 1 0-2.2 4.4',
-		quote: 'M3 9.5h3.5V13H3zm0 0C3 6 4 4.5 6.5 3.5M9.5 9.5H13V13H9.5zm0 0c0-3.5 1-5 3.5-6',
 		poll: 'M3 13V8m5 5V3m5 10V6',
 		question: 'M5.8 6a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.6V10.5M8 12.5v.5',
 		beat: 'M5 2.5h6v3.5a3 3 0 0 1-6 0zM5 4H2.5c0 2 1 3 2.6 3.1M11 4h2.5c0 2-1 3-2.6 3.1M8 9v2.5M5.5 13.5h5',
 		thread: 'M3 4h10M3 8h10M3 12h6',
 		announcement: 'M2.5 6.5v3h2l5 3v-9l-5 3zM12 5.5a3.5 3.5 0 0 1 0 5',
-		post: 'M3.5 2.5h6l3 3v8h-9zM9.5 2.5v3h3M5.5 8.5h5M5.5 11h3',
-		pack: 'M2.5 5.5h11v8h-11zM5.5 5.5v-2h5v2M2.5 8.5h11',
-		verified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.6 8.1l1.7 1.7 3.1-3.5',
-		unverified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6 6l4 4M10 6l-4 4',
-		contact:
-			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2',
 		react:
 			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5',
 		away: 'M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4'
 	};
 
 	const GLYPH_OF: Record<string, string> = {
-		like: 'like',
-		repost: 'repost',
-		follow: 'follow',
 		reply: 'reply',
 		'also-reply': 'reply',
 		'reply-to-you': 'reply',
@@ -39,7 +25,6 @@
 		mention: 'mention',
 		summon: 'announcement',
 		reaction: 'react',
-		quote: 'quote',
 		votes: 'poll',
 		poll: 'poll',
 		'poll-closed': 'poll',
@@ -48,13 +33,6 @@
 		beat: 'beat',
 		thread: 'thread',
 		announcement: 'announcement',
-		'like-via-repost': 'like',
-		'repost-via-repost': 'repost',
-		'subscribed-post': 'post',
-		'starterpack-joined': 'pack',
-		verified: 'verified',
-		unverified: 'unverified',
-		'contact-match': 'contact',
 		away: 'away'
 	};
 </script>
@@ -74,11 +52,8 @@
 	 * to where it happened. New ones (dated after the list was last looked
 	 * at) are tinted and dotted. An announcement is drawn whole, as a note
 	 * pinned up, rather than as a line, with a button to dismiss it where the
-	 * list has given it one. One from Bluesky says whether it is
-	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
-	 * and if not it is drawn quieter, with no ink. What happened while the
-	 * member was away goes nowhere: pressing it opens the summary of it
-	 * (src/lib/away).
+	 * list has given it one. What happened while the member was away goes
+	 * nowhere: pressing it opens the summary of it (src/lib/away).
 	 */
 	let {
 		note,
@@ -103,19 +78,15 @@
 		return to.startsWith('https://bsky.app/') ? client.link(to) : to;
 	});
 	const external = $derived(!!href && /^https?:\/\//.test(href));
-	/** From Bluesky, and from someone outside the cluster. */
-	const elsewhere = $derived(note.source === 'bluesky' && !note.cluster);
 	/** The time away: a button that opens its summary, wherever the list is. */
 	const opens = $derived(note.source === 'away');
 	const room = $derived(note.room && roomById(note.room));
 	const where = $derived(
-		note.source === 'bluesky'
-			? 'Bluesky'
-			: note.source === 'announcement'
-				? 'Announcement'
-				: note.source === 'away'
-					? 'Welcome back'
-					: room?.name
+		note.source === 'announcement'
+			? 'Announcement'
+			: note.source === 'away'
+				? 'Welcome back'
+				: room?.name
 	);
 	const names = $derived(
 		whoLine(
@@ -180,7 +151,6 @@
 		this={href ? 'a' : opens ? 'button' : 'div'}
 		class="note"
 		data-fresh={fresh || undefined}
-		data-elsewhere={elsewhere || undefined}
 		style:--room={room?.color}
 		{href}
 		type={opens ? 'button' : undefined}
@@ -230,9 +200,6 @@
 			<span class="meta mono">
 				{#if room}<i class="swatch" aria-hidden="true"></i>{/if}
 				{where}
-				{#if note.source === 'bluesky' && note.cluster}
-					<span class="tag">simcluster</span>
-				{/if}
 				<span aria-hidden="true">·</span>
 				<time datetime={new Date(note.at).toISOString()} title={stamp}>{when}</time>
 			</span>
@@ -387,41 +354,6 @@
 		height: 8px;
 		background: var(--room, var(--text-tertiary));
 		border-radius: 2px;
-	}
-
-	.tag {
-		padding: 1px 6px;
-		font-weight: 600;
-		line-height: 1.4;
-		color: var(--accent-soft-fg);
-		background: var(--bg-elevated);
-		border: 1px solid var(--accent-soft-border);
-		border-radius: 999px;
-	}
-
-	/*
-	 * Bluesky from outside the cluster is there, but steps back: quieter
-	 * words, and when it is new, the dot without the tint.
-	 */
-	.note[data-elsewhere][data-fresh] {
-		background: none;
-		border-color: transparent;
-	}
-
-	a.note[data-elsewhere][data-fresh]:hover {
-		background: var(--bg-secondary);
-	}
-
-	.note[data-elsewhere] .line {
-		color: var(--text-secondary);
-	}
-
-	.note[data-elsewhere] .line strong {
-		font-weight: 600;
-	}
-
-	.note[data-elsewhere] .face {
-		opacity: 0.8;
 	}
 
 	.dot {

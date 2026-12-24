@@ -46,8 +46,7 @@ const EACH = new Set([
 	'also-comment',
 	'answer',
 	'answer-reply',
-	'also-answer-reply',
-	'quote'
+	'also-answer-reply'
 ]);
 
 export const keyOf = (note: Note) => (EACH.has(note.kind) ? `${note.id} ${note.at}` : note.id);
@@ -69,15 +68,14 @@ export function telling(told: Told, notes: readonly Note[]): Told {
 }
 
 /** What the bell has as new now: what the person could have seen, so none of it is told once they look away. */
-export const waiting = (notes: readonly Note[], seen: number, blueskySeen: number) =>
-	notes.filter((note) => counts(note) && isNewSince(note, seen, blueskySeen));
+export const waiting = (notes: readonly Note[], seen: number) =>
+	notes.filter((note) => counts(note) && isNewSince(note, seen));
 
 export type Since = {
 	/** When the tab was last looked at. */
 	since: number;
-	/** How far the list has been read, here and in the Bluesky app. */
+	/** How far the list has been read. */
 	seen: number;
-	blueskySeen: number;
 	told: Told;
 	/** The pushes this device has had while the tab was open (marksOf), and when each came: what they told of isn't told again. */
 	pushed: ReadonlyMap<string, number>;
@@ -87,8 +85,8 @@ export type Since = {
 
 /** Those to tell of now, oldest first. The time away is left out: it is for when they are back. */
 export function toTell(notes: readonly Note[], options: Since): Note[] {
-	const { since, seen, blueskySeen, told, pushed, covered } = options;
-	return waiting(notes, seen, blueskySeen)
+	const { since, seen, told, pushed, covered } = options;
+	return waiting(notes, seen)
 		.filter((note) => {
 			if (note.source === 'away' || note.at <= since - LEEWAY_MS || keyOf(note) in told) {
 				return false;
@@ -125,12 +123,8 @@ const WHY: Readonly<Record<string, RelayReason>> = {
 /** Whether a push of one of these kinds is sent about this (docs/push.md). */
 function pushKind(note: Note, kinds: readonly Kind[]): boolean {
 	if (note.source === 'announcement') return kinds.includes('announcements');
-	if (note.source === 'group') {
-		const why = note.room === 'forum' ? undefined : WHY[note.kind];
-		return !!why && wanted(kinds, why);
-	}
-	const told = ['reply', 'quote', 'mention', 'follow'];
-	return note.source === 'bluesky' && kinds.includes('bluesky') && told.includes(note.kind);
+	const why = note.source === 'group' && note.room !== 'forum' ? WHY[note.kind] : undefined;
+	return !!why && wanted(kinds, why);
 }
 
 /** The tag a push about the same thing has (consumer/lib/push/messages.ts), or one of its own. */
@@ -139,8 +133,7 @@ function tagOf(note: Note): string {
 	if (note.source === 'group' && /^\/chat[?#]/.test(note.href ?? '') && note.kind !== 'reaction') {
 		return CHAT_TAG;
 	}
-	const post = /^bluesky \S+ at:\/\/([^/]+)\/[^/]+\/([^/]+)$/.exec(note.id);
-	return post ? `bluesky:${post[1]}/${post[2]}` : `note:${note.id}`;
+	return `note:${note.id}`;
 }
 
 export function noticeOf(note: Note): Notice {
