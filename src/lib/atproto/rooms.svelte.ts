@@ -58,7 +58,7 @@ import type {
 	TypingMode
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
-import type { NewsRoom } from '#lib/push/config.ts';
+import type { News } from '#lib/push/config.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
@@ -154,8 +154,8 @@ const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
 
 /** What to say was written, for something about nobody. */
 const other =
-	(room: NewsRoom) =>
-	(id: string): Written => ({ kind: 'other', id, room });
+	(news: News) =>
+	(id: string): Written => ({ kind: 'other', id, ...news });
 
 /** Whether two records say the same, or neither is there. */
 const sameRecord = (a: Copied | null, b: Copied | null) =>
@@ -908,11 +908,19 @@ export class SharedRooms {
 	}
 
 	addScore(game: GameId, value: number, mode?: TypingMode) {
-		return this.#fire(make.score(game, value, Date.now(), mode), false, other('arcade'));
+		return this.#fire(
+			make.score(game, value, Date.now(), mode),
+			false,
+			other({ room: 'arcade', what: 'score' })
+		);
 	}
 
 	answer(prompt: string, text: string) {
-		return this.#fire(make.answer(prompt, text), true, other('icebreakers'));
+		return this.#fire(
+			make.answer(prompt, text),
+			true,
+			other({ room: 'icebreakers', what: 'answer' })
+		);
 	}
 
 	replyToAnswer(answer: string, body: string, parent: string | null = null) {
@@ -945,7 +953,7 @@ export class SharedRooms {
 		return this.#fire(
 			make.poll(question, options, results, closes, Date.now(), method),
 			false,
-			other('polls')
+			other({ room: 'polls', what: 'poll' })
 		);
 	}
 
@@ -995,7 +1003,7 @@ export class SharedRooms {
 	/* ── The whiteboard ── */
 
 	draw(strokes: readonly Stroke[]) {
-		return this.#fire(make.drawing(strokes), false, other('whiteboard'));
+		return this.#fire(make.drawing(strokes), false, other({ room: 'whiteboard', what: 'drawing' }));
 	}
 
 	/**
@@ -1023,7 +1031,11 @@ export class SharedRooms {
 	}
 
 	addNote(text: string, x: number, y: number, color: NoteColor) {
-		return this.#fire(make.note(text, x, y, color), false, other('whiteboard'));
+		return this.#fire(
+			make.note(text, x, y, color),
+			false,
+			other({ room: 'whiteboard', what: 'note' })
+		);
 	}
 
 	/** Move or change one of this member's notes. False when it is not one of theirs, or not here. */

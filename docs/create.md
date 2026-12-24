@@ -38,7 +38,7 @@ What changed around it:
 - **The way up** from it is to Create, then to Home.
 - **The tour** stops at Create where it stopped at the Whiteboard, and its thing to try, leaving a mark on the whiteboard, opens the board's page.
 
-A notification that something is new on the Whiteboard opens `/whiteboard`, which goes on to the board. The consumer writes a room's address from its id and was left alone; only its test changed, to say that the address is the room's own or the one it had. A change under `consumer/` deploys the consumer when it is merged, so this one will, with the same code.
+A notification that something is new on the Whiteboard opens `/whiteboard`, which goes on to the board. The consumer writes a room's address from its id, and that was left alone: its test says that the address is the room's own or the one it had. One word in the consumer did change. Since 24 December 2026 a notification says which channel new lines of chat are in, and the consumer has its own list of the channels' names (`CHANNELS` in `consumer/lib/push/names.ts`), where this room's now reads Create, so that a push says "2 new messages in the Create chat" as the site does. A change under `consumer/` deploys the consumer when it is merged, so this one will.
 
 ## Music, in short
 

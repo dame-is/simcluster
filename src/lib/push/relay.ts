@@ -4,8 +4,8 @@
  * which sends the pushes and messages, can't read them. Instead the browser
  * that wrote it works out who it is about, by the same rules the bell uses
  * (src/lib/notifications/group.ts), and hands over who, why and where, never
- * the words. It says which room it was in as well, for whoever asked for
- * everything there.
+ * the words. It says which room it was in as well, and what sort of thing it
+ * was, for whoever asked for everything there.
  *
  * One write tells each person once, for the reason most about them: being
  * called to the chat, then mentioned, then replied to, then a reply to their
@@ -29,7 +29,7 @@ import {
 	MOST_RELAYED,
 	REPORT_ROOMS,
 	type AboutItem,
-	type NewsRoom,
+	type News,
 	type RelayRoom,
 	type ReportItem,
 	type ReportRoom
@@ -41,19 +41,21 @@ export type Written =
 	| { kind: 'comment'; id: string; poll: string; body: string }
 	| { kind: 'answer-reply'; id: string; answer: string; body: string; parent: string | null }
 	/** Something about nobody, which is still something new in its room. */
-	| { kind: 'other'; id: string; room: NewsRoom };
+	| ({ kind: 'other'; id: string } & News);
 
-/** The room that has something new in it. */
-export function newsRoom(written: Written): NewsRoom {
+/** The room that has something new in it, and what: for a line in the chat, its channel. */
+export function newsOf(written: Written): News {
 	switch (written.kind) {
 		case 'message':
-			return 'chat';
+			return { room: 'chat', what: written.channel };
 		case 'comment':
-			return 'polls';
+			return { room: 'polls', what: 'comment' };
 		case 'answer-reply':
-			return 'icebreakers';
-		case 'other':
-			return written.room;
+			return { room: 'icebreakers', what: 'reply' };
+		case 'other': {
+			const { room, what } = written;
+			return { room, what } as News;
+		}
 	}
 }
 

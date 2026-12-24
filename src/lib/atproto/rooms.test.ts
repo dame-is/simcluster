@@ -659,9 +659,9 @@ describe('SharedRooms', () => {
 		rooms.replyToAnswer(answer!, 'or coffee', null);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(written).toMatchObject([
-			{ kind: 'other', room: 'arcade' },
-			{ kind: 'other', room: 'icebreakers' },
-			{ kind: 'other', room: 'polls' },
+			{ kind: 'other', room: 'arcade', what: 'score' },
+			{ kind: 'other', room: 'icebreakers', what: 'answer' },
+			{ kind: 'other', room: 'polls', what: 'poll' },
 			{ kind: 'answer-reply', answer, body: 'or coffee', parent: null }
 		]);
 		rooms.close();

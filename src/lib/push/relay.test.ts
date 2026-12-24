@@ -3,7 +3,7 @@ import type { Db } from '#lib/data/types.ts';
 import { groupNotes } from '#lib/notifications/group.ts';
 import { COLLECTIONS, GRAIN, REDTHAT } from '#lib/atproto/config.ts';
 import { uriOf } from '#lib/atproto/records.ts';
-import { newsRoom, relayItems, reportItems, type Written } from './relay.ts';
+import { newsOf, relayItems, reportItems, type Written } from './relay.ts';
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -153,12 +153,28 @@ describe('who a write in the rooms tells', () => {
 		expect(relayItems(reply, db(), members, ADA)).toEqual([]);
 	});
 
-	it('knows which room anything is new in', () => {
-		const score: Written = { kind: 'other', id: `${ADA}/s1`, room: 'arcade' };
-		expect(newsRoom(score)).toBe('arcade');
+	it('knows which room anything is new in, and what it is, with nothing else of it', () => {
+		const score: Written = { kind: 'other', id: `${ADA}/s1`, room: 'arcade', what: 'score' };
+		expect(newsOf(score)).toEqual({ room: 'arcade', what: 'score' });
 		expect(relayItems(score, db(), members, ADA)).toEqual([]);
 		const comment: Written = { kind: 'comment', id: `${ADA}/c1`, poll: 'x', body: 'y' };
-		expect(newsRoom(comment)).toBe('polls');
+		expect(newsOf(comment)).toEqual({ room: 'polls', what: 'comment' });
+		const reply: Written = {
+			kind: 'answer-reply',
+			id: `${ADA}/r1`,
+			answer: 'x',
+			body: 'y',
+			parent: null
+		};
+		expect(newsOf(reply)).toEqual({ room: 'icebreakers', what: 'reply' });
+		const line: Written = {
+			kind: 'message',
+			id: `${ADA}/m1`,
+			text: 'hi',
+			channel: 'polls',
+			parent: null
+		};
+		expect(newsOf(line)).toEqual({ room: 'chat', what: 'polls' });
 	});
 
 	it('agrees with the bell about a line: each person told is told the same there', () => {

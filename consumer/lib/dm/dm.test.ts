@@ -120,6 +120,41 @@ describe('what a message says', () => {
 		expect(newsMessage([{ kind: 'news', rooms: 'chat' }])).toBeNull();
 	});
 
+	it('says how much is new and where, a line and a link for each room', () => {
+		const news = (rooms: string[], about: Record<string, unknown>): News => ({
+			kind: 'news',
+			rooms,
+			about
+		});
+		expect(newsMessage([news(['chat'], { 'chat:chat': 6 })])!.text).toBe(
+			'6 new messages in the chat: simcluster.net/chat\n\nReply STOP to stop these.'
+		);
+		const message = newsMessage([
+			news(['chat', 'polls', 'photos'], { 'chat:polls': 2, 'polls:comment': 1 }),
+			news(['chat'], { 'chat:polls': 1, 'arcade:score': 3, 'chat:chat': 'x' })
+		])!;
+		expect(message.text.split('\n').slice(0, 4)).toEqual([
+			'3 new messages in the Polls chat: simcluster.net/chat?channel=polls',
+			'1 new comment on a poll: simcluster.net/polls',
+			'New in Photos: simcluster.net/photos',
+			''
+		]);
+		expect(links(message).map(([, to]) => to)).toEqual([
+			'https://simcluster.net/chat?channel=polls',
+			'https://simcluster.net/polls',
+			'https://simcluster.net/photos'
+		]);
+	});
+
+	it('names the channel someone was mentioned in, when it is one there is', () => {
+		const path = '/chat?channel=polls#line-did_plc_ada~3lbcdefghij2a';
+		const said = (why: string) =>
+			newsMessage([{ kind: 'rooms', why, room: 'chat', path }])!.text.split(':')[0];
+		expect(said('mention')).toBe('You were mentioned in the Polls chat');
+		expect(said('reply')).toBe('Someone replied to you in the Polls chat');
+		expect(said('call')).toBe('You were called to the Polls chat');
+	});
+
 	it('sends a digest as a list under its name, after everything else', () => {
 		const missed: News = {
 			kind: 'news',
@@ -143,6 +178,12 @@ describe('what a message says', () => {
 		expect(links(message)[1]).toEqual(['simcluster.net', 'https://simcluster.net']);
 		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['chat'], about: {} }])!.text).toMatch(
 			/^Your daily digest:\n• New in the chat\n/
+		);
+		const counted = { mentions: 1, 'chat:chat': 12, 'arcade:score': 5 };
+		expect(
+			newsMessage([{ kind: 'news', every: 'day', rooms: ['chat', 'arcade'], about: counted }])!.text
+		).toMatch(
+			/^Your daily digest:\n• 1 mention of you\n• 12 new messages in the chat\n• New scores in the arcade\n/
 		);
 		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['attic'], about: null }])).toBeNull();
 	});

@@ -59,6 +59,39 @@ export const NEWS_ROOMS = [
 ] as const;
 export type NewsRoom = (typeof NEWS_ROOMS)[number];
 
+/** The chat's channels, one for each room of the site, by the room's name. */
+export const CHANNELS: Readonly<Record<string, string>> = {
+	chat: 'Chat',
+	feed: 'Feed',
+	listening: 'Listening room',
+	redthat: 'redth.at',
+	map: 'Map',
+	arcade: 'Arcade',
+	icebreakers: 'Icebreakers',
+	polls: 'Polls',
+	directory: 'Directory',
+	// The room the Whiteboard was, under the id it had (src/lib/rooms.ts): its chat is Create's.
+	whiteboard: 'Create',
+	rainshare: 'Rainshare',
+	forge: 'Tangled',
+	landmarks: 'Landmarks',
+	photos: 'Photos'
+};
+
+/**
+ * What can be new in each room. The database counts each by `room:what`, a
+ * line in the chat by its channel (news_whats() in
+ * consumer/sql/010_news_counts.sql).
+ */
+export const NEWS_THINGS = {
+	polls: ['poll', 'comment'],
+	icebreakers: ['answer', 'reply'],
+	whiteboard: ['drawing', 'note'],
+	arcade: ['score'],
+	photos: ['album'],
+	rainshare: ['ask']
+} as const satisfies Record<Exclude<NewsRoom, 'chat'>, readonly string[]>;
+
 /**
  * What someone can ask for, on a device or by Bluesky message (the site's
  * copy says what each is). The database's list is notice_kinds() in

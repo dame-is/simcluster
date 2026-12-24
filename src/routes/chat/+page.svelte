@@ -7,16 +7,19 @@
 	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import Channel from '#lib/talk/Channel.svelte';
 	import ChannelList, { bones as channelBones } from '#lib/talk/ChannelList.svelte';
+	import ChannelPicker from '#lib/talk/ChannelPicker.svelte';
 	import { channelInSearch, MAIN, roomOf } from '#lib/talk/channels.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
 	import PersonName from '#lib/ui/PersonName.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 
 	/**
 	 * The chat room: every room's channel (src/lib/talk/channels.ts), one at
-	 * a time, with the list of them to switch between. The log itself, with
-	 * its pins and its box, is src/lib/talk/Channel.svelte.
+	 * a time, with the list of them to switch between: beside the log, or on a
+	 * phone opened from a button by the room's name (src/lib/talk/ChannelPicker.svelte).
+	 * The log itself, with its pins and its box, is src/lib/talk/Channel.svelte.
 	 *
 	 * The channel open is in the address (`?channel=polls`), so it can be
 	 * linked to: notifications and the back room link to a line's channel.
@@ -38,7 +41,9 @@
 	];
 </script>
 
-<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={7.5}>
+<RoomShell {room} title={other ? `${other.name} · ${room.name}` : room.name} fill={6}>
+	{#snippet beside()}<ChannelPicker current={channel} />{/snippet}
+
 	{#snippet bones()}
 		<div class="chat">
 			<div class="card log">
@@ -67,7 +72,7 @@
 	<div class="chat">
 		<div class="card log">
 			{#key channel}
-				<Channel {channel} place="chat" head={other ? channelHead : undefined} />
+				<Channel {channel} place="chat" head={other && !display.phone ? channelHead : undefined} />
 			{/key}
 		</div>
 
@@ -104,7 +109,7 @@
 	</div>
 </RoomShell>
 
-<!-- Over another room's channel: whose it is, who is in that room, and the way there. -->
+<!-- Over another room's channel in a wide window: whose it is, who is in that room, and the way there. A phone has these in what the button by the room's name opens. -->
 {#snippet channelHead()}
 	{#if other}
 		<div class="channel-head">
@@ -258,18 +263,15 @@
 
 	@media (max-width: 760px) {
 		/*
-		 * The strip of channels, then the log, which has the rest of the window down to the dock
-		 * (RoomShell's `fill`), with what is typed nearest the thumb. Who is here is a press on
-		 * the discs by the room's name.
+		 * The log alone, which has the window from the room's name down to the dock (RoomShell's
+		 * `fill`), with what is typed nearest the thumb. The channels are a press on the button by
+		 * the name, and who is here a press on the discs past it.
 		 */
 		.chat {
 			flex: 1;
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto minmax(0, 1fr);
-			grid-template-areas:
-				'list'
-				'log';
-			gap: 10px;
+			grid-template-rows: minmax(0, 1fr);
+			grid-template-areas: 'log';
 			min-height: 0;
 		}
 
@@ -279,19 +281,12 @@
 			min-height: 0;
 		}
 
-		.channel-head {
-			padding: 4px 6px 4px 12px;
-		}
-
-		.there {
-			display: none;
-		}
-
 		/* A phone's keyboard has no Shift and Enter to explain. */
 		.keys {
 			display: none;
 		}
 
+		.list,
 		.who {
 			display: none;
 		}

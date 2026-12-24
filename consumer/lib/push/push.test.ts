@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANNOUNCERS } from '#lib/atproto/config.ts';
 import * as site from '#lib/push/config.ts';
 import { roomById } from '#lib/rooms.ts';
+import { CHANNELS, channelName } from '#lib/talk/channels.ts';
 import { SITE_NAME } from '#lib/site.ts';
 import { DEFAULT_ANNOUNCERS, readConfig } from '../config.ts';
 import type { Log } from '../log.ts';
@@ -33,8 +34,10 @@ import {
 	declared,
 	eventMessage,
 	freshAnnouncements,
+	inChannel,
 	reasonFor,
 	digestPush,
+	newIn,
 	newsPush,
 	relayMessage,
 	type EventRow
@@ -617,7 +620,7 @@ describe('what a push from the rooms says', () => {
 	});
 
 	it('says which rooms have something new, and opens the one or Home', () => {
-		expect(newsPush(['polls'], 5)).toEqual({
+		expect(newsPush(['polls'], {}, 5)).toEqual({
 			title: 'New in the polls',
 			url: '/polls',
 			tag: 'rooms:news',
@@ -635,6 +638,63 @@ describe('what a push from the rooms says', () => {
 			expect(there?.was ?? there?.path).toBe(newsPush([room])!.url);
 		}
 	});
+	it('says how much is new, and what, when it was said', () => {
+		const words = (room: string, about: unknown) => newIn([room], about);
+		expect(words('chat', { 'chat:chat': 6 })).toEqual([
+			{ words: '6 new messages in the chat', path: '/chat' }
+		]);
+		expect(words('chat', { 'chat:chat': 1, 'chat:polls': 2 })).toEqual([
+			{ words: '1 new message in the chat and 2 in the Polls chat', path: '/chat' }
+		]);
+		expect(words('chat', { 'chat:redthat': 1 })).toEqual([
+			{ words: '1 new message in the redth.at chat', path: '/chat?channel=redthat' }
+		]);
+		// Its own channel first, then the busiest, and no more than three places.
+		const busy = { 'chat:map': 1, 'chat:polls': 9, 'chat:chat': 2, 'chat:arcade': 4 };
+		expect(words('chat', busy)[0].words).toBe(
+			'2 new messages in the chat, 9 in the Polls chat and 5 in 2 other channels'
+		);
+		expect(words('polls', { 'polls:poll': 1, 'polls:comment': 3 })[0].words).toBe(
+			'1 new poll and 3 new comments on polls'
+		);
+		expect(words('icebreakers', { 'icebreakers:answer': 2 })[0].words).toBe(
+			'2 new answers in Icebreakers'
+		);
+		expect(words('photos', { 'photos:album': 1 })[0].words).toBe('1 new album in Photos');
+		expect(words('rainshare', { 'rainshare:ask': 1 })[0].words).toBe('1 new ask on Rainshare');
+	});
+	it('gives no number for drawings and scores, which come in runs', () => {
+		expect(newIn(['arcade'], { 'arcade:score': 14 })[0].words).toBe('New scores in the arcade');
+		expect(newIn(['whiteboard'], { 'whiteboard:drawing': 30, 'whiteboard:note': 1 })[0].words).toBe(
+			'1 new note and new drawings on the whiteboard'
+		);
+	});
+	it('says only that there is something new where that is all it knows', () => {
+		const about = { 'chat:chat': 2, 'photos:album': 1, 'polls:poll': 'many', 'polls:spam': 3 };
+		expect(newIn(['chat', 'polls', 'arcade'], about).map((it) => it.words)).toEqual([
+			'2 new messages in the chat',
+			'New in the polls and the arcade'
+		]);
+		for (const n of [0, -1, 1.5, NaN, '3', null])
+			expect(newIn(['chat'], { 'chat:chat': n })[0].words, String(n)).toBe('New in the chat');
+		expect(newIn(['chat'], null)[0].words).toBe('New in the chat');
+		expect(newIn(['chat'], { 'chat:attic': 3 })[0].words).toBe('New in the chat');
+	});
+	it('names the rooms and lists what is new when a push has several', () => {
+		expect(newsPush(['polls', 'chat'], { 'chat:chat': 6, 'polls:comment': 1 }, 5)).toEqual({
+			title: 'New in the chat and the polls',
+			body: '6 new messages in the chat. 1 new comment on a poll.',
+			url: '/',
+			tag: 'rooms:news',
+			at: 5
+		});
+		expect(newsPush(['chat'], { 'chat:polls': 1 }, 5)).toEqual({
+			title: '1 new message in the Polls chat',
+			url: '/chat?channel=polls',
+			tag: 'rooms:news',
+			at: 5
+		});
+	});
 	it('says what a digest has in it, or nothing', () => {
 		const missed = { every: 'week', rooms: ['chat', 'photos'], about: { replies: 1, mentions: 3 } };
 		expect(digestPush(missed, 5)).toEqual({
@@ -645,6 +705,10 @@ describe('what a push from the rooms says', () => {
 			at: 5
 		});
 		expect(digestPush({ every: 'day', rooms: ['chat'] })!.title).toBe('Your daily digest');
+		const counted = { replies: 1, 'chat:chat': 40, 'photos:album': 2 };
+		expect(digestPush({ every: 'day', rooms: ['chat', 'photos'], about: counted })!.body).toBe(
+			'1 reply to you. 40 new messages in the chat. 2 new albums in Photos.'
+		);
 		expect(
 			digestPush({ every: 'day', rooms: [], about: { replies: 0, comments: 1.5 } })
 		).toBeNull();
@@ -669,6 +733,25 @@ describe('what a push from the rooms says', () => {
 		expect([...names.REPORT_ROOMS]).toEqual([...site.REPORT_ROOMS]);
 		expect(names.RELAY_METHOD).toBe(site.RELAY_METHOD);
 		expect([...names.NEWS_ROOMS]).toEqual([...site.NEWS_ROOMS]);
+		expect(names.NEWS_THINGS).toEqual(site.NEWS_THINGS);
+		expect(Object.keys(names.CHANNELS)).toEqual([...CHANNELS]);
+		for (const channel of CHANNELS) expect(inChannel(channel)).toBe(channelName(channel));
+	});
+
+	it('has the database count everything the site says is new, and has words for each', () => {
+		const sql = readFileSync('consumer/sql/010_news_counts.sql', 'utf8');
+		const list = /function simcluster\.news_whats.*?array\[(.*?)\]/s.exec(sql)![1];
+		const counted = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+		expect(counted).toEqual([
+			...CHANNELS.map((channel) => `chat:${channel}`),
+			...Object.entries(site.NEWS_THINGS).flatMap(([room, things]) =>
+				things.map((what) => `${room}:${what}`)
+			)
+		]);
+		for (const what of counted) {
+			const [{ words }] = newIn([what.split(':')[0]], { [what]: 2 });
+			expect(words, what).toMatch(/^(2 new|New) \w+( (in|on) .+)?$/);
+		}
 	});
 
 	it('takes the same kinds as the site and the database, and has each reason in the same one', () => {

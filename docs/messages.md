@@ -8,17 +8,17 @@ Push notifications ([push.md](push.md)) need a browser that takes them, and on a
 
 - **Turning them on.** The card, "Bluesky DMs" on the Notifications page, names the account the messages come from, asks them to follow it first, and has one button. Bluesky lets an account message only people who follow it, unless they have chosen to hear from everyone, and one from an account they don't follow goes among their message requests. A first message arrives to show that it works. If Bluesky refuses it, the card says why and has "Check again".
 - **What comes.** Each is a tick, and they are the same as for a device ([push.md](push.md#what-a-device-can-ask-for)). For a member: mentions and calls to the chat, replies to them, comments on their polls, announcements, everything in a room, picked room by room, and a digest, daily or weekly. An admin or moderator of the group can have [reports from members](push.md#reports) as well. Mentions, announcements and a weekly digest are on to begin with, and reports are not. For anyone else signed in, announcements only. Like push, the rooms' go only as far as writers' sign-ins allow ([push.md](push.md#the-permission)).
-- **What one says.** What happened and in which room, with a link: "You were mentioned in the chat: simcluster.net/chat". A report is "Something was reported in the chat", with a link to the back room. Several things are one message. Everything in a room is a line of its own at the end, "New in the chat and the polls: simcluster.net", with no count and nobody's name. [A digest](push.md#a-digest) is a short list under its name: "2 replies to you", "New in the chat and Photos", and a link to Home.
+- **What one says.** What happened and in which room, with a link: "You were mentioned in the chat: simcluster.net/chat". A report is "Something was reported in the chat", with a link to the back room. Several things are one message. A mention in one of the chat's other channels names it: "You were mentioned in the Polls chat". Everything in a room is a line for each room at the end, with how much is new and a link to it: "6 new messages in the chat and 2 in the Polls chat: simcluster.net/chat", "1 new comment on a poll: simcluster.net/polls". [How that is counted](push.md#everything-in-a-room) is the same as for a device. [A digest](push.md#a-digest) is a short list under its name: "2 replies to you", "40 new messages in the chat", and a link to Home.
 - **How often.** Nobody gets more than one message in ten minutes. What happens meanwhile waits and goes together. A call to the chat with `@@` doesn't wait, and takes the rest with it. Everything in a room is told of once an hour at most, a quarter of an hour after the first of it, and not at all once that person has been on the site ([push.md](push.md#everything-in-a-room)).
 - **Stopping.** Replying STOP to any message stops them, and START starts them again. Both are answered within a minute. The card's "Turn off" stops them as well, and the consumer forgets that person.
 
 ## What they give away
 
-Bluesky can read direct messages. So a message never says who wrote or what they wrote, and its link stops at the room: a link to a line in the chat holds its writer's DID, and one to a poll its author's. An announcement is public already, so its words are in the message.
+Bluesky can read direct messages. So a message says how much and where, and never who wrote or what they wrote, and its link stops at the room: a link to a line in the chat holds its writer's DID, and one to a poll its author's. An announcement is public already, so its words are in the message.
 
 What Bluesky can tell is that this person asked simcluster.net for messages. From one about the rooms it can tell that they are in the group, and from one about a report, that they are an admin or moderator of it. That is theirs to give away by turning them on, and the card says that Bluesky can read them.
 
-The consumer's database keeps who asked, for what, their conversation's id, and for whoever asked about rooms or a digest, which rooms have something new, and how many replies and the like a digest will say. The public key can't read it, and nothing answers whether someone else has messages on.
+The consumer's database keeps who asked, for what, their conversation's id, and for whoever asked about rooms or a digest, which rooms have something new and how much, and how many replies and the like a digest will say. The public key can't read it, and nothing answers whether someone else has messages on.
 
 ## How it works
 
@@ -39,18 +39,18 @@ Push has to be set up first ([push.md](push.md#setting-it-up)).
 
 1. **An account to send from.** One people will follow, since its name is on every message. Any account whose server makes app passwords and passes chat on to Bluesky will do. The site's is the group's own, @simcluster.net, on canopy.site, which does both.
 2. **An app password for it**, with "Allow access to your direct messages" ticked. In Bluesky's app it is under Settings, Privacy and security, App passwords. canopy.site makes its own, and doesn't answer the calls Bluesky's app makes for them.
-3. **The database.** Run `consumer/sql/006_dm.sql` in the Supabase SQL editor, then `007_notice_kinds.sql`, for choosing each kind, for everything in a room and for a digest, and then `008_reports.sql`, for reports.
-4. **The consumer.** On the droplet, add `DM_DID` (the account's DID, not its handle) and `DM_APP_PASSWORD` to `/opt/simcluster/consumer/.env`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give the last file run, `008_reports.sql`, under `migration`. The consumer isn't deployed again until that has been done, whether or not messages are wanted.
+3. **The database.** Run `consumer/sql/006_dm.sql` in the Supabase SQL editor, then `007_notice_kinds.sql`, for choosing each kind, for everything in a room and for a digest, then `008_reports.sql`, for reports, `009_seen_there.sql`, for what is dropped as seen, and `010_news_counts.sql`, for how much is new.
+4. **The consumer.** On the droplet, add `DM_DID` (the account's DID, not its handle) and `DM_APP_PASSWORD` to `/opt/simcluster/consumer/.env`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give the name of each file run under `migration`, one run for each. The consumer isn't deployed again until that has been done, whether or not messages are wanted.
 
 Its log then says `messages: sending as @…` within a minute, and the card appears. If the app password can't send direct messages, the log says why instead and the card stays away. Without the two settings nothing is sent and nothing is asked of Bluesky.
 
 ## What was and wasn't tried
 
-Seen working, from the consumer's log and database on 23 December 2026: it signed in as @simcluster.net, whose server passed its calls on to Bluesky's chat, and Bluesky took the first message to one person who had turned them on.
+Seen working, from the consumer's log and database on 23 December 2026: it signed in as @simcluster.net, whose server passed its calls on to Bluesky's chat, and Bluesky took the first message to one person who had turned them on. On 24 December 2026 the same person had one about what was new in the chat, and it showed in Bluesky's app on their iPhone as it was written, with its link.
 
 Not tried:
 
-- **Most of it with Bluesky itself.** No mention, announcement or news of a room has been sent to anyone, and nobody has replied STOP. The calls follow Bluesky's published lexicons, read on 23 December 2026, and Rainshare's announcer, which makes the same ones. How its refusals are worded comes from the lexicons.
+- **Most of it with Bluesky itself.** No mention, announcement or digest is known to have been sent, and nobody is known to have replied STOP. How much is new in a room, which came in later that day, has not been seen in Bluesky's app. The calls follow Bluesky's published lexicons, read on 23 December 2026, and Rainshare's announcer, which makes the same ones. How its refusals are worded comes from the lexicons.
 - **Its limits.** Bluesky publishes no limit for sending messages that could be found. A refusal for too many is waited out.
 - **A real sign-in.** The proof is the one push uses, which one person's server has signed.
 
@@ -69,6 +69,7 @@ consumer/sql/006_dm.sql       tables and functions, and push_relay_claim again
 consumer/sql/007_notice_kinds.sql   the finer kinds, rooms with something new, and digests
 consumer/sql/008_reports.sql  reports from members
 consumer/sql/009_seen_there.sql  what is dropped, by the room it happened in
+consumer/sql/010_news_counts.sql  how much is new in a room
 consumer/sql/test_dm.sql      checks for 006, on a local Postgres
 consumer/lib/dm/
   chat.ts      signed in to the account, and calls to Bluesky's chat

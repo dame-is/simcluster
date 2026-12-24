@@ -5,6 +5,8 @@
  * agree.
  */
 
+import type { ChannelId } from '#lib/talk/channels.ts';
+
 /**
  * Who a proof is for. To tie a device's subscription to an account, the
  * person's own server signs a short-lived token (service auth) naming this
@@ -36,6 +38,27 @@ export const NEWS_ROOMS = [
 	'rainshare'
 ] as const;
 export type NewsRoom = (typeof NEWS_ROOMS)[number];
+
+/**
+ * What can be new in each room, so that whoever asked can be told what and
+ * how many ("3 new comments on polls"). In the chat it is always a line, and
+ * what is said of it is the channel it is in.
+ */
+export const NEWS_THINGS = {
+	polls: ['poll', 'comment'],
+	icebreakers: ['answer', 'reply'],
+	whiteboard: ['drawing', 'note'],
+	arcade: ['score'],
+	photos: ['album'],
+	rainshare: ['ask']
+} as const satisfies Record<Exclude<NewsRoom, 'chat'>, readonly string[]>;
+
+/** Something new in a room: which room, and what it is, and nothing of whose or what it says. */
+export type News =
+	| { room: 'chat'; what: ChannelId }
+	| {
+			[R in keyof typeof NEWS_THINGS]: { room: R; what: (typeof NEWS_THINGS)[R][number] };
+	  }[keyof typeof NEWS_THINGS];
 
 /**
  * What someone can ask for, on a device or by Bluesky message, by name
@@ -183,10 +206,11 @@ export type ReportItem = {
 
 /**
  * What a relay can hold: those, or that this member has written something in
- * a room, for whoever asked for everything in it, or that they are on the
+ * a room, for whoever asked for everything in it, and what sort of thing it
+ * was, or that they are on the
  * site, which is said only for someone who asked for that themselves.
  */
-export type RelayItem = AboutItem | ReportItem | { why: 'news'; room: NewsRoom } | { why: 'here' };
+export type RelayItem = AboutItem | ReportItem | ({ why: 'news' } & News) | { why: 'here' };
 
 /** The most people one write tells. */
 export const MOST_RELAYED = 20;

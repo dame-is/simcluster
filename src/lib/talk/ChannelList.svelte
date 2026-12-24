@@ -6,8 +6,8 @@
 	import { resolve } from '$app/paths';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import { CHANNELS, channelHref, roomOf, type ChannelId } from './channels.ts';
 	import { talk } from './channels.svelte.ts';
 
@@ -15,21 +15,20 @@
 	 * Every room's channel, for the chat room to switch between: each in its
 	 * room's colour, with how many lines in it are new to you and how many
 	 * people are in its room. In a wide window it is a list beside the log; on
-	 * a phone, a strip over the log that slides sideways. While the rooms
-	 * open, `bones` stands in for it.
+	 * a phone it is in two columns, in what the room's name opens
+	 * (./ChannelPicker.svelte). While the rooms open, `bones` stands in for the
+	 * list beside the log.
 	 */
-	let { current }: { current: ChannelId } = $props();
+	let {
+		current,
+		onpick
+	}: {
+		current: ChannelId;
+		/** A channel was pressed: for whatever the list is open in to be put away. */
+		onpick?: () => void;
+	} = $props();
 
 	const talked = $derived(new Set(store.db.messages.map((line) => line.channel)));
-
-	/** The channel open, brought into the strip's view on a phone; a list has nothing to scroll. */
-	function inView(node: HTMLElement) {
-		void current;
-		const on = node.querySelector<HTMLElement>('[aria-current]');
-		if (!on || node.scrollWidth <= node.clientWidth) return;
-		const left = on.offsetLeft - (node.clientWidth - on.offsetWidth) / 2;
-		node.scrollTo({ left, behavior: still() ? 'auto' : 'smooth' });
-	}
 </script>
 
 {#snippet bones()}
@@ -51,7 +50,7 @@
 
 <nav class="channels" aria-label="Channels">
 	<h3 class="title">Channels</h3>
-	<ul {@attach inView}>
+	<ul>
 		{#each CHANNELS as id (id)}
 			{const room = $derived(roomOf(id))}
 			{const fresh = $derived(id === current ? 0 : talk.unseen(id))}
@@ -62,13 +61,13 @@
 					href={resolve(channelHref(id))}
 					aria-current={id === current ? 'page' : undefined}
 					data-quiet={!talked.has(id) || undefined}
-					data-sveltekit-noscroll
-					data-sveltekit-keepfocus
+					data-sveltekit-reset="false"
+					onclick={onpick}
 					style:--room={room.color}
 					style:--on-room={room.on}
 				>
 					<i class="swatch" aria-hidden="true"></i>
-					<span class="name">{room.name}</span>
+					<span class="name">{display.phone ? (room.short ?? room.name) : room.name}</span>
 					{#if fresh}
 						<span class="fresh mono"><Roll value={fresh > 99 ? '99+' : fresh} /></span>
 						<span class="sr-only">, {fresh} new</span>
@@ -114,9 +113,8 @@
 
 	/*
 	 * Positioned, so the words for a screen reader inside it (.sr-only, which
-	 * is absolute) are placed in the channel and not against the page. Without
-	 * this, those of a channel far along a phone's strip widen the whole page,
-	 * so it slides sideways.
+	 * is absolute) are placed in the channel and not against the page, which
+	 * those of a channel past the window's edge would make wider or taller.
 	 */
 	.channel {
 		position: relative;
@@ -190,51 +188,22 @@
 		color: var(--text-tertiary);
 	}
 
-	/* A phone: a strip over the log that slides sideways, a channel a tab. */
+	/* A phone: every channel at once, in two columns, each tall enough to press. What it is open in has the title. */
 	@media (max-width: 760px) {
 		.title {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
-		}
-
-		ul {
-			display: flex;
-			gap: 6px;
-			margin-inline: calc(var(--page-edge) * -1);
-			padding: 2px var(--page-edge);
-			overflow-x: auto;
-			overscroll-behavior-x: contain;
-			scroll-padding-inline: var(--page-edge);
-			scrollbar-width: none;
-		}
-
-		ul::-webkit-scrollbar {
 			display: none;
 		}
 
-		li {
-			flex: none;
+		ul {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 2px 4px;
 		}
 
 		.channel {
 			gap: 8px;
-			min-height: 36px;
+			min-height: 44px;
 			margin: 0;
-			padding: 4px 10px;
-			background: var(--bg-elevated);
-			border: var(--edge) solid var(--border-medium);
-		}
-
-		.channel[aria-current] {
-			border-color: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
-		}
-
-		.name {
-			flex: none;
+			padding: 4px 8px;
 		}
 	}
 </style>
