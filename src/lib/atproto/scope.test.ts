@@ -477,7 +477,7 @@ describe('coversSignIn', () => {
 });
 
 describe('grantsPhotos', () => {
-	it('is yes for what signing in asks for, and what the Photos room asks for', () => {
+	it('is yes for what signing in asks for, and what the Grain room asks for', () => {
 		expect(grantsPhotos(SCOPE)).toBe(true);
 		expect(grantsPhotos(['atproto', ...PHOTO_SCOPES].join(' '))).toBe(true);
 	});

@@ -16,7 +16,7 @@
 		fit = 'cover',
 		lazy = true
 	}: {
-		/** Where it is kept: the Photos room's pool, or the rooms. */
+		/** Where it is kept: the Grain room's pool, or the rooms. */
 		space: PictureSource;
 		photo: SpacePicture;
 		/** `cover` fills the box (a cover, a grid); `contain` shows all of it (the viewer). */

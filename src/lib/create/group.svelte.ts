@@ -1,17 +1,22 @@
 /**
- * The group's shelf as the music board uses it: what is on it, where each of
- * a member's saved tapes stands with it, and the things a member does to
- * it, which are putting one of their tapes up, changing the one it was put
- * up as, and taking one of their own down.
+ * The group's shelf as the music board uses it: what is on it, which of its
+ * tapes are the member's own, and saving, which is the one way a tape gets
+ * there.
  *
- * ./group.ts decides where a tape stands and what putting it up does, and is
+ * Save writes the open tape to the shelf. The first time, a card asks
+ * (./SaveCard.svelte), since it shows the tape to the whole group under the
+ * member's name; after that Save changes the one on the shelf in place. The
+ * same card says why, when a tape cannot be saved as it stands, and offers
+ * signing in again where the sign-in falls short. A tape saved for the
+ * first time flies to its place (./Flight.svelte).
+ *
+ * ./group.ts decides where a tape stands and what saving it does, and is
  * tested. This file joins it to the board's tapes (./studio.svelte.ts) and
  * to the rooms (src/lib/data/store.svelte.ts), which write the record.
  *
- * A write shows on the shelf at once and is taken back if the member's server
- * refuses it. The rooms say why under the room's name
- * (src/lib/ui/RoomNotice.svelte), and `refusal` here says so where the tape
- * was put up (./Shelf.svelte).
+ * A write shows on the shelf at once and is taken back if the member's
+ * server refuses it. The card says so then, and the rooms say why under the
+ * room's name (src/lib/ui/RoomNotice.svelte).
  *
  * A sign-in from before the site kept tapes does not allow one to be
  * written. `short` says so before anything is tried, so that the member is
@@ -22,39 +27,42 @@
 import { account } from '#lib/atproto/account.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
 import type { ShelfTape } from '#lib/data/types.ts';
-import { SHELF_EACH, standing, type Standing } from './group.ts';
+import { cannotSave, standing, yours, type Mine, type Standing } from './group.ts';
 import { bodyOf, sameMusic } from './record.ts';
 import { studio } from './studio.svelte.ts';
 import type { Tape } from './tape.ts';
 
-/** What came of asking for something on the shelf: whether anything was written, and what to say. */
-export type Told = { done: boolean; words: string };
+/**
+ * What the save card is showing: the question before a first save, that
+ * the sign-in falls short (`refused` when a server has just said so), why
+ * the tape cannot be saved as it stands, or that the member's server would
+ * not keep it.
+ */
+export type Card =
+	| { is: 'first'; from: ShelfTape | null; voices: boolean }
+	| { is: 'short'; refused: boolean }
+	| { is: 'cannot'; words: string }
+	| { is: 'refused'; words: string };
 
-/** What is said where a tape was put up, when the member's server would not keep it. */
+/** Where on the screen something is, as a browser measures it. */
+export type Box = { x: number; y: number; w: number; h: number };
+
 const REFUSED = {
-	put: 'Your server would not keep it, so it is not on the shelf.',
+	put: 'Your server would not keep it, so it is not saved.',
 	change: 'Your server would not keep the change, so the one on the shelf is as it was.'
 };
+const UNREACHED = 'That did not reach the shelf. Try again in a moment.';
 
 class GroupShelf {
-	/** What was refused, when a tape just put up or changed was, until the next thing is asked of the shelf. */
-	#refused = $state<keyof typeof REFUSED | null>(null);
+	/** The save card, while it is up. */
+	card = $state.raw<Card | null>(null);
+	/** A tape saved for the first time, on its way from the card to the shelf. */
+	flight = $state.raw<{ id: string; tape: Tape; from: Box } | null>(null);
+	/** The tape that has just arrived on the shelf, for a moment, so the shelf can show it land. */
+	landed = $state<string | null>(null);
+	#landing = 0;
 
-	/**
-	 * What to say of a tape that was just refused, or nothing. Why is with
-	 * it: the sign-in, where that is what fell short, and otherwise whatever
-	 * the rooms say under the room's name.
-	 */
-	get refusal(): string {
-		const as = this.#refused;
-		if (!as) return '';
-		const why = this.short
-			? 'Your sign-in does not allow it yet.'
-			: 'Why is said under the room’s name.';
-		return `${REFUSED[as]} ${why}`;
-	}
-
-	/** The tapes on the shelf, the one put up last first. Empty until the rooms have been read. */
+	/** The tapes on the shelf, the one saved last first. Empty until the rooms have been read. */
 	get tapes(): ShelfTape[] {
 		return store.db.tapes;
 	}
@@ -73,7 +81,7 @@ class GroupShelf {
 
 	/**
 	 * The tape on the shelf that is on the board: the one the open tape was
-	 * put up as, or the one it was taken from, until something on it changes.
+	 * saved as, or the one it was taken from, until something on it changes.
 	 */
 	get here(): string | null {
 		const { shelved, source } = studio.tape;
@@ -83,70 +91,135 @@ class GroupShelf {
 		return from && sameMusic(studio.tape, from.tape) ? from.id : null;
 	}
 
-	/** Where one of the member's saved tapes stands with the shelf. Null when nobody is signed in as a member. */
+	/** Where a tape stands with the shelf. Null when nobody is signed in as a member. */
 	standing(tape: Tape): Standing | null {
 		const me = store.me;
 		return me ? standing(tape, this.tapes, me.id) : null;
 	}
 
-	/**
-	 * Put one of the member's saved tapes on the shelf, or change the one it
-	 * was put up as. What came of it is said on the deck too.
-	 */
-	put(tape: Tape): Told {
-		this.#refused = null;
-		const told = this.#put(tape);
-		studio.say(told.words);
-		return told;
+	/** Whether the open tape is on the shelf as it is here: the Save cap says so. */
+	get saved(): boolean {
+		if (studio.visiting) return false;
+		const stand = this.standing(studio.tape);
+		return stand?.is === 'up' && stand.same;
 	}
 
-	/** Stop saying that something was refused: the member has gone on to something else. */
-	heard() {
-		this.#refused = null;
+	/**
+	 * The member's own tapes: the ones this browser holds, the open one
+	 * among them as it is this moment, and the ones they saved from somewhere
+	 * else.
+	 */
+	get mine(): Mine[] {
+		const open = studio.visiting ? [] : [studio.tape];
+		const rest = studio.shelf.tapes.filter((tape) => tape.id !== studio.tape.id);
+		return yours([...open, ...rest], this.tapes, store.me?.id ?? null);
+	}
+
+	/**
+	 * Save the open tape: change the one on the shelf where it is there, and
+	 * otherwise ask, once, before it goes up. What stands in the way is said
+	 * on the card, which someone on a phone can see wherever on the board
+	 * they are.
+	 */
+	save() {
+		if (!studio.ready) return;
+		const tape = studio.tape;
+		const stand = this.standing(tape);
+		if (!stand) {
+			this.card = {
+				is: 'cannot',
+				words:
+					'Saving puts a tape on the group’s shelf. Sign in as a member of the group to save one.'
+			};
+			return;
+		}
+		const why = cannotSave(stand);
+		if (why) {
+			this.card = { is: 'cannot', words: why };
+		} else if (stand.is === 'up' && stand.same) {
+			studio.say('Saved. It is on the group’s shelf.');
+		} else if (this.short) {
+			// A tape from a link is held on to, so that it is still here after signing in again.
+			studio.hold();
+			this.card = { is: 'short', refused: false };
+		} else if (stand.is === 'up') {
+			if (!store.changeTape(stand.id, bodyOf(tape))) {
+				this.card = { is: 'refused', words: UNREACHED };
+				return;
+			}
+			store.ifRefused(stand.id, () => this.#back('change'));
+			studio.say('Saved.');
+		} else if (stand.is === 'off') {
+			this.card = {
+				is: 'first',
+				from: stand.from,
+				voices: tape.tracks.some((track) => track.kind === 'voice')
+			};
+		}
+	}
+
+	/**
+	 * The answer to the card's question: put the open tape on the shelf.
+	 * `from` is where the card drew it, which is where it flies from.
+	 */
+	confirm(from: Box | null = null) {
+		this.card = null;
+		const stand = this.standing(studio.tape);
+		// Something changed under the card: ask again from the start.
+		if (stand?.is !== 'off' || this.short) return this.save();
+		studio.hold();
+		const tape = studio.tape;
+		// It says what it was made from, whether or not that tape is on the shelf now.
+		const id = store.putTape(bodyOf(tape), tape.source ?? null);
+		if (!id) {
+			this.card = { is: 'refused', words: UNREACHED };
+			return;
+		}
+		store.ifRefused(id, () => this.#back('put'));
+		studio.shelvedAs(tape.id, id);
+		studio.say('Saved to the group’s shelf.');
+		if (from) this.flight = { id, tape, from };
+		else this.land(id);
+	}
+
+	/** Put the card away. */
+	dismiss() {
+		this.card = null;
+	}
+
+	/** The tape has reached the shelf: show it land, for a moment. */
+	land(id: string) {
+		this.flight = null;
+		this.landed = id;
+		clearTimeout(this.#landing);
+		this.#landing = window.setTimeout(() => {
+			if (this.landed === id) this.landed = null;
+		}, 2400);
 	}
 
 	#back(as: keyof typeof REFUSED) {
-		this.#refused = as;
-		studio.say(REFUSED[as]);
+		this.flight = null;
+		this.landed = null;
+		this.card = this.short
+			? { is: 'short', refused: true }
+			: { is: 'refused', words: `${REFUSED[as]} Why is said under the room’s name.` };
 	}
 
-	#put(tape: Tape): Told {
-		const no = (words: string): Told => ({ done: false, words });
-		const stand = this.standing(tape);
-		if (!stand) return no('The shelf is the group’s. Sign in as a member to put a tape on it.');
-		if (this.short) {
-			return no('Your sign-in does not allow tapes on the shelf yet. Sign in again to grant it.');
-		}
-		switch (stand.is) {
-			case 'bare':
-				return no('There is nothing on this tape to put up yet. Add a module first.');
-			case 'full':
-				return no(`You have ${SHELF_EACH} tapes up, which is all the shelf holds of one person’s.`);
-			case 'unchanged':
-				return no('This is the same as the tape it was made from. Change something on it first.');
-		}
-		const body = bodyOf(tape);
-		if (stand.is === 'up') {
-			if (stand.same) return no('It is on the shelf as it is here.');
-			if (!store.changeTape(stand.id, body)) {
-				return no('That did not reach the shelf. Try again in a moment.');
-			}
-			store.ifRefused(stand.id, () => this.#back('change'));
-			return { done: true, words: 'The one on the shelf is changed.' };
-		}
-		// It says what it was made from, whether or not that tape is on the shelf now.
-		const id = store.putTape(body, tape.source ?? null);
-		if (!id) return no('That did not reach the shelf. Try again in a moment.');
-		store.ifRefused(id, () => this.#back('put'));
-		studio.shelvedAs(tape.id, id);
-		return { done: true, words: 'It is on the group’s shelf.' };
+	/**
+	 * Delete one of the member's own tapes: off the shelf where it is saved,
+	 * and out of this browser where it is held. There is no keeping one and
+	 * not the other, since a tape that is saved is the one on the shelf.
+	 */
+	remove(one: Pick<Mine, 'tape' | 'entry' | 'local'>) {
+		if (one.entry) this.takeDown(one.entry.id);
+		else if (one.local) studio.removeTape(one.tape.id);
 	}
 
-	/** Take one of the member's own tapes down. Their browser keeps its copy, if it has one. */
+	/** Delete one of the member's own tapes from the shelf, and this browser's copy of it with it. */
 	takeDown(id: string) {
-		this.#refused = null;
 		store.removeTape(id);
-		studio.say('It is off the group’s shelf.');
+		const here = [studio.tape, ...studio.shelf.tapes].filter((tape) => tape.shelved === id);
+		for (const tape of new Set(here.map((tape) => tape.id))) studio.removeTape(tape);
 	}
 }
 

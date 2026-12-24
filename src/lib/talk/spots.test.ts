@@ -183,7 +183,7 @@ describe('spotOf', () => {
 		});
 		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
 		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
-		expect(spot('/photos?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
+		expect(spot('/grain?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
 		expect(spot('/create/music?tape=zAbC-_9')).toMatchObject({
 			room: { id: 'whiteboard' },
 			sub: { id: 'music' },
@@ -207,6 +207,12 @@ describe('spotOf', () => {
 		expect(spot('/forge')?.path).toBe('/tangled');
 		expect(spot('/tangled?issues')?.path).toBe('/tangled?issues');
 		expect(spot('/forgery')).toBeNull();
+		expect(spot('/photos?album=did:plc:ada/3lalb')).toMatchObject({
+			room: { id: 'photos' },
+			what: { kind: 'album' },
+			path: '/grain?album=did:plc:ada/3lalb'
+		});
+		expect(spot('/photos')?.path).toBe('/grain');
 	});
 
 	it('keeps the path, the query and the hash, to go to in the tab', () => {

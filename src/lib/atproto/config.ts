@@ -484,7 +484,7 @@ export const FILE_SCOPES: string[] = [
 ];
 
 /**
- * The Photos room: reading the group's pool of photos (GRAIN), putting
+ * The Grain room: reading the group's pool of photos (GRAIN), putting
  * albums, favourites and comments in it, and uploading pictures. Signing in
  * asks for both, so this is for a sign-in from before GROUP_SPACES, which is
  * asked the first time its member opens the room.

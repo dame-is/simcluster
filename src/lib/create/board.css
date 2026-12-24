@@ -17,14 +17,18 @@
 
 /*
  * What the parts are drawn from. The transport is on the phone's dock, which
- * is outside the board, so it carries these too (.cr-tools).
+ * is outside the board, so it carries these too (.cr-tools), and so do the
+ * board's dialogs and the tape that flies to the shelf, which draw cassettes
+ * (.cr-dialog, .cr-flight).
  *
  * The ink is Music's own: the palette's second ink for drawings, which its
  * heading wears too (its `ink` in SUBROOMS, src/lib/rooms.ts). If that
  * changes, these four lines change with it.
  */
 .cr-board,
-.cr-tools {
+.cr-tools,
+.cr-dialog,
+.cr-flight {
 	--ink: var(--data-2);
 	--on-ink: var(--on-data-2);
 	--plate: color-mix(in srgb, var(--data-2) 6%, var(--bg-elevated));
@@ -220,7 +224,34 @@
 	rotate: var(--turn, 35deg);
 }
 
-/* ── A dialog of the board's: the shelf, and the ways to send a tape ── */
+/* One at each corner of a deck's plate, each turned its own way. */
+.cr-screw.tl {
+	top: 5px;
+	left: 5px;
+}
+
+.cr-screw.tr {
+	--turn: -20deg;
+
+	top: 5px;
+	right: 5px;
+}
+
+.cr-screw.bl {
+	--turn: 80deg;
+
+	bottom: 5px;
+	left: 5px;
+}
+
+.cr-screw.br {
+	--turn: 10deg;
+
+	right: 5px;
+	bottom: 5px;
+}
+
+/* ── A dialog of the board's: a member's tapes, the save card, and the ways to share a tape ── */
 
 .card.cr-dialog {
 	width: min(560px, calc(100vw - 32px));

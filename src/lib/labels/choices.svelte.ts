@@ -1,6 +1,6 @@
 /**
  * What the person signed in has chosen on Bluesky about adult content and
- * other pictures with a warning, for labels.ts to apply in the Feed, Photos
+ * other pictures with a warning, for labels.ts to apply in the Feed, Grain
  * and redth.at.
  *
  * The choices are private, so they are read as the person, through their own

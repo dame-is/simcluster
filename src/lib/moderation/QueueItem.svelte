@@ -35,7 +35,7 @@
 	 * that says how it stands in the queue, and what a moderator can do about
 	 * it. The strip unfolds what has been done before, with the reasons
 	 * members gave, and a box for a note to the other moderators. What is on
-	 * redth.at, in Photos or on the Rainshare board is in a space of its own,
+	 * redth.at, on Grain or on the Rainshare board is in a space of its own,
 	 * which is opened here to read it, as going into its room would.
 	 *
 	 * `bones` is one such card while the queue is read.

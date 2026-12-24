@@ -9,7 +9,7 @@ import { labelRecord } from './labels.ts';
 
 /**
  * The group's labels in a space that opens in a room of its own, against a
- * pretend copy of the space: hiding something there, as Photos and the
+ * pretend copy of the space: hiding something there, as Grain and the
  * Rainshare board show it.
  */
 

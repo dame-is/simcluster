@@ -1,28 +1,38 @@
 <!--
-  One tape on the group's shelf in Create's Music, drawn as a cassette: a
-  label with its name, a window with what each of its modules plays (each
-  strip in the ink that module wears), and a line on how long and how fast
-  it is. The whole of it is a key: pressing it opens the tape on the board.
+  A tape in Create's Music, drawn as a cassette: a label with its name, a
+  window with what each of its modules plays (each strip in the ink that
+  module wears), and a line on how long and how fast it is.
 
-  The one that is on the board is marked, and while the board plays, its
+  With `onopen` the whole of it is a key: pressing it opens the tape on the
+  board. Without, it is a picture of the tape, as on the card that asks
+  before a first save (./SaveCard.svelte) and on the one that flies to the
+  shelf (./Flight.svelte).
+
+  The one that is on the board is marked, and while the tape plays, its
   reels turn and a line crosses its window where the tape is (--through,
-  which ./Studio.svelte writes on the board). For someone who asks for less
-  motion the reels stand still.
+  which ./Music.svelte writes above both of Music's pages). For someone who
+  asks for less motion the reels stand still.
 
-  ./GroupShelf.svelte lays these out, and says under each who put it up.
+  ./Gallery.svelte lays these out with who saved each under it, and
+  ./Shelf.svelte lays out a member's own.
 -->
 <script lang="ts">
-	import type { ShelfTape } from '#lib/data/types.ts';
 	import Lane from './Lane.svelte';
-	import { clockText, loopSeconds, NOTE_NAMES, SCALES } from './tape.ts';
+	import { clockText, loopSeconds, NOTE_NAMES, SCALES, type Tape } from './tape.ts';
 
 	let {
-		entry,
+		tape,
+		label = tape.name,
 		here = false,
 		onopen
-	}: { entry: ShelfTape; here?: boolean; onopen: () => void } = $props();
+	}: {
+		tape: Tape;
+		/** What a screen reader calls the key: the tape's name, and whose it is where that matters. */
+		label?: string;
+		here?: boolean;
+		onopen?: () => void;
+	} = $props();
 
-	const tape = $derived(entry.tape);
 	const facts = $derived(
 		[
 			clockText(loopSeconds(tape)),
@@ -32,14 +42,7 @@
 	);
 </script>
 
-<button
-	class="cassette"
-	type="button"
-	data-here={here || undefined}
-	aria-label="{tape.name}, by {entry.by.name}: open it on the board"
-	aria-current={here ? 'true' : undefined}
-	onclick={onopen}
->
+{#snippet face()}
 	<span class="label"><strong>{tape.name}</strong></span>
 	<span class="window" aria-hidden="true">
 		<i class="hub"></i>
@@ -51,7 +54,22 @@
 		<i class="hub"></i>
 	</span>
 	<span class="mono facts">{here ? 'On the board' : facts}</span>
-</button>
+{/snippet}
+
+{#if onopen}
+	<button
+		class="cassette"
+		type="button"
+		data-here={here || undefined}
+		aria-label="{label}: open it on the board"
+		aria-current={here ? 'true' : undefined}
+		onclick={onopen}
+	>
+		{@render face()}
+	</button>
+{:else}
+	<span class="cassette" data-still aria-hidden="true">{@render face()}</span>
+{/if}
 
 <style>
 	.cassette {
@@ -64,7 +82,6 @@
 		font: inherit;
 		color: var(--text-primary);
 		text-align: left;
-		cursor: pointer;
 		user-select: none;
 		background: var(--cap);
 		border: var(--edge) solid var(--cap-edge);
@@ -78,13 +95,17 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 
+	button.cassette {
+		cursor: pointer;
+	}
+
 	@media (hover: hover) {
-		.cassette:hover {
+		button.cassette:hover {
 			background: color-mix(in srgb, var(--ink) 9%, var(--cap));
 		}
 	}
 
-	.cassette:active {
+	button.cassette:active {
 		box-shadow: 0 0 0 var(--cap-edge);
 		translate: 0 var(--lift);
 	}
@@ -126,8 +147,8 @@
 
 	.hub {
 		display: block;
-		width: 20px;
-		height: 20px;
+		width: var(--hub, 20px);
+		height: var(--hub, 20px);
 		background:
 			radial-gradient(circle, var(--well) 0 3px, transparent 3.5px),
 			conic-gradient(
@@ -157,7 +178,7 @@
 		display: grid;
 		grid-auto-rows: minmax(0, 1fr);
 		gap: 1px;
-		height: 48px;
+		height: var(--lanes, 48px);
 		min-width: 0;
 	}
 

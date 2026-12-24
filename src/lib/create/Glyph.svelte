@@ -14,7 +14,14 @@
 		dice: 'M3.5 3.5h9v9h-9zM6 6h.01M10 6h.01M8 8h.01M6 10h.01M10 10h.01',
 		clear: 'M3.5 12.5h9M5 10l5.5-5.5 2 2L7 12H5z',
 		shelf: 'M3 3.5h3v9H3zM6.5 3.5h3v9h-3zM10.4 4.6l2.6-.7 2 8-2.6.7z',
-		send: 'M6.5 9.5 12.5 3.5M12.5 3.5H8.5M12.5 3.5v4M11 9.5v3h-7.5v-7.5h3',
+		// A glass to look through, for finding a tape on the shelf.
+		find: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2',
+		// A cassette: its two hubs, and the opening the tape shows through.
+		tape: 'M2.5 4h11v8h-11zM5.8 7.5h.01M10.2 7.5h.01M5 12l1-2.2h4l1 2.2',
+		// Out of a box and up, which is what sharing is drawn as on a phone.
+		share: 'M8 9.5v-7M5.2 5.2 8 2.5l2.8 2.7M4 8v5h8V8',
+		link: 'M6.9 9.1a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.7.7M9.1 6.9a2.4 2.4 0 0 0-3.4 0l-2 2a2.4 2.4 0 0 0 3.4 3.4l.7-.7',
+		download: 'M8 2.5v7M5.2 6.8 8 9.5l2.8-2.7M3.5 12.5h9',
 		click: 'M6 13.5h4L8.6 2.5H7.4zM8 9.5l3.5-5',
 		copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
 		// A disk, which is what saving has been drawn as for longer than there have been tapes on a site.

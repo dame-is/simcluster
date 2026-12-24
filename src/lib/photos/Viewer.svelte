@@ -48,7 +48,7 @@
 		label = 'Photo',
 		from
 	}: {
-		/** Where the pictures are kept: the Photos room's pool, or the rooms. */
+		/** Where the pictures are kept: the Grain room's pool, or the rooms. */
 		space: PictureSource;
 		photos: readonly Shown[];
 		/** The picture looked at, or null when the viewer is put away. */

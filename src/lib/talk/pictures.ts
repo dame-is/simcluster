@@ -4,7 +4,7 @@
  * log (./LinePictures.svelte), and which of the files someone chose a line
  * still has room for (./PictureTray.svelte). Pure, so it can be tested.
  *
- * Several pictures are drawn as a pile, the way the Photos room draws an
+ * Several pictures are drawn as a pile, the way the Grain room draws an
  * album in its list (src/lib/photos/stack.ts).
  */
 

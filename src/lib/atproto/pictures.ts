@@ -1,6 +1,6 @@
 /**
  * Which types of picture from a member's repo are shown, in the rooms that
- * fetch them through a space (redth.at, Photos and the chat), and what is
+ * fetch them through a space (redth.at, Grain and the chat), and what is
  * known of one before it is fetched.
  */
 
