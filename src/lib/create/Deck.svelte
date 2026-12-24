@@ -7,21 +7,25 @@
   its swing, and where notes played by hand land.
 
   The bar under the deck is the transport (play, record, the click, undo and
-  Save) with the tempo and the ways to the member's tapes and to sharing. In
-  a wide window it stays under the room's name as the rack scrolls, so the
-  tape can be started and stopped from any module. On a phone the transport
-  is on the dock at the foot of the screen (src/lib/ui/DockTools.svelte),
-  under the thumb whichever module is open.
+  Save) with the tempo and the ways to the group's shelf, to the member's
+  own tapes and to sharing. In a wide window it stays under the room's name
+  as the rack scrolls, so the tape can be started and stopped from any
+  module. On a phone the transport is on the dock at the foot of the screen
+  (src/lib/ui/DockTools.svelte), under the thumb whichever module is open.
 
   Save puts the tape on the group's shelf (./group.svelte.ts), and its cap
   says Saved while the one on the shelf is as the tape is here. There is no
   other saving: the browser holds on to an unsaved tape so that it is not
-  lost (./studio.svelte.ts), and says nothing of it.
+  lost (./studio.svelte.ts), and says nothing of it. The shelf is Music's
+  front page (./Gallery.svelte), and the Shelf key goes there. It is where a
+  tape saved for the first time flies to (./Flight.svelte), and it dips as
+  the tape arrives.
 
   ./Studio.svelte draws this above the rack and owns the two sheets its caps
   ask for.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { fold } from '#lib/ui/motion.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -31,6 +35,7 @@
 	import { groupShelf } from './group.svelte.ts';
 	import Knob from './Knob.svelte';
 	import Meter from './Meter.svelte';
+	import Reel from './Reel.svelte';
 	import { SNAPS, type Snap } from './shelf.ts';
 	import { studio } from './studio.svelte.ts';
 	import {
@@ -152,18 +157,8 @@
 	<i class="cr-screw bl"></i><i class="cr-screw br"></i>
 
 	<div class="window">
-		{#each ['from', 'to'] as side (side)}
-			<span class="reel" data-side={side} aria-hidden="true">
-				<i class="wound"></i>
-				<svg viewBox="0 0 40 40">
-					<circle class="rim" cx="20" cy="20" r="17" />
-					<circle class="hole" cx="20" cy="9" r="3.4" />
-					<circle class="hole" cx="29.5" cy="25.5" r="3.4" />
-					<circle class="hole" cx="10.5" cy="25.5" r="3.4" />
-					<circle class="hub" cx="20" cy="20" r="3" />
-				</svg>
-			</span>
-		{/each}
+		<Reel side="from" turning={studio.playing} />
+		<Reel side="to" turning={studio.playing} />
 		<div class="lcd">
 			<input
 				class="title"
@@ -287,8 +282,23 @@
 	</span>
 	<span class="out"><Meter steps={10} /></span>
 	<span class="gap"></span>
-	<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onshelf}>
-		<Glyph name="shelf" /> Tapes
+	<a
+		class="cr-cap door"
+		href={resolve('/create/music')}
+		title="The group’s shelf: every tape a member has saved"
+		data-shelf-door
+		data-landed={groupShelf.landed ? '' : undefined}
+	>
+		<Glyph name="shelf" /> Shelf
+	</a>
+	<button
+		class="cr-cap"
+		type="button"
+		aria-haspopup="dialog"
+		title="Your own tapes"
+		onclick={onshelf}
+	>
+		<Glyph name="tape" /> Tapes
 	</button>
 	<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onshare}>
 		<Glyph name="share" /> Share
@@ -308,32 +318,6 @@
 		border-radius: var(--radius-card);
 	}
 
-	.cr-screw.tl {
-		top: 5px;
-		left: 5px;
-	}
-
-	.cr-screw.tr {
-		--turn: -20deg;
-
-		top: 5px;
-		right: 5px;
-	}
-
-	.cr-screw.bl {
-		--turn: 80deg;
-
-		bottom: 5px;
-		left: 5px;
-	}
-
-	.cr-screw.br {
-		--turn: 10deg;
-
-		right: 5px;
-		bottom: 5px;
-	}
-
 	/* ── The window: two reels, and the display between them ── */
 
 	.window {
@@ -347,62 +331,10 @@
 		border-radius: var(--radius-control);
 	}
 
-	.reel {
-		position: relative;
-		display: grid;
-		place-items: center;
-		width: 64px;
-		height: 64px;
-	}
-
-	.reel[data-side='to'] {
+	/* The reels (./Reel.svelte) stand either side of the display. */
+	.window :global(.cr-reel[data-side='to']) {
 		grid-column: 3;
 		grid-row: 1;
-	}
-
-	/* The tape wound on a reel: a disc that shrinks on one side and grows on the other as the loop goes by. */
-	.wound {
-		position: absolute;
-		inset: 0;
-		background: color-mix(in srgb, var(--ink) 38%, var(--well));
-		border-radius: 50%;
-		scale: calc(0.74 + (1 - var(--through, 0)) * 0.26);
-	}
-
-	.reel[data-side='to'] .wound {
-		scale: calc(0.74 + var(--through, 0) * 0.26);
-	}
-
-	.reel svg {
-		position: relative;
-		width: 62%;
-		height: 62%;
-	}
-
-	.rim {
-		fill: var(--cap);
-		stroke: var(--cap-edge);
-		stroke-width: 1.5;
-	}
-
-	.hole {
-		fill: var(--well);
-		stroke: var(--cap-edge);
-		stroke-width: 1;
-	}
-
-	.hub {
-		fill: var(--ink);
-	}
-
-	.deck[data-playing] .reel svg {
-		animation: turn var(--turn) linear infinite;
-	}
-
-	@keyframes turn {
-		to {
-			rotate: 360deg;
-		}
 	}
 
 	.lcd {
@@ -576,6 +508,34 @@
 		display: grid;
 	}
 
+	/* The way to the group's shelf, which is a link drawn as a cap. */
+	.door {
+		text-decoration: none;
+	}
+
+	/* A tape saved for the first time has just flown into it: it dips, and wears the ink for a moment. */
+	.door[data-landed] {
+		color: var(--on-ink);
+		background: var(--ink);
+		border-color: color-mix(in srgb, var(--ink) 70%, var(--text-primary));
+		animation: took 520ms var(--ease-soft);
+	}
+
+	@keyframes took {
+		from {
+			translate: 0 var(--lift);
+			scale: 1.12;
+		}
+
+		55% {
+			scale: 0.96;
+		}
+
+		to {
+			scale: 1;
+		}
+	}
+
 	.gap {
 		flex: 1;
 	}
@@ -663,13 +623,10 @@
 
 	@container (max-width: 520px) {
 		.window {
+			--reel: 44px;
+
 			gap: 8px;
 			padding: 8px 10px;
-		}
-
-		.reel {
-			width: 44px;
-			height: 44px;
 		}
 
 		.title {
@@ -682,8 +639,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		/* The reels stand still: the counter and the lit step say where the tape is. */
-		.deck[data-playing] .reel svg,
+		/* The count and the recording light hold still, and the Shelf key does not dip. */
+		.door[data-landed],
 		.count,
 		.rec[aria-pressed='true'] :global(svg) {
 			animation: none;

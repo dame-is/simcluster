@@ -224,6 +224,33 @@
 	rotate: var(--turn, 35deg);
 }
 
+/* One at each corner of a deck's plate, each turned its own way. */
+.cr-screw.tl {
+	top: 5px;
+	left: 5px;
+}
+
+.cr-screw.tr {
+	--turn: -20deg;
+
+	top: 5px;
+	right: 5px;
+}
+
+.cr-screw.bl {
+	--turn: 80deg;
+
+	bottom: 5px;
+	left: 5px;
+}
+
+.cr-screw.br {
+	--turn: 10deg;
+
+	right: 5px;
+	bottom: 5px;
+}
+
 /* ── A dialog of the board's: a member's tapes, the save card, and the ways to share a tape ── */
 
 .card.cr-dialog {

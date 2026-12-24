@@ -70,9 +70,10 @@ src/
     data/               the store, presence and statuses, text helpers, the icebreaker rotation, poll tallies
     arcade/             scoring for each game, the scoreboards and the standings, games made elsewhere, and what Typing speed gives to type
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
-    create/             the Create room: its front, and the music board in it (the tape, its link, the
-                        sound engine, the deck, the modules and their instruments, and the group's
-                        shelf of tapes). The Whiteboard, Create's other page, is in board/
+    create/             the Create room: its front, and Music in it (the group's shelf of tapes as
+                        a gallery, which Music opens on, and the board a level down: the tape, its
+                        link, the sound engine, the deck, the modules and their instruments). The
+                        Whiteboard, Create's other page, is in board/
                         (docs/create.md)
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to

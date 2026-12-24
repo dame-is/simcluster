@@ -16,7 +16,7 @@
  * anywhere else, which checks every part of it.
  *
  * Pure, so it can be tested without a browser. src/lib/atproto/records.ts
- * reads and writes the record, and ./GroupShelf.svelte shows the shelf.
+ * reads and writes the record, and ./Gallery.svelte shows the shelf.
  */
 
 import { KNOBS, tapeFrom, type Note, type Point, type Tape, type Track } from './tape.ts';

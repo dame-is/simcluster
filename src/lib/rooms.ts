@@ -353,10 +353,12 @@ export const SUBROOMS: Subroom[] = [
 		name: 'Music',
 		path: '/create/music',
 		blurb:
-			'A board for making music: drums, a synth, a theremin, strings and your voice, on a tape that goes round.',
+			'The group’s shelf of tapes, and a board for making one: drums, a synth, a theremin and your voice.',
 		ink: 2,
-		front: 'The board',
-		inside: []
+		// Its front is the group's shelf of tapes. The board is a level down, and so is a tape an
+		// address brings with it, which is put on the board (src/lib/create/pages.ts).
+		front: 'The shelf',
+		inside: ['board', 'tape', 'shelf']
 	}
 ];
 
