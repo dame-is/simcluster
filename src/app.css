@@ -159,8 +159,13 @@
 	--ease-move: cubic-bezier(0.3, 0.1, 0.1, 1);
 }
 
-/* The little player, while it is out, takes the foot of every page. */
-:root:has(.mini-player) {
+/*
+ * The little player, while it is out, takes the foot of every page. The
+ * player says so on the root itself, as the dock and a room's bar do below
+ * and in RoomShell: src/lib/ui/root.ts has the names, and why no rule here
+ * asks whether the root has something in it.
+ */
+:root[data-player] {
 	--player-space: 88px;
 }
 
@@ -191,7 +196,7 @@
 	 * while the dock is folded into the mark: then the strip comes out over the
 	 * page for a moment, and the page stays put.
 	 */
-	:root:has(.dock:not([data-fold]) > .dock-strip) {
+	:root[data-dock-tools]:not([data-dock-fold]) {
 		--dock-tools: var(--dock-strip);
 	}
 
@@ -199,27 +204,27 @@
 	 * Out of the mark, the dock is taller than the page left room for: what
 	 * stands above it rises.
 	 */
-	:root:has(.dock[data-fold='out'] > .dock-strip) {
+	:root[data-dock-tools][data-dock-fold='out'] {
 		--dock-drop: calc(-1 * var(--dock-strip));
 	}
 
 	/* Folded, what stood above the dock comes down onto the mark's row, clear of its corner. */
-	:root:has(.dock[data-fold='folded']) {
+	:root[data-dock-fold='folded'] {
 		--dock-drop: calc(var(--dock-h) + var(--dock-gap));
 		--dock-folded: 1;
 		--dock-move: var(--motion-panel) var(--ease-move) var(--motion-panel);
 		--dock-step: var(--motion-panel) var(--ease-move);
 	}
 
-	:root:has(.dock[data-fold='folded'][data-side='left']) {
+	:root[data-dock-fold='folded'][data-dock-side='left'] {
 		--dock-aside-left: calc(var(--dock-h) + var(--dock-gap));
 	}
 
-	:root:has(.dock[data-fold='folded'][data-side='right']) {
+	:root[data-dock-fold='folded'][data-dock-side='right'] {
 		--dock-aside-right: calc(var(--dock-h) + var(--dock-gap));
 	}
 
-	:root:has(.mini-player) {
+	:root[data-player] {
 		--player-space: 96px;
 	}
 }

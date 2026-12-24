@@ -13,6 +13,7 @@
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
+	import { present, SAYS } from './root.ts';
 	import { display } from './screen.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
 	import StillLoading from './StillLoading.svelte';
@@ -158,7 +159,7 @@
 >
 	<div class="paper">
 		<div class="sheet">
-			<header class="bar" data-moved={moved ? '' : undefined}>
+			<header class="bar" data-moved={moved ? '' : undefined} {@attach () => present(SAYS.bar)}>
 				<div class="name" data-up={up && upByName ? '' : undefined}>
 					{#if up}
 						<!-- With the name, the whole of it is the link (its ::after is stretched over it). -->
@@ -327,8 +328,11 @@
 		opacity: 1;
 	}
 
-	/* A link to a place on the page, or a field brought into view, stops clear of the name. */
-	:global(html):has(.paper > .sheet > .bar) {
+	/*
+	 * A link to a place on the page, or a field brought into view, stops clear
+	 * of the name. The bar says it is there on the root (src/lib/ui/root.ts).
+	 */
+	:global(html[data-room-bar]) {
 		scroll-padding-top: calc(var(--room-top) + 16px);
 	}
 

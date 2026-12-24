@@ -42,6 +42,7 @@
 	import { fold } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
 	import Roll from './Roll.svelte';
+	import { present, SAYS, tell } from './root.ts';
 	import Wip from './Wip.svelte';
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
@@ -388,6 +389,20 @@
 	 */
 	const folding = $derived(display.phone && dockFold.mode === 'folded');
 	const folded = $derived(folding && !dockFold.out);
+	/** How the dock is folded and into which corner, as the dock and the root both say it. */
+	const foldNow = $derived(folding ? (folded ? 'folded' : 'out') : undefined);
+	const sideNow = $derived(folding ? dockFold.side : undefined);
+
+	/*
+	 * What stands over the foot of the page moves with the fold, by rules on
+	 * the root in src/app.css. The root is told before the dock is redrawn, so
+	 * nothing that looks at the page afterwards sees one without the other.
+	 * src/lib/ui/root.ts has why the rules do not look for the dock themselves.
+	 */
+	$effect.pre(() => {
+		tell(SAYS.fold, foldNow);
+		tell(SAYS.side, sideNow);
+	});
 	let dockBox = $state<HTMLElement>();
 	let markAlone = $state<HTMLElement>();
 
@@ -511,8 +526,8 @@
 <div
 	class="dock"
 	id="site-dock"
-	data-fold={folding ? (folded ? 'folded' : 'out') : undefined}
-	data-side={folding ? dockFold.side : undefined}
+	data-fold={foldNow}
+	data-side={sideNow}
 	inert={folded}
 	bind:this={dockBox}
 >
@@ -523,6 +538,7 @@
 			aria-label={dock.label}
 			data-room={place.room ? '' : undefined}
 			style:--room={place.room?.color}
+			{@attach () => present(SAYS.tools)}
 		>
 			{@render dock.tools()}
 		</div>

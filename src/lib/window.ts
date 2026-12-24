@@ -22,9 +22,10 @@ const blank = (part: string) => part.replace(/[^\n]/g, ' ');
  * The CSS in a stylesheet, or in a component's style blocks, with everything
  * else and the comments blanked out, so that a line is still where it was.
  * Which of the two the text is has to be said: a stylesheet's comments can
- * name a `<style>`, as src/app.css's do.
+ * name a `<style>`, as src/app.css's do. src/lib/ui/root.ts reads the CSS
+ * through it as well.
  */
-function cssOf(text: string, component: boolean): string {
+export function cssOf(text: string, component: boolean): string {
 	let css = text;
 	if (component) {
 		css = '';

@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { BOARD_QUERY } from '#lib/create/pages.ts';
+	import { present, SAYS } from '#lib/ui/root.ts';
 	import Art from './Art.svelte';
 	import { player } from './player.svelte.ts';
 	import { clockTime } from './time.ts';
@@ -13,7 +14,8 @@
 	 * handed over by the music board in the Create room, whose cover goes back
 	 * to the board, a level down from Music's front (src/lib/create/pages.ts).
 	 * On a phone it sits just above the dock. Pages leave room for it through
-	 * --player-space.
+	 * --player-space, which src/app.css sets while the player says on the root
+	 * that it is out (src/lib/ui/root.ts).
 	 */
 
 	const track = $derived(player.track);
@@ -27,6 +29,7 @@
 	<section
 		class="mini-player"
 		aria-label="Player"
+		{@attach () => present(SAYS.player)}
 		transition:fly={{
 			y: prefersReducedMotion.current ? 0 : 24,
 			duration: prefersReducedMotion.current ? 0 : 240
