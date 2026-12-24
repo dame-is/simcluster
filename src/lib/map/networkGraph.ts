@@ -12,8 +12,9 @@
  *
  * The graph's file (`parseGraph`), built by scripts/build-graph-sample.mjs,
  * comes with its places and communities already worked out. Finer communities
- * are found in the browser (networkCommunities.ts), and how often each
- * community blocks each is a layer of its own (networkBlocks.ts).
+ * are found from it (networkCommunities.ts), as the site is built where they
+ * can be (found.ts) and in the browser otherwise, and how often each community
+ * blocks each is a layer of its own (networkBlocks.ts).
  */
 
 import { contours, forceCollide, forceSimulation, forceX, forceY } from 'd3';

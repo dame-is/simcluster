@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { findAll, type Found } from './src/lib/map/found.ts';
 
 /**
  * The address the site is served from, decided when it is built. Signing in
@@ -94,8 +96,24 @@ function usage(): boolean {
 	return process.env.VERCEL_ENV === 'production';
 }
 
+/**
+ * The finer communities of the Map's graph (static/graph/simcluster.json),
+ * found here with the Map's own code so that no visit has to find them
+ * (src/lib/map/found.ts). A page holding any other graph finds its own, so a
+ * file that cannot be read here costs the visit its head start and nothing
+ * else.
+ */
+function levels(): Found[] {
+	try {
+		return findAll(JSON.parse(readFileSync('static/graph/simcluster.json', 'utf8')));
+	} catch {
+		return [];
+	}
+}
+
 export default defineConfig({
 	define: {
+		__LEVELS__: JSON.stringify(levels()),
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
 		__SUPABASE__: JSON.stringify(supabase()),
 		__PUSH_KEY__: JSON.stringify(pushKey()),
