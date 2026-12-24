@@ -1,12 +1,14 @@
 <!--
   The row at the foot of the rack on the music board in the Create room: a cap for
-  each kind of module, which puts one on the board, unfolded and ready to
-  play. The board holds eight, and the row says so when it is full.
+  each module the board offers (`OFFERED` in ./tape.ts), which puts one on
+  the board, unfolded and ready to play. A voice is not offered, since its
+  take is not saved with the tape. The board holds eight, and the row says so
+  when it is full.
 -->
 <script lang="ts">
 	import Glyph from './Glyph.svelte';
 	import { studio } from './studio.svelte.ts';
-	import { LIMITS, MODULES } from './tape.ts';
+	import { LIMITS, OFFERED } from './tape.ts';
 </script>
 
 <section class="add" aria-labelledby="cr-add">
@@ -17,7 +19,7 @@
 		</p>
 	{:else}
 		<ul>
-			{#each MODULES as module (module.id)}
+			{#each OFFERED as module (module.id)}
 				<li>
 					<button class="cr-cap" type="button" onclick={() => studio.add(module.id)}>
 						<Glyph name={module.id} size={18} />
@@ -41,9 +43,10 @@
 		border-radius: var(--radius-card);
 	}
 
+	/* Six caps, in rows of three, two or one, so that none is left by itself on a row. */
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 		gap: 10px;
 		padding: 0;
 		margin: 0;
