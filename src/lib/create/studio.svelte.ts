@@ -12,12 +12,11 @@
  * tape from the group's shelf). This file holds the state, the browser's
  * audio (./sounds.ts) and the timers.
  *
- * A tape is kept in this browser a moment after every change, so nothing is
- * lost by not pressing Save. Save keeps it at once and says so, and makes a
- * tape that came from a link or from the group's shelf one of this
- * browser's own. Nothing here writes to the group's rooms space: putting a
- * tape on the group's shelf is asked for by someone, and ./group.svelte.ts
- * does it.
+ * The browser holds on to a tape a moment after every change, so nothing is
+ * lost while it is being made. That is not saving, and nobody is asked to
+ * think about it: Save puts the tape on the group's shelf, which
+ * ./group.svelte.ts does, and nothing here writes to the group's rooms
+ * space.
  */
 
 import type { ShelfTape } from '#lib/data/types.ts';
@@ -28,7 +27,6 @@ import { due, inLoop, placed, positionAt, retimed, started, type Clock } from '.
 import { taken } from './group.ts';
 import { packed, tapeHref, unpacked } from './link.ts';
 import { rolled } from './patterns.ts';
-import { sameMusic } from './record.ts';
 import { drawn, drawnSeconds, fileOf } from './render.ts';
 import {
 	EMPTY,
@@ -87,10 +85,10 @@ class Studio {
 	ready = $state(false);
 	shelf = $state.raw<Shelf>(EMPTY);
 	tape = $state.raw<Tape>(blank('first', 0));
-	/** Whether the tape came from a link or from the group's shelf, and is not among this browser's yet. */
+	/** Whether the tape is someone else's from the group's shelf, or came in a link, and is not this browser's yet. */
 	visiting = $state(false);
 	/** Whose tape is being visited, when it came from the group's shelf: null for one from a link. */
-	guest = $state.raw<{ by: string; mine: boolean } | null>(null);
+	guest = $state.raw<{ by: string } | null>(null);
 	/** The modules that are unfolded, by their tracks' ids. */
 	unfolded = $state.raw<readonly string[]>([]);
 	/** The module the keyboard plays: the one last opened or touched. */
@@ -109,11 +107,6 @@ class Studio {
 	canUndo = $state(false);
 	/** A line for the deck's display, which goes after a few seconds. */
 	said = $state('');
-
-	/** The tape as it was when Save was last pressed. */
-	#savedAs = $state.raw<Tape | null>(null);
-	/** Whether the open tape is as it was when it was last saved by hand: the cap says so until it changes. */
-	readonly saved = $derived(!this.visiting && this.#savedAs === this.tape);
 
 	#undo: Tape[] = [];
 	#ctx: AudioContext | null = null;
@@ -232,17 +225,16 @@ class Studio {
 	}
 
 	/**
-	 * Save the open tape with this browser's tapes now. The board keeps it a
-	 * moment after every change as it is, so this is the same keeping, asked
-	 * for and answered. A tape that came from a link or from the group's
-	 * shelf becomes one of this browser's own.
+	 * Hold on to the open tape in this browser now, and not a moment later.
+	 * A tape that came in a link becomes one of this browser's own. Called
+	 * before the tape is saved to the group's shelf, so that what the shelf
+	 * is told of it has somewhere to be remembered.
 	 */
-	save() {
+	hold() {
 		if (!this.ready) return;
 		this.visiting = false;
-		if (!this.#flush()) return;
-		this.#savedAs = this.tape;
-		this.say('Saved with your tapes.');
+		this.guest = null;
+		this.#flush();
 	}
 
 	/** A new, empty tape on the board. The one that was there stays on the shelf. */
@@ -269,12 +261,12 @@ class Studio {
 		void dropTakesBut(this.#wantedTakes());
 	}
 
-	/** A copy of the open tape, to change without changing the one it came from. */
-	copy() {
+	/** A copy of a tape on the board, to change without changing the one it came from. */
+	copy(tape: Tape = this.tape) {
 		this.#flush();
-		this.#show(copyOf(this.tape, newId(), Date.now(), newId));
+		this.#show(copyOf(tape, newId(), Date.now(), newId));
 		this.#flush();
-		this.say('This is a copy. The one it came from is still with your tapes.');
+		this.say('This is a copy. The one it came from is as it was.');
 	}
 
 	/** Open the tape in a link. It is not on the shelf until it is kept or changed. */
@@ -287,49 +279,53 @@ class Studio {
 	}
 
 	/**
-	 * Open a tape from the group's shelf (./group.ts). It is not among this
-	 * browser's tapes until it is kept or changed, unless it is the member's
-	 * own and this browser already has it as it is on the shelf: then the
-	 * browser's is opened, with whatever voice it has.
+	 * Open a tape from the group's shelf (./group.ts). A member's own is
+	 * theirs wherever they are: the copy this browser holds is opened, with
+	 * whatever was changed on it here since and whatever voice it has, and
+	 * where this browser holds none it takes one. Anyone else's is visited,
+	 * and becomes a tape of this browser's when something on it changes.
 	 */
 	openShelf(entry: ShelfTape, mine: boolean) {
 		this.#flush();
-		const own = mine
-			? this.shelf.tapes.find((t) => t.shelved === entry.id && sameMusic(t, entry.tape))
-			: undefined;
-		if (own) {
-			if (own.id !== this.tape.id || this.visiting) this.#show(own);
-			this.#flush();
+		if (!mine) {
+			this.#show(taken(entry, false, newId(), newId), true, { by: entry.by.name });
 			return;
 		}
-		this.#show(taken(entry, mine, newId(), newId), true, { by: entry.by.name, mine });
+		const own = this.shelf.tapes.find((t) => t.shelved === entry.id);
+		if (!own) this.#show(taken(entry, true, newId(), newId));
+		else if (own.id !== this.tape.id || this.visiting) this.#show(own);
+		this.#flush();
+	}
+
+	/**
+	 * Put one of the member's tapes back as it is on the group's shelf,
+	 * dropping what was changed in this browser since it was saved.
+	 */
+	revert(entry: ShelfTape) {
+		this.#flush();
+		const was = this.shelf.tapes.find((t) => t.shelved === entry.id);
+		if (!was) return;
+		const back = taken(entry, true, was.id, newId);
+		if (this.tape.id === was.id && !this.visiting) this.#show(back);
+		else this.shelf = keeping(this.shelf, back);
+		this.#flush();
+		void dropTakesBut(this.#wantedTakes());
 	}
 
 	/**
 	 * Remember that one of this browser's tapes is on the group's shelf, by
-	 * the id it has there, so that it can be changed there later. The tape is
-	 * the open one or any other the browser keeps.
+	 * the id it has there, so that saving it again changes that one. The tape
+	 * is the open one or any other the browser holds.
 	 */
 	shelvedAs(tape: string, id: string) {
 		if (tape === this.tape.id && !this.visiting) {
-			const saved = this.saved;
 			this.tape = { ...this.tape, shelved: id };
-			// Where it is on the shelf is not a change to the tape: a saved one is still saved.
-			if (saved) this.#savedAs = this.tape;
 		} else {
 			const kept = this.shelf.tapes.find((t) => t.id === tape);
 			if (!kept) return;
 			this.shelf = keeping(this.shelf, { ...kept, shelved: id });
 		}
 		this.#flush();
-	}
-
-	/** Put the tape that came from a link or the group's shelf with this browser's own. */
-	keep() {
-		if (!this.visiting) return;
-		this.visiting = false;
-		this.#flush();
-		this.say('It is with your tapes.');
 	}
 
 	/** Put away the tape that was being visited, and go back to one of this browser's own. */
@@ -869,11 +865,11 @@ class Studio {
 		void dropTakesBut(this.#wantedTakes());
 	}
 
-	/* ── Sending it somewhere ── */
+	/* ── Sharing it ── */
 
-	/** The open tape's address on this site, with the whole tape in it. */
-	async link(): Promise<string> {
-		return new URL(tapeHref(await packed(this.tape)), location.origin).href;
+	/** A tape's address on this site, with the whole tape in it. */
+	async link(tape: Tape = this.tape): Promise<string> {
+		return new URL(tapeHref(await packed(tape)), location.origin).href;
 	}
 
 	/** The tape as a sound file, going round a few times. */

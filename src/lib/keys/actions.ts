@@ -236,7 +236,7 @@ export const PAGE_KEYS: readonly PageKeys[] = [
 			{ keys: ['R'], does: 'Record, or stop recording' },
 			{ keys: ['1', '0'], does: 'These and the figures between play the open module' },
 			{ keys: ['Mod+Z'], does: 'Undo the last change to the tape' },
-			{ keys: ['Mod+S'], does: 'Save the tape with your tapes' }
+			{ keys: ['Mod+S'], does: 'Save the tape to the group’s shelf' }
 		],
 		claims: ['Space', 'R', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Mod+Z', 'Mod+S']
 	},

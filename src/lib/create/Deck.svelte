@@ -7,16 +7,16 @@
   its swing, and where notes played by hand land.
 
   The bar under the deck is the transport (play, record, the click, undo and
-  Save) with the tempo and the ways to the member's tapes and to sending. In
+  Save) with the tempo and the ways to the member's tapes and to sharing. In
   a wide window it stays under the room's name as the rack scrolls, so the
   tape can be started and stopped from any module. On a phone the transport
   is on the dock at the foot of the screen (src/lib/ui/DockTools.svelte),
   under the thumb whichever module is open.
 
-  Save keeps the tape with the member's own, in this browser, and its cap
-  says Saved until the tape changes. The board keeps the tape as it goes
-  anyway (./studio.svelte.ts), so Save is for knowing it is kept. From their
-  own tapes a member puts one on the group's shelf (./Shelf.svelte).
+  Save puts the tape on the group's shelf (./group.svelte.ts), and its cap
+  says Saved while the one on the shelf is as the tape is here. There is no
+  other saving: the browser holds on to an unsaved tape so that it is not
+  lost (./studio.svelte.ts), and says nothing of it.
 
   ./Studio.svelte draws this above the rack and owns the two sheets its caps
   ask for.
@@ -28,6 +28,7 @@
 	import Switch from '#lib/ui/Switch.svelte';
 	import { beatText } from './clock.ts';
 	import Glyph from './Glyph.svelte';
+	import { groupShelf } from './group.svelte.ts';
 	import Knob from './Knob.svelte';
 	import Meter from './Meter.svelte';
 	import { SNAPS, type Snap } from './shelf.ts';
@@ -43,9 +44,10 @@
 		type ScaleId
 	} from './tape.ts';
 
-	let { onshelf, onsend }: { onshelf: () => void; onsend: () => void } = $props();
+	let { onshelf, onshare }: { onshelf: () => void; onshare: () => void } = $props();
 
 	const tape = $derived(studio.tape);
+	const saved = $derived(groupShelf.saved);
 
 	/** What the display's second line says: the board's word, the count, the place, or the tape in short. */
 	const line = $derived.by(() => {
@@ -54,7 +56,7 @@
 		if (studio.taking) return 'Recording your voice';
 		if (studio.recording) return 'Recording: play, and it is written down';
 		if (studio.visiting && studio.guest) return `From the group’s shelf, by ${studio.guest.by}`;
-		if (studio.visiting) return 'From a link. Not with your tapes yet';
+		if (studio.visiting) return 'From a link';
 		return summary(tape);
 	});
 
@@ -123,13 +125,13 @@
 		<button
 			class="cr-cap save"
 			type="button"
-			aria-label={studio.saved ? 'Saved with your tapes' : 'Save the tape with your tapes'}
+			aria-label={saved ? 'Saved to the group’s shelf' : 'Save the tape to the group’s shelf'}
 			aria-keyshortcuts="Meta+S Control+S"
-			title="Save the tape with your tapes, in this browser"
-			onclick={() => studio.save()}
+			title="Save the tape to the group’s shelf"
+			onclick={() => groupShelf.save()}
 		>
-			<Glyph name={studio.saved ? 'check' : 'save'} />
-			<span class="word">{studio.saved ? 'Saved' : 'Save'}</span>
+			<Glyph name={saved ? 'check' : 'save'} />
+			<span class="word">{saved ? 'Saved' : 'Save'}</span>
 		</button>
 		{#if display.phone}
 			<span class="mono at" aria-hidden="true">
@@ -288,8 +290,8 @@
 	<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onshelf}>
 		<Glyph name="shelf" /> Tapes
 	</button>
-	<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onsend}>
-		<Glyph name="send" /> Send
+	<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onshare}>
+		<Glyph name="share" /> Share
 	</button>
 </div>
 

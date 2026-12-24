@@ -1,16 +1,18 @@
 <!--
-  The group's shelf, under the music board in Create: the tapes members have
-  put up, each drawn as a cassette (./Cassette.svelte) with who put it up
+  The group's shelf, under the music board in Create: every tape a member
+  has saved, each drawn as a cassette (./Cassette.svelte) with who saved it
   under it and, where it says so, which tape it was made from. Pressing one
-  opens it on the board, as a copy for whoever opened it, unless it is their
-  own.
+  opens it on the board: a member's own as theirs, and anyone else's as a
+  visit, which becomes a tape of their own when they change it.
 
-  A member's tape goes up from their own saved tapes (./Shelf.svelte), which
-  the button at the head of the shelf opens: there each tape says where it
-  stands with the shelf and can be put up, changed or taken down.
+  Saving is how a tape gets here, and Save is on the bar (./Deck.svelte). A
+  tape saved for the first time flies to its place (./Flight.svelte), which
+  is kept empty until it arrives, and then it lands with a small bounce.
+  For someone who asks for less motion it is simply there, with a ring
+  round it for a moment.
 
   The "…" beside a tape has Copy link and Report for anyone, and Delete for
-  whoever put it up (src/lib/moderation/ModMenu.svelte).
+  whoever saved it (src/lib/moderation/ModMenu.svelte).
 
   ./group.ts decides where a tape stands with the shelf, ./group.svelte.ts
   writes it, and the tapes are records in the group's rooms space
@@ -25,17 +27,12 @@
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Cassette from './Cassette.svelte';
-	import Glyph from './Glyph.svelte';
 	import { groupShelf } from './group.svelte.ts';
 	import { madeFrom, remixesOf, shelfHref } from './group.ts';
 	import { studio } from './studio.svelte.ts';
 
-	/**
-	 * `onopened` is called once a tape from the shelf is on the board, so the
-	 * page can go up to it, and `onmine` opens the member's own tapes, where
-	 * one of theirs goes on the shelf.
-	 */
-	let { onopened, onmine }: { onopened?: () => void; onmine: () => void } = $props();
+	/** `onopened` is called once a tape from the shelf is on the board, so the page can go up to it. */
+	let { onopened }: { onopened?: () => void } = $props();
 
 	const headId = $props.id();
 	const tapes = $derived(groupShelf.tapes);
@@ -52,15 +49,10 @@
 	<header class="head">
 		<h2 id={headId}>The group’s shelf</h2>
 		<span class="mono count">{count(tapes.length, 'tape')}</span>
-		<span class="gap"></span>
-		<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onmine}>
-			<Glyph name="plus" /> Put one of yours up
-		</button>
 	</header>
 	<p class="small muted about">
-		Tapes that members of the group have put up. Press one to play it on the board. Keeping it, or
-		changing anything on it, makes a copy of your own, and what you make of it can go up beside it
-		as made from theirs. Yours go up from your own tapes, once saved.
+		Every tape a member has saved. Press one to play it. Change it and save, and yours goes beside
+		it, made from theirs.
 	</p>
 
 	{#if tapes.length}
@@ -68,8 +60,17 @@
 			{#each tapes as entry (entry.id)}
 				{const from = $derived(madeFrom(entry, tapes))}
 				{const made = $derived(remixesOf(entry, tapes))}
-				<li>
-					<Cassette {entry} here={here === entry.id} onopen={() => open(entry)} />
+				<li
+					data-shelf-tape={entry.id}
+					data-flying={groupShelf.flight?.id === entry.id || undefined}
+					data-landed={groupShelf.landed === entry.id || undefined}
+				>
+					<Cassette
+						tape={entry.tape}
+						label="{entry.tape.name}, by {entry.by.name}"
+						here={here === entry.id}
+						onopen={() => open(entry)}
+					/>
 					<div class="under">
 						<Byline by={entry.by} at={entry.at} />
 						<ModMenu
@@ -100,7 +101,7 @@
 		</ul>
 	{:else}
 		<p class="none muted">
-			Nothing on the shelf yet. The first tape put up is here for everyone in the group.
+			Nothing on the shelf yet. Press Save, and the first tape is here for everyone in the group.
 		</p>
 	{/if}
 </section>
@@ -120,10 +121,6 @@
 		flex-wrap: wrap;
 		gap: 6px 10px;
 		align-items: center;
-	}
-
-	.gap {
-		flex: 1;
 	}
 
 	.head h2 {
@@ -154,6 +151,37 @@
 		gap: 4px;
 		align-content: start;
 		min-width: 0;
+	}
+
+	/* The place of a tape that is on its way here is kept, and empty, until it arrives. */
+	.rows li[data-flying] {
+		visibility: hidden;
+	}
+
+	/* It lands: a little too big, then its own size. */
+	.rows li[data-landed] {
+		animation: land 520ms var(--ease-soft);
+	}
+
+	.rows li[data-landed] :global(.cassette) {
+		border-color: var(--ink);
+		box-shadow:
+			0 var(--lift) 0 var(--ink),
+			0 0 0 3px color-mix(in srgb, var(--ink) 30%, transparent);
+	}
+
+	@keyframes land {
+		from {
+			scale: 1.08;
+		}
+
+		55% {
+			scale: 0.97;
+		}
+
+		to {
+			scale: 1;
+		}
 	}
 
 	.under {
@@ -193,6 +221,13 @@
 	@media (width <= 760px) {
 		.rows {
 			grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		}
+	}
+
+	/* Less motion: no bounce, and the ring round it says which one is new. */
+	@media (prefers-reduced-motion: reduce) {
+		.rows li[data-landed] {
+			animation: none;
 		}
 	}
 </style>
