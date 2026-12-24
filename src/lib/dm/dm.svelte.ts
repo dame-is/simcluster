@@ -78,6 +78,15 @@ export class Messages {
 		await this.#ask(kinds);
 	}
 
+	/**
+	 * Keep what they chose for when they are back from their server, where
+	 * something else is about to send them: turning on this device as well
+	 * (src/lib/push/offer.svelte.ts). One trip allows both.
+	 */
+	hold(kinds: readonly MessageKind[]) {
+		if (this.#did && account.pushing === 'no') chosen({ did: this.#did, kinds });
+	}
+
 	async #ask(kinds: readonly MessageKind[] | null) {
 		const did = this.#did;
 		const session = account.session;

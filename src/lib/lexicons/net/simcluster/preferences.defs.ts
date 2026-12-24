@@ -61,6 +61,11 @@ type Main = {
 	announcementsDismissed?: l.AtUriString[];
 
 	/**
+	 * Whether the site reads this person's Bluesky notifications and shows them among its own. Missing: it does, where their sign-in lets it.
+	 */
+	blueskyNotifications?: 'show' | 'hide' | l.UnknownString;
+
+	/**
 	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
 	 */
 	roomsLooked?: RoomsLooked;
@@ -142,6 +147,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		notificationsSeen: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		announcementsDismissed: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({ format: 'at-uri' }), { maxLength: 100 })
+		),
+		blueskyNotifications: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['show', 'hide'] }>({ maxLength: 32 })
 		),
 		roomsLooked: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)

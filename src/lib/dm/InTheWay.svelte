@@ -12,11 +12,11 @@
 
 <Sender {from} />
 {#if standing === 'follow'}
-	can’t message you until you follow it.
+	can’t DM you until you follow it.
 {:else if standing === 'off'}
-	can’t message you: messages are off in your Bluesky settings.
+	can’t DM you: messages are off in your Bluesky settings.
 {:else if standing === 'blocked'}
-	can’t message you: there’s a block between you.
+	can’t DM you: there’s a block between you.
 {:else}
-	hasn’t been able to message you yet.
+	hasn’t been able to DM you yet.
 {/if}

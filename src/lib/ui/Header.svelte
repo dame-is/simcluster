@@ -1711,8 +1711,12 @@
 		gap: 0;
 	}
 
-	/* The box for signing in is short, and the handle suggestions hang below it. */
-	.pop.fits[data-form]:not([data-tall]) {
+	/*
+	 * The box for signing in is short, and the handle suggestions hang below it.
+	 * Once it has found someone there are none, and what they are allowing can
+	 * unfold to more than a window holds.
+	 */
+	.pop.fits[data-form]:not([data-tall]):not(:has(:global([data-step='found']))) {
 		max-height: none;
 	}
 
@@ -2355,10 +2359,12 @@
 		}
 
 		/*
-		 * With how the site looks unfolded in it, that sheet is taller than a
-		 * phone: it stops short of the dock then, and what is in it scrolls.
+		 * With how the site looks unfolded in it, or what someone signing in is
+		 * allowing, that sheet is taller than a phone: it stops short of the dock
+		 * then, and what is in it scrolls.
 		 */
-		.pop.fits[data-form][data-tall] {
+		.pop.fits[data-form][data-tall],
+		.pop.fits[data-form]:has(:global([data-step='found'])) {
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 2 * var(--dock-gap));
 		}
 

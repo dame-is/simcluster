@@ -26,7 +26,8 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
+	import { disconnected } from './disconnected.svelte.ts';
 	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
 	import NoteRow from './NoteRow.svelte';
@@ -35,10 +36,13 @@
 	 * The notifications, newest first: announcements pinned at the top, then
 	 * everything else, narrowed to `filter` (./notes.ts). The bell's panel
 	 * shows the first few (`limit`); the Notifications page shows them all.
-	 * For someone signed in who has not allowed it, an offer to show their
-	 * Bluesky notifications as well: above the rest, so a long list doesn't
-	 * bury it, until it is put away. Put away, it leaves the panel and goes
-	 * to the foot of the page. Narrowed to Bluesky it is always above.
+	 * For someone whose sign-in is from before every one could read their
+	 * Bluesky notifications, an offer to show those as well: above the rest,
+	 * so a long list doesn't bury it, until it is put away. Put away, it
+	 * leaves the panel and goes to the foot of the page. Narrowed to Bluesky
+	 * it is always above. Someone who has disconnected them
+	 * (./disconnected.svelte.ts) has said no, so it is there for them only
+	 * with the list narrowed to Bluesky, where there is nothing else to see.
 	 *
 	 * Someone signed in can dismiss an announcement, which takes it out of
 	 * every list but the one of announcements. That one has no button for
@@ -86,14 +90,23 @@
 	const more = $derived(limit !== undefined && narrowed.length > rest.length);
 
 	const offer = $derived(
-		account.status === 'in' && notifications.bluesky === 'ask' && filter !== 'announcements'
+		account.status === 'in' &&
+			(notifications.bluesky === 'ask' || notifications.bluesky === 'disconnected') &&
+			filter !== 'announcements' &&
+			// Not until it is known that they haven't disconnected them, on this device or another.
+			(filter === 'bluesky' || (disconnected.known && !disconnected.yes))
 	);
 	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
 	const offerLast = $derived(offer && !offerFirst && !compact);
 	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
 	let box = $state<HTMLElement>();
-	/** Said to a screen reader, since the announcement just goes. */
+	/** Said to a screen reader, since the announcement, or the offer, just goes. */
 	let said = $state('');
+	const READING = 'Your Bluesky notifications are being read.';
+	// It is not left to be come across once they have been.
+	$effect(() => {
+		if (notifications.bluesky !== 'loading' && untrack(() => said) === READING) said = '';
+	});
 
 	/** The button pressed goes with its announcement, so the focus moves to the next one's, or to the list. */
 	async function dismiss(note: Note) {
@@ -106,6 +119,18 @@
 		(left[Math.min(at, left.length - 1)] ?? box)?.focus({ preventScroll: true });
 	}
 
+	/**
+	 * The offer goes once they are connected, button and all, so the focus moves to
+	 * the list.
+	 */
+	async function connect() {
+		notifications.connectBluesky();
+		said = '';
+		await tick();
+		if (!offer) said = READING;
+		if (!box?.contains(document.activeElement)) box?.focus({ preventScroll: true });
+	}
+
 	const waiting = $derived(
 		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||
 			(notifications.bluesky === 'loading' && filter !== 'announcements')
@@ -115,8 +140,12 @@
 {#snippet blueskyOffer(first: boolean)}
 	<div class="offer">
 		<p class="small">
-			<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in the
-			cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
+			{#if disconnected.yes}
+				<strong>Disconnected.</strong> The site doesn’t read your Bluesky notifications, or list them.
+			{:else}
+				<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in
+				the cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
+			{/if}
 		</p>
 		<div class="row">
 			<button
@@ -125,9 +154,11 @@
 				data-kind="primary"
 				type="button"
 				disabled={account.busy}
-				onclick={() => account.allowNotifying()}
+				onclick={connect}
 			>
-				Allow at {account.server ?? 'your server'}
+				{notifications.bluesky === 'disconnected'
+					? 'Connect again'
+					: `Allow at ${account.server ?? 'your server'}`}
 			</button>
 			{#if first && filter !== 'bluesky'}
 				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={putAway}>
@@ -225,7 +256,7 @@
 		gap: 10px;
 	}
 
-	/* It is only ever given the focus, once there is nothing left to dismiss. */
+	/* It is only ever given the focus, once the button that had it has gone. */
 	.list:focus {
 		outline: none;
 	}

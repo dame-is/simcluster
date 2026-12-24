@@ -58,7 +58,7 @@ What it remembers is one entry in the browser's localStorage, `simcluster:home-s
 - **iPhone or iPad, in Safari.** That the site has to be on the Home Screen first, pointing to the steps in "On your home screen" just above, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
 - **A browser with no push at all.** Says so.
 - **Notifications blocked for the site.** Where to allow them again. The site can't ask a second time; only the browser's settings can undo a block.
-- **Off.** One button. For a member it turns on mentions, announcements and a weekly digest; for anyone else, announcements.
+- **Off.** One button. For a member it turns on mentions, announcements and a weekly digest, with reports from members for an admin or moderator; for anyone else, announcements.
 - **On.** A tick for each kind ([below](#what-a-device-can-ask-for)), how the device is tied, and a button to turn them off here.
 
 Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). A sign-in from before 23 December 2026 is sent to the person's own server first, to allow the push permission, and back to the Notifications page, where it finishes by itself. It finishes once the device has been looked at and the sign-in picked up, whichever is later, and only for the person who chose. If they said no at their server, they are not sent there again until they press for it.
@@ -71,29 +71,32 @@ A device is named by its subscription's endpoint, the address its push service g
 
 The same choices are offered for messages on Bluesky, apart from the last, and drawn by the same component (`src/lib/push/KindPicker.svelte`).
 
-| Kind            | What it is                                                             | To begin with |
-| --------------- | ---------------------------------------------------------------------- | ------------- |
-| `mentions`      | mentions, and calls to the chat                                        | on            |
-| `replies`       | replies to your line, or to your answer or your reply in Icebreakers   | off           |
-| `comments`      | comments on your polls                                                 | off           |
-| `announcements` | what the announcers post                                               | on            |
-| `room:<room>`   | [everything in that room](#everything-in-a-room), once an hour at most | off           |
-| `digest:weekly` | [a digest](#a-digest) on Fridays, for someone who hasn't been back     | on            |
-| `digest:daily`  | the same each day, in place of the weekly one                          | off           |
-| `bluesky`       | replies, mentions, quotes and follows on Bluesky, from the cluster     | off           |
+| Kind            | What it is                                                                | To begin with |
+| --------------- | ------------------------------------------------------------------------- | ------------- |
+| `mentions`      | mentions, and calls to the chat                                           | on            |
+| `replies`       | replies to your line, or to your answer or your reply in Icebreakers      | off           |
+| `comments`      | comments on your polls                                                    | off           |
+| `reports`       | [something was reported](#reports), for the group's admins and moderators | on            |
+| `announcements` | what the announcers post                                                  | on            |
+| `room:<room>`   | [everything in that room](#everything-in-a-room), once an hour at most    | off           |
+| `digest:weekly` | [a digest](#a-digest) on Fridays, for someone who hasn't been back        | on            |
+| `digest:daily`  | the same each day, in place of the weekly one                             | off           |
+| `bluesky`       | replies, mentions, quotes and follows on Bluesky, from the cluster        | off           |
 
 The rooms are the chat, the polls, Icebreakers, the Whiteboard, the Arcade, Photos and Rainshare. Only a member is offered those, the first three and a digest. Until 23 December 2026 replies and comments were on to begin with as well, and there was no digest. Whoever had turned notifications on by then keeps what they had.
 
-There is one more, `rooms`, which means the first three together. It is from before each could be chosen on its own (23 December 2026). It is still what is kept for someone who has all three, so a device from before then and a tab left open are as they were (`gathered` and `spread` in `src/lib/push/config.ts`). The database holds the list as `notice_kinds()`, the consumer has its own copy, and a test checks that the site's and the consumer's agree.
+`reports` came in on 24 December 2026, with `008_reports.sql`. It is offered only to someone the group's host says may read them, and it is on to begin with only for someone turning notifications on after that. Whoever had them on already ticks it themselves, under Settings.
+
+There is one more, `rooms`, which means the first three together. A report isn't about the person told of it, so `rooms` doesn't take it in. It is from before each could be chosen on its own (23 December 2026). It is still what is kept for someone who has all three, so a device from before then and a tab left open are as they were (`gathered` and `spread` in `src/lib/push/config.ts`). The database holds the list as `notice_kinds()`, the consumer has its own copy, and a test checks that the site's and the consumer's agree.
 
 ### The card that offers them
 
-A member is asked once, by a card in the middle of the window (`src/lib/push/Offer.svelte`): "Turn on notifications?", with mentions, announcements and a weekly digest ticked, "Turn on" and "No thanks". Where both can be had it has them choose between a Bluesky message and this device, with the message picked to begin with, since it reaches them wherever they have Bluesky. Nothing is sent until they press "Turn on": a browser asks its own permission for this device, and Bluesky lets @simcluster.net message only people who follow it. For someone who doesn't, the card then says so and links to the account, and it looks again when they come back to the tab.
+A member is asked once, by a card in the middle of the window (`src/lib/push/Offer.svelte`): "Turn on notifications?", or "New: notifications" for someone who joined before 24 December 2026, with mentions, announcements and a weekly digest ticked, and reports from members for an admin or moderator, "Turn on" and "No thanks". Where both can be had there is a tick for each of "Bluesky DM" and "This device". The DM is ticked to begin with, since it reaches them wherever they have Bluesky, and someone who ticks both gets everything twice, once each way. Nothing is sent until they press "Turn on": a browser asks its own permission for this device, and Bluesky lets @simcluster.net message only people who follow it. For someone who doesn't, the card then says so and links to the account, and it looks again when they come back to the tab.
 
 - **When.** For someone who has just joined, after the welcome and before the tour. For everyone else, the next time they are here with none on, once nothing else is open and they aren't typing. Not while signing in, in a game, or on the Notifications page itself.
-- **Once.** Any answer is kept as `notices` beside how far they have got with the tour ([atproto.md](atproto.md#the-tour)), so no other device of theirs asks. Having some on already counts as an answer, and so does having replied STOP. Being sent to their server to allow it doesn't, until they are back and it is done.
+- **Once.** Any answer is kept as `notices` beside how far they have got with the tour ([atproto.md](atproto.md#the-tour)), so no other device of theirs asks. With both ticked it is answered once both are on, or once the messages are and the browser has said no. Having some on already counts as an answer, and so does having replied STOP. Being sent to their server to allow it doesn't, until they are back and it is done. One trip does for both ways: what they chose is kept in the tab for each.
 - **When there is nothing to offer** (a browser that takes no notifications, while no messages are being sent), it doesn't come up, and they are asked later.
-- **What it asks of the server.** For a member who hasn't answered, each visit asks how their messages stand, with a proof, as the Notifications page does.
+- **What it asks of the server.** For a member who hasn't answered, each visit asks how their messages stand, with a proof, as the Notifications page does. Their own server is asked when they joined, for the heading. When it can't say, the heading is the plain question.
 
 ### The permission
 
@@ -128,6 +131,7 @@ When a member's server keeps a chat line, a poll comment or a reply in Icebreake
 | a chat line            | each member it calls with `@@handle`, then each it mentions with `@handle`, then the author of the line it answers | call, mention, reply         |
 | a poll comment         | each it mentions, then the poll's author                                                                           | mention, comment             |
 | a reply in Icebreakers | each it mentions, then the author of the reply it answers, then the author of the answer                           | mention, reply, answer-reply |
+| a report               | each admin and moderator of the group ([Reports](#reports))                                                        | report                       |
 
 The forum has closed ([atproto.md](atproto.md#the-forum-which-has-closed)), so nothing is sent for its threads and replies. The consumer still takes them, and so passes on one from a tab left open since before then.
 
@@ -150,6 +154,24 @@ A relay whose writer's key can't be asked for just then is held in the consumer'
 The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "commented on your poll", "mentioned you in a poll", or "replied to your answer". Pressing it opens the place: the line in the channel it was said in, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up, and is heard again: browsers swap one for another in silence unless told otherwise (`renotify`), which until 23 December 2026 they weren't.
 
 The handle is the writer's own: the one the consumer already has for a cluster account, or else the one their DID document claims, taken only if the handle names the DID back by DNS (`_atproto.<handle>`) or HTTPS (`/.well-known/atproto-did`), checked by the consumer itself (`consumer/lib/push/handles.ts`). It doesn't ask Bluesky's AppView, which would tell Bluesky who is writing in a members-only group. If neither works, or the answer takes more than three seconds, the push says "Someone in the group". A handle that arrives later than that is there for the next push.
+
+### Reports
+
+When a member reports something ([atproto.md](atproto.md#reporting)), the group's admins and moderators can be told that there is a report. The report itself goes to the group's host, which the consumer can't read, so this goes the way a mention does: once the host has taken the report, the browser of whoever made it relays one item for each admin and moderator on the member list (`reportItems` in `src/lib/push/relay.ts`).
+
+- **What it says.** "Something was reported in the chat", or in Photos, on redth.at and so on, and it opens the back room. A Bluesky DM says the same with a link to the back room, and counts them when there are several. Neither says what was reported, whose it was, who reported it or why. That is in the back room, for someone signed in as the group.
+- **Who is told.** Those with an admin or moderator role who have `reports` ticked. Whoever reported it isn't told, and nor is whoever the report is about. So if the only moderator is the one reported, nobody is told, and the report waits in the back room.
+- **How soon.** A device within seconds. A DM waits a minute, and no one gets more than one in ten minutes ([messages.md](messages.md)). A moderator who writes something in the rooms meanwhile still gets it, though what was waiting about themselves is dropped. It is in no digest.
+- **Blocks don't stop it.** A moderator who blocks whoever reported something, or is blocked by them, is told all the same, since it names neither of them.
+- **When the reporter's sign-in has no permission to relay**, the report still goes to the host. The form says that the moderators will see it when they next look, and offers "Notify them now", which goes to the person's server to allow it and tells them on the way back, if that is within ten minutes. Everyone who signed in since 23 December 2026 has it already.
+
+The bell has a line of its own, "2 things have been reported", for a moderator who is signed in as the group (`src/lib/moderation/waiting.svelte.ts`). It comes from the queue itself, read every five minutes, or every fifteen while the tab is out of view, so it has reports from anywhere and goes once they are resolved.
+
+What it can't do:
+
+- **It misses reports made anywhere else**, in Canopy's console or another app, and those from a sign-in without the permission. The bell's line doesn't.
+- **Anyone with an atproto account could send a false one**, as they could a false mention ([below](#what-this-way-cant-do-and-what-it-gives-away)): "Something was reported", with nothing in the back room. At most ten an hour from one account.
+- **What the server sees.** Supabase and the consumer see who relayed it, which is whoever reported something, whom it was for and in which room, until it is taken, seconds later. What stops it being sent twice stays two days in `push_sent`: whoever relayed it, whom it was for and an id. That is the same as for a mention, and nothing in it says that it was a report.
 
 ### Everything in a room
 
@@ -233,7 +255,7 @@ iOS and iPadOS 18.4 and later, and Safari 18.5 on a Mac, show it by themselves, 
 In this order, since the site turning notifications on before the database has the tables only gives people an error.
 
 1. **Make the keys.** Anywhere with Node 22.18 or newer, `node consumer/main.ts vapid` prints a new pair, as lines for `consumer/.env` and for the site's build. Keep the private half to the droplet. A new pair later stops every device getting pushes until each opens the site again, which makes a new subscription by itself.
-2. **The database.** Run `consumer/sql/004_push.sql` in the Supabase SQL editor. It only adds tables and functions. `007_notice_kinds.sql` adds [the finer choices](#what-a-device-can-ask-for). It goes in after `006_dm.sql`, whether or not messages on Bluesky are wanted, and before a site that offers them: without it the ticks for them don't keep, and that site's relays are refused, mentions included. A site and a consumer from before it work with it in.
+2. **The database.** Run `consumer/sql/004_push.sql` in the Supabase SQL editor. It only adds tables and functions. `007_notice_kinds.sql` adds [the finer choices](#what-a-device-can-ask-for). It goes in after `006_dm.sql`, whether or not messages on Bluesky are wanted, and before a site that offers them: without it the ticks for them don't keep, and that site's relays are refused, mentions included. A site and a consumer from before it work with it in. `008_reports.sql` adds [reports](#reports), after 007 and before a site that offers them: without it the tick for them doesn't keep, and nobody is told of a report. Everything else goes on as before, and a site and a consumer from before it work with it in.
 3. **The consumer.** On the droplet, add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to `/opt/simcluster/consumer/.env`. `VAPID_SUBJECT` is optional (a `mailto:` or `https:` address push services can reach the sender at; by default the repository's address), and so is `ANNOUNCERS`, which must name the same DIDs as `ANNOUNCERS` in `src/lib/atproto/config.ts`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give `004_push.sql` under `migration`. That notes it as applied and deploys (consumer/README.md, "Deploying").
 4. **The site.** Add `PUBLIC_VAPID_KEY`, the public half, to the Vercel project's environment variables, and build again. Without it the Notifications page says notifications aren't set up yet.
 
@@ -265,16 +287,19 @@ Tried:
 - Coming back from allowing the permission, and signing out with the database out of reach, on 22 December 2026, in Chromium in a wide window and at a phone's width, with the sign-in, the service worker and the database stood in for. Signing out while the person's server is still signing the proof, and a sign-in that had run out when the page opened, followed by the same person or someone else signing in, were tried the same way that day, in a wide window only.
 - The offer under the chat's box, on 23 December 2026, in Chromium in a wide window in light and at a phone's width in dark, with the member and the rooms stood in for. "Turn on" was not followed to a real server.
 - The finer choices, on 23 December 2026. Unit tests: that the three about you are kept as one, which device gets which kind, which room each write is new in, an answer's reply telling the people the bell tells, and when a browser says someone is here (`src/lib/push/here.test.ts`). The SQL, on a local Postgres 16 (`consumer/sql/test_notice_kinds.sql`), with 004's checks and 006's again on top of 007. The whole way round on a real Postgres and PostgREST, with the proofs, the push service and Bluesky stood in for: a kind not asked for left out, rooms gathered for a quarter of an hour, dropped once the person was here, and not sent twice in an hour. The ticks on both cards, in Chromium in a wide window in light and at a phone's width in dark, with the member, the device and the database stood in for. Not tried: a real write in the real rooms, or a real device or message.
+- Reports, the same day. Unit tests: who is told and in which room, that neither the reported nor the reporter is, what each says, that `rooms` doesn't take them in, and the bell's line. The SQL, on a local Postgres 16 (`consumer/sql/test_reports.sql`), with the checks for 004, 006 and 007 again on top of 008. In Chromium, in a wide window in light and at a phone's width in dark, with the member, the group's host and the database stood in for: what the browser relays after a report, "Notify them now", the tick in Settings for an admin and not for a member, the card, and the bell's line. No report has been announced to anyone for real, by push or by DM.
 - A digest, the same day and in the same ways. The SQL checks have when each is due (to the minute, on dates in December 2026), what counts and what doesn't, that it is sent once, and that it goes once someone has been here. The whole way round on the local Postgres had a daily one go by message and a weekly one to a device, with the hours stood in for. None has been sent to anyone.
-- The card that offers them, the same day. Unit tests: `src/lib/push/offer.test.ts` (what it can offer from where, who isn't asked, each answer, and coming back from the person's server). In Chromium in a wide window in light and at a phone's width in dark, with the member and the database stood in for: it coming up by itself, turning on by message, having to follow the account first, "No thanks", not being asked again, and its place between the welcome and the tour. Not tried: "This device" with a browser's own permission, a trip to a real server, or following the account for real.
+- The card that offers them, the same day. Unit tests: `src/lib/push/offer.test.ts` (what it can offer from where, who isn't asked, each answer, both ways at once with one of them failing or refused, and coming back from the person's server). In Chromium in a wide window in light and at a phone's width in dark, with the member and the database stood in for: it coming up by itself, turning on by message, turning on both at once with the device's own part stood in for too, having to follow the account first, "No thanks", not being asked again, each of its headings, and its place between the welcome and the tour. Not tried: "This device" with a browser's own permission, a trip to a real server, or following the account for real.
 
 ## Files
 
 ```
 consumer/sql/004_push.sql            tables and functions
 consumer/sql/007_notice_kinds.sql    the finer kinds, rooms with something new, and digests
+consumer/sql/008_reports.sql         reports from members, for admins and moderators
 consumer/sql/test_push.sql           checks for 004, on a local Postgres
 consumer/sql/test_notice_kinds.sql   checks for 007
+consumer/sql/test_reports.sql        checks for 008
 consumer/lib/push/
   names.ts        what the consumer agrees with the site on (its own copy; tests check they match)
   webpush.ts      encrypting and sending one push; VAPID
@@ -286,7 +311,7 @@ src/lib/push/
   config.ts       kinds, method names, the push services, the message
   device.ts       whether this device can get them
   registry.ts     the browser's calls to the database
-  relay.ts        who a write in the rooms tells, and which room it is new in
+  relay.ts        who a write in the rooms or a report tells, and which room it is new in
   push.svelte.ts  turning on and off, tying, relaying
   here.svelte.ts  saying that someone who asked about a room, or has a digest, is on the site
   offer.ts        what the card that offers them can offer, and to whom it doesn't
@@ -308,7 +333,7 @@ src/service-worker/index.ts          caching, showing pushes, opening them
 
 ## Taking it out
 
-To remove it from the database, take messages on Bluesky out first if they are in ([messages.md](messages.md#taking-it-out)), then drop what 004 and 007 made:
+To remove it from the database, take messages on Bluesky out first if they are in ([messages.md](messages.md#taking-it-out)), then drop what 004 and 007 made (008 only replaces functions of theirs):
 
 ```sql
 drop function simcluster.room_news_take(text, integer, timestamptz), simcluster.room_news_seen(text),

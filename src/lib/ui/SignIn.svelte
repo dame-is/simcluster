@@ -67,7 +67,12 @@
 					: greeting
 	);
 
-	/** What signing in always asks for: taking part in the group, their own simcluster score and notifications, and nothing on Bluesky. */
+	/**
+	 * What signing in always asks for: taking part in the group, their own
+	 * simcluster score, notifications, and three things to read on Bluesky: so
+	 * that what they have chosen there holds here, and to show what is new
+	 * there. It does nothing there.
+	 */
 	const NEEDED = [
 		'Read and write in the group’s spaces, as you: its rooms, Rainshare board, redth.at community and photos, and any it adds later',
 		'Upload pictures to your account, for the pictures in a redth.at post or an album',
@@ -75,11 +80,14 @@
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
 		'Look up your own score for how close you are to the simcluster, and show it only to you',
-		'Send notifications to your devices, and to the people you mention'
+		'Send notifications to your devices, and to the people you mention',
+		'Read whom you mute on Bluesky, so they can be hidden from you in the rooms',
+		'Read your Bluesky settings for what you’ve chosen about content warnings, so it holds here. The site drops the rest, and can’t change any of them',
+		'Read your Bluesky notifications, to show them with the site’s own. You can turn that off in Settings'
 	];
 
 	/**
-	 * What it may also do on Bluesky, each a box they can untick. `word` is how
+	 * What it may also do on Bluesky as them, each a box they can untick. `word` is how
 	 * the folded section names it; `on` and `off` are said under the box.
 	 */
 	const BLUESKY: { id: Choice; word: string; text: string; on: string; off: string }[] = [
@@ -281,7 +289,8 @@
 	</svg>
 {/snippet}
 
-<div class="signin" data-signin data-framed={framed || undefined}>
+<!-- `data-step` is for what holds this: while it is `found` nothing hangs below, and the lists can be taller than a window. -->
+<div class="signin" data-signin data-step={step} data-framed={framed || undefined}>
 	<div class="head">
 		<h2 class="display" aria-live="polite">{account.mode ? title : 'Sign in'}</h2>
 		<button
@@ -389,7 +398,8 @@
 					<span class="fold-head">
 						<span class="fold-name">Taking part here</span>
 						<span class="fold-sub small muted">
-							The rooms, Rainshare, your settings, the group and your simcluster score
+							The rooms, Rainshare, your settings, the group, your simcluster score, and your
+							notifications, mutes and content warnings from Bluesky
 						</span>
 					</span>
 					<span class="perm-tag mono">Required</span>
@@ -416,7 +426,7 @@
 			<details class="fold">
 				<summary>
 					<span class="fold-head">
-						<span class="fold-name">Bluesky</span>
+						<span class="fold-name">Taking part on Bluesky</span>
 						<span class="fold-sub small muted">{allowing}</span>
 					</span>
 					<span class="perm-tag mono">Optional</span>
@@ -586,6 +596,15 @@
 					<li>
 						Look up your own score for how close you are to the simcluster, and show it only to you
 					</li>
+					<li>Send notifications to your devices, and to the people you mention</li>
+					<li>
+						Read whom you mute on Bluesky, and what you’ve chosen there about content warnings, so
+						both hold here
+					</li>
+					<li>
+						Read your Bluesky notifications, to show them with the site’s own, unless you turn that
+						off in Settings
+					</li>
 				</ul>
 				<h3 class="then">If you allow it</h3>
 				<ul class="yes">
@@ -608,7 +627,7 @@
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Mute anyone, change your Bluesky profile, or see your Bluesky settings</li>
+					<li>Mute anyone, or change your Bluesky profile or settings</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>

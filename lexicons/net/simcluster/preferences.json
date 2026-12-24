@@ -66,6 +66,12 @@
 							"format": "at-uri"
 						}
 					},
+					"blueskyNotifications": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["show", "hide"],
+						"description": "Whether the site reads this person's Bluesky notifications and shows them among its own. Missing: it does, where their sign-in lets it."
+					},
 					"roomsLooked": {
 						"type": "ref",
 						"ref": "#roomsLooked",
