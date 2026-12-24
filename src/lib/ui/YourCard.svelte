@@ -9,7 +9,6 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { cardNumber, communityColor } from '#lib/directory/load.ts';
 	import { mine } from '#lib/directory/mine.svelte.ts';
-	import { passHref } from '#lib/directory/passes.ts';
 	import Tier from '#lib/directory/Tier.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
@@ -29,7 +28,7 @@
 	 * A guest (src/lib/atproto/guests.ts) has "Guest" on the seal, and their
 	 * band is their guest pass's: the four inks along its top, and "Guest
 	 * pass" where a number and a label would be. The way to their profile is
-	 * the way to their pass, unless they are in the Directory's list too.
+	 * found as anyone else's is.
 	 *
 	 * Three places show it. The account menu (./AccountMenu.svelte) takes the
 	 * two halves apart, the band as the head of its panel and the rest in the
@@ -82,7 +81,6 @@
 			const href = resolve('/directory/[account]', { account: card.member.slug });
 			return { href, outside: false, says: 'Your profile' };
 		}
-		if (guest) return { href: passHref(did), outside: false, says: 'Your guest pass' };
 		return { href: client.profile(did), outside: true, says: `Profile ${client.inApp}` };
 	});
 </script>

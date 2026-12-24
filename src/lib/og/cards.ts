@@ -285,26 +285,6 @@ const HOSTS_CARD: Card = {
 	open: OPEN_ROOMS.has('directory')
 };
 
-/** Guests, the group's guests (src/routes/directory/guests). The card names nobody: who they are is for members. */
-const GUESTS_LINE =
-	'The people the group has asked in by hand, each with a guest pass. Who they are is for members to see.';
-
-const GUESTS_CARD: Card = {
-	path: '/directory/guests',
-	image: 'directory-guests',
-	name: 'Guests',
-	line: GUESTS_LINE,
-	title: titled('Guests'),
-	description: GUESTS_LINE,
-	alt: `Guests, a page in the Directory room on ${SITE_NAME}. ${GUESTS_LINE}`,
-	within: 'Directory',
-	room: 'directory',
-	ink: 'room-directory',
-	on: 'on-room-directory',
-	scene: 'directory',
-	open: false
-};
-
 /** Every page with a card that does not depend on who it is about, Home first. */
 export const CARDS: Card[] = [
 	HOME_CARD,
@@ -313,7 +293,6 @@ export const CARDS: Card[] = [
 	...GAME_CARDS,
 	CROSSINGS_CARD,
 	HOSTS_CARD,
-	GUESTS_CARD,
 	...PAGE_CARDS
 ];
 

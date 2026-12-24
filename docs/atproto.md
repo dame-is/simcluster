@@ -234,14 +234,16 @@ The group can also ask in someone who carries neither label. They hold two roles
 
 What a guest gets that differs:
 
-- a guest pass in place of a badge, on the welcome screen and on the Guests page;
-- their card in small in the account menu, the overview and the Group page (`src/lib/ui/YourCard.svelte`) made out as a guest's: "Guest pass" on its band, "Guest" on the seal where a member's says Member, and the way to their pass where there would be one to their page in the Directory;
+- a guest pass in place of a badge, on the welcome screen;
+- their card in small in the account menu, the overview and the Group page (`src/lib/ui/YourCard.svelte`) made out as a guest's: "Guest pass" on its band, "Guest" on the seal where a member's says Member;
 - words of their own on the Group page and in Crossings;
 - "Guest" on the card their name opens, and on the one their disc opens on Home.
 
-The rooms themselves are the same for them as for any member. The Directory's list, the Map, the Feed, the Listening room and Crossings' teams are all drawn from the labelled accounts, so a guest without a label is in none of them, and their pass's page says so.
+The rooms themselves are the same for them as for any member. The Directory's list, the Map, the Feed, the Listening room and Crossings' teams are all drawn from the labelled accounts, so a guest without a label is in none of them.
 
-The Guests page (`/directory/guests`, `src/lib/directory/GuestsList.svelte`) shows every guest's pass to members, and anyone else is told only what a guest is. Its tab in the Directory shows to members, and only while there are guests. A guest has no page of their own at `/directory/<handle>`, because those pages are written when the site is built and anyone can read them, and who is in the group is for members to know. A member who opens that address for a guest is pointed to their pass. Guests' names and pictures come from their own servers, as every member's do in the rooms.
+The Directory doesn't show guests. A guest has no page of their own at `/directory/<handle>`, because those pages are written when the site is built and anyone can read them, and who is in the group is for members to know. Where a name or a disc would lead to a page in the Directory, a guest without one is treated as any other member without one: the link goes to their profile in the app the visitor reads Bluesky with. Guests' names and pictures come from their own servers, as every member's do in the rooms.
+
+From 22 to 24 December 2026 the Directory had a third tab for members, Guests (`/directory/guests`), with every guest's pass on it, and those links went there. It was taken out for the time being. The commit that did it, "Directory: no Guests tab", has all of it, for whoever puts it back.
 
 The role itself was made on 22 December 2026, with the group tools' `role_set`: id `guest`, no permissions, and not the default. To make someone a guest, in Canopy's console:
 
@@ -278,7 +280,7 @@ Someone who confirmed before there was a welcome is handed their badge the next 
 
 The welcome was looked at in a browser with the group's answers stood in for: at desktop and phone sizes, light and dark, with a mouse, a keyboard and less motion asked for. It has not been seen with a real account joining, and reading a confirmation back has not been tried against a real server; who is owed the late welcome has tests (`arrival.test.ts`).
 
-Guests were looked at the same way on 22 December 2026, in Chromium with the group's answers stood in for: the invitation, the confirmation, the welcome with its pass, the Guests page, the account menu, the Group page, Crossings and a guest's name card, wide in light, and the welcome and the Guests page at a phone's size in dark. The card on Home was drawn on its own, not opened from the floor. None of it has been seen with a real guest, since the group has none yet.
+Guests were looked at the same way on 22 December 2026, in Chromium with the group's answers stood in for: the invitation, the confirmation, the welcome with its pass, the account menu, the Group page, Crossings and a guest's name card, wide in light, and the welcome at a phone's size in dark. The card on Home was drawn on its own, not opened from the floor. The group's first guest was given the role that same day, and the site has shown them to a member as a guest. What it looks like signed in as one hasn't been seen with a real account. On 24 December 2026, after the Guests tab was taken out, the Directory's tabs and a guest's name card were looked at again with a guest stood in for, wide in light and at a phone's size in dark.
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
@@ -529,7 +531,7 @@ Typing @ lists members to mention, people already in the conversation first (`sr
 
 Pressing a name in the rooms opens a small card beside it (`src/lib/directory/Peek.svelte`). That covers the name in a byline and the disc beside it, a mention, and a row in the chat's Here now, a thread's In this thread or an ask's On it. In a wide window the card hangs under the name and follows it as the page scrolls; on a phone it is a sheet over the dock. A byline inside a link to what was written (the forum's list of threads, Rainshare's list of asks) is left to the link. A mention is still a link to the member's profile in the app the visitor reads Bluesky with, so opening it in a new tab works as it did.
 
-For an account in the Directory's saved list, the card is the one the Directory shows for it, with a button for its page there and one for its profile in that app. Its name and picture are read from Bluesky's public AppView, as the Directory reads them: the account is listed publicly already. Someone not in the list gets a card that says so, with their face from their own server, their handle from the group's member list, and no follow button. If they are a [guest](#guests) it says that instead, and has a button for their pass. Nothing about them is asked of the AppView, which would learn from it who is in a members-only group. The list is read the first time a card opens, once a visit.
+For an account in the Directory's saved list, the card is the one the Directory shows for it, with a button for its page there and one for its profile in that app. Its name and picture are read from Bluesky's public AppView, as the Directory reads them: the account is listed publicly already. Someone not in the list gets a card that says so, with their face from their own server, their handle from the group's member list, and no follow button. If they are a [guest](#guests) it says that instead. Nothing about them is asked of the AppView, which would learn from it who is in a members-only group. The list is read the first time a card opens, once a visit.
 
 ### Reactions
 
