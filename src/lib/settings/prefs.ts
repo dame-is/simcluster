@@ -78,7 +78,7 @@ export type Prefs = {
 	awayAfter?: AwayAfter;
 	/**
 	 * They asked for everything in a room or a digest, by Bluesky message or on
-	 * one of their devices, so whichever browser they use the site in says when they
+	 * one of their devices, or by message for what is about them, so whichever browser they use the site in says when they
 	 * are here, and what they could have seen isn't sent (src/lib/push/here.svelte.ts).
 	 */
 	roomMessages?: true | null;

@@ -33,6 +33,7 @@ consumer/
     008_reports.sql      reports from members, for admins and moderators: after 007, see docs/push.md
     009_seen_there.sql   a message is dropped only for writing in the room it is about: after 008, see docs/messages.md
     010_news_counts.sql  how much is new in a room, and what: after 009, see docs/push.md
+    011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -41,6 +42,7 @@ consumer/
     test_reports.sql     checks for 008, on a local Postgres
     test_seen_there.sql  checks for 009, on a local Postgres
     test_news_counts.sql   checks for 010, on a local Postgres
+    test_dm_pace.sql     checks for 011, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -73,6 +75,8 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 `consumer/sql/009_seen_there.sql` changes when a message about someone is dropped as already seen: when they write in the room it is about, and not in any room (`docs/messages.md`, "How it works"). It goes in after 008.
 
 `consumer/sql/010_news_counts.sql` counts what is new in each room, for whoever asked for everything in it or for a digest (`docs/push.md`, "Everything in a room"). It goes in after 009.
+
+`consumer/sql/011_dm_pace.sql` has messages on Bluesky about someone, or about the rooms, go three times a day at most, and drops what they have been on the site to see (`docs/messages.md`, "What someone sees"). It also changes what some people have ticked: whoever has exactly what was ticked for them to begin with gets replies and poll comments too (`docs/push.md`, "What a device can ask for"). It goes in after 010.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -277,6 +281,14 @@ psql -q -d sc_counts -f consumer/sql/roles.sql
 psql -q -v ON_ERROR_STOP=1 -d sc_counts -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/010_news_counts.sql -f consumer/sql/test_news_counts.sql
 ```
 
-It ends with `counts: all checks passed`. The other five pass with 010 in too.
+It ends with `counts: all checks passed`. The other five pass with 010 in too. How often messages go has its own, on 011 as well:
+
+```sh
+dropdb --if-exists sc_pace; createdb sc_pace
+psql -q -d sc_pace -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_pace -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/006_dm.sql -f consumer/sql/007_notice_kinds.sql -f consumer/sql/008_reports.sql -f consumer/sql/009_seen_there.sql -f consumer/sql/010_news_counts.sql -f consumer/sql/011_dm_pace.sql -f consumer/sql/test_dm_pace.sql
+```
+
+It ends with `pace: all checks passed`. Push's pass with 011 in too. The other five don't, since they check that a message goes at the pace before it, so run those without it.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

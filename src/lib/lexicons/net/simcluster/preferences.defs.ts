@@ -96,12 +96,12 @@ type Main = {
 	awayAfter?: '8h' | '24h' | l.UnknownString;
 
 	/**
-	 * True: this person asked for Bluesky messages about everything in one or more rooms, or for a digest, so a browser they use the site in says when they are here, and what they could have seen meanwhile isn't sent. Missing: they haven't.
+	 * True: this person asked for Bluesky messages about themselves or about everything in one or more rooms, or for a digest, so a browser they use the site in says when they are here, and what they could have seen meanwhile isn't sent. Missing: they haven't.
 	 */
 	roomMessages?: boolean;
 
 	/**
-	 * The same, for notifications on one of their devices.
+	 * True: this person asked for everything in one or more rooms, or for a digest, on one of their devices, so a browser they use the site in says when they are here. Missing: they haven't.
 	 */
 	roomPushes?: boolean;
 	updatedAt: l.DatetimeString;

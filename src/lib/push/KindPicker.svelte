@@ -32,6 +32,8 @@
 		/** Whether what is about one person can be chosen, which needs them signed in. */
 		signedIn: boolean;
 		busy: boolean;
+		/** How often everything in a room is told of, where that isn't as often as the rest. */
+		roomsOften?: string;
 		choose: (kinds: Kind[]) => Promise<unknown>;
 	};
 	let {
@@ -41,6 +43,7 @@
 		moderator = false,
 		signedIn,
 		busy,
+		roomsOften,
 		choose
 	}: Props = $props();
 
@@ -109,7 +112,7 @@
 	</fieldset>
 	{#if member}
 		<fieldset class="rooms">
-			<legend class="small muted">Everything in a room, once an hour at most</legend>
+			<legend class="small muted">Everything in a room{roomsOften ? `, ${roomsOften}` : ''}</legend>
 			{#each rooms as { kind, room } (kind)}{@render tick(kind, room.name)}{/each}
 		</fieldset>
 		<div class="digest">

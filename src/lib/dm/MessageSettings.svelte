@@ -61,7 +61,7 @@
 		{:else if !kinds.length}
 			<p>
 				{member
-					? 'Get a Bluesky DM for mentions and announcements, and a weekly digest.'
+					? 'Get a Bluesky DM for mentions, replies, poll comments and announcements, and a weekly digest.'
 					: 'Get a Bluesky DM for announcements.'}
 				Follow <Sender from={messages.from} /> first, so it can reach you.
 				{#if moderator}
@@ -80,13 +80,20 @@
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on again', again, true)}
 			</div>
 		{:else if standing === 'ok'}
-			<p class="small muted"><Sender from={messages.from} /> DMs you about:</p>
+			<p class="small muted">
+				<Sender from={messages.from} /> DMs you about these.
+				{#if member}
+					Three a day at most, not counting
+					{moderator ? 'announcements, digests and reports.' : 'announcements and digests.'}
+				{/if}
+			</p>
 			<KindPicker
 				{kinds}
 				{member}
 				{moderator}
 				signedIn
 				busy={messages.busy}
+				roomsOften="with your other DMs or once a day"
 				choose={(chosen) => messages.choose(MESSAGE_KINDS.filter((k) => chosen.includes(k)))}
 			/>
 			<div class="row">{@render button('Turn off', () => messages.choose([]))}</div>

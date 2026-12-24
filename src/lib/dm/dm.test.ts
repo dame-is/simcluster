@@ -112,16 +112,16 @@ describe('asking for messages', () => {
 		expect(messages.busy).toBe(false);
 	});
 
-	it('keeps in their account whether they asked for everything in a room', async () => {
+	it('keeps in their account whether they asked for something that waits', async () => {
 		const set = vi.spyOn(fake.settings, 'set');
-		fake.answers = [{ kinds: ['mentions', 'room:chat', 'bluesky'], standing: 'ok' }];
+		fake.answers = [{ kinds: ['mentions', 'bluesky'], standing: 'ok' }];
 		const messages = new Messages();
 		await finish(messages.start('did:plc:me'));
-		expect(messages.now!.kinds).toEqual(['mentions', 'room:chat']);
+		expect(messages.now!.kinds).toEqual(['mentions']);
 		expect(set.mock.calls).toEqual([[{ roomMessages: true }]]);
 		fake.settings.roomMessages = true;
-		fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-		await finish(messages.choose(['mentions']));
+		fake.answers = [{ kinds: ['announcements'], standing: 'ok' }];
+		await finish(messages.choose(['announcements']));
 		expect(set.mock.calls[1]).toEqual([{ roomMessages: null }]);
 		fake.settings.roomMessages = false;
 	});

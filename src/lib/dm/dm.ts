@@ -6,10 +6,18 @@
  * can be tested; dm.svelte.ts does the asking.
  */
 
-import { NOTICE_KINDS } from '#lib/push/config.ts';
+import { ABOUT_YOU, anyWaits, NOTICE_KINDS } from '#lib/push/config.ts';
 
 export const MESSAGE_KINDS = NOTICE_KINDS;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+/**
+ * Whether any of them waits before it is sent, and isn't sent to someone who
+ * has been on the site meanwhile. By message that is what is about them too,
+ * which a device is told of as it happens.
+ */
+export const messageWaits = (kinds: readonly MessageKind[]) =>
+	anyWaits(kinds) || [...ABOUT_YOU, 'rooms' as const].some((kind) => kinds.includes(kind));
 
 const STANDINGS = ['new', 'ok', 'follow', 'off', 'blocked', 'gone', 'stopped'] as const;
 

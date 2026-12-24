@@ -189,9 +189,9 @@ describe('offering notifications', () => {
 		const offer = new Offer();
 		await offer.look('did:plc:me');
 		offer.up = true;
-		fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-		await offer.turnOn(['bluesky'], ['mentions']);
-		expect(fake.asked).toEqual([['mentions']]);
+		fake.answers = [{ kinds: ['rooms'], standing: 'ok' }];
+		await offer.turnOn(['bluesky'], ['rooms']);
+		expect(fake.asked).toEqual([['rooms']]);
 		expect(offer.up).toBe(false);
 		expect(fake.tour.record.notices).toBeTruthy();
 	});
@@ -201,21 +201,21 @@ describe('offering notifications', () => {
 		await offer.look('did:plc:me');
 		offer.up = true;
 		fake.answers = [
-			{ kinds: ['mentions'], standing: 'follow' },
-			{ kinds: ['mentions'], standing: 'ok' }
+			{ kinds: ['rooms'], standing: 'follow' },
+			{ kinds: ['rooms'], standing: 'ok' }
 		];
-		await offer.turnOn(['bluesky'], ['mentions']);
+		await offer.turnOn(['bluesky'], ['rooms']);
 		expect(offer.up).toBe(true);
 		offer.settled();
 		expect(fake.tour.record.notices).toBeUndefined();
 		await offer.again();
-		expect(fake.asked).toEqual([['mentions'], ['mentions']]);
+		expect(fake.asked).toEqual([['rooms'], ['rooms']]);
 		expect(offer.up).toBe(false);
 	});
 
 	it('comes back up when they are back from their server, and finishes', async () => {
 		fake.choosing = true;
-		fake.answers = [{ kinds: ['mentions'], standing: 'follow' }];
+		fake.answers = [{ kinds: ['rooms'], standing: 'follow' }];
 		const offer = new Offer();
 		const looking = offer.look('did:plc:me');
 		expect(offer.due).toBe(true);
@@ -258,13 +258,13 @@ describe('offering notifications', () => {
 		it('turns both on from one press', async () => {
 			const offer = await shown();
 			const device = answers('on');
-			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-			const turning = offer.turnOn(both, ['mentions']);
+			fake.answers = [{ kinds: ['rooms'], standing: 'ok' }];
+			const turning = offer.turnOn(both, ['rooms']);
 			// Straight from the press, or the browser won't ask.
-			expect(device).toHaveBeenCalledWith(['mentions']);
+			expect(device).toHaveBeenCalledWith(['rooms']);
 			expect(offer.ways).toEqual(both);
 			await turning;
-			expect(fake.asked).toEqual([['mentions']]);
+			expect(fake.asked).toEqual([['rooms']]);
 			expect(offer.up).toBe(false);
 		});
 
@@ -272,10 +272,10 @@ describe('offering notifications', () => {
 			const offer = await shown();
 			answers('on');
 			fake.answers = [
-				{ kinds: ['mentions'], standing: 'follow' },
-				{ kinds: ['mentions'], standing: 'ok' }
+				{ kinds: ['rooms'], standing: 'follow' },
+				{ kinds: ['rooms'], standing: 'ok' }
 			];
-			await offer.turnOn(both, ['mentions']);
+			await offer.turnOn(both, ['rooms']);
 			expect(offer.up).toBe(true);
 			await offer.again();
 			expect(offer.up).toBe(false);
@@ -284,8 +284,8 @@ describe('offering notifications', () => {
 		it('takes no from the browser as an answer, and stays up for anything else', async () => {
 			const said = await shown();
 			answers('blocked');
-			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-			await said.turnOn(both, ['mentions']);
+			fake.answers = [{ kinds: ['rooms'], standing: 'ok' }];
+			await said.turnOn(both, ['rooms']);
 			expect(said.up).toBe(false);
 
 			fake.push.state = 'off';
@@ -293,8 +293,8 @@ describe('offering notifications', () => {
 			fake.answers = [nothing];
 			const failed = await shown();
 			answers('off', 'Try again.');
-			fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
-			await failed.turnOn(both, ['mentions']);
+			fake.answers = [{ kinds: ['rooms'], standing: 'ok' }];
+			await failed.turnOn(both, ['rooms']);
 			expect(failed.up).toBe(true);
 			expect(failed.ways).toEqual(both);
 			expect(failed.some).toBe(true);
@@ -304,8 +304,8 @@ describe('offering notifications', () => {
 			fake.account.pushing = 'no';
 			const offer = await shown();
 			answers('on');
-			await offer.turnOn(both, ['mentions']);
-			expect(fake.held).toEqual([['mentions']]);
+			await offer.turnOn(both, ['rooms']);
+			expect(fake.held).toEqual([['rooms']]);
 			// Turning on the device has sent them by now.
 			expect(fake.asked).toEqual([]);
 		});
@@ -321,8 +321,8 @@ describe('offering notifications', () => {
 			fake.answers = [nothing];
 			const refused = await shown();
 			answers('blocked');
-			await refused.turnOn(both, ['mentions']);
-			expect(fake.asked.at(-1)).toEqual(['mentions']);
+			await refused.turnOn(both, ['rooms']);
+			expect(fake.asked.at(-1)).toEqual(['rooms']);
 			expect(refused.refused).toBe(true);
 		});
 	});

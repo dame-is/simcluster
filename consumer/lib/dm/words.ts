@@ -41,7 +41,7 @@ export type ChatMessage = {
 	}[];
 };
 
-/** News from the queue (dm_take in consumer/sql/010_news_counts.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
+/** News from the queue (dm_take in consumer/sql/011_dm_pace.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
 export type News =
 	| { kind: 'rooms'; why?: unknown; room?: unknown; path?: unknown }
 	| { kind: 'announcements'; text?: unknown; link?: unknown }
@@ -71,6 +71,14 @@ function put(pieces: Piece[]): ChatMessage {
 }
 
 const link = (uri: string): Piece => ({ text: uri.replace(/^https?:\/\//, ''), uri });
+
+const SETTINGS = link(`${SITE}/settings/notifications`);
+/** What every message ends with: how to have fewer of them, and then how to have none. */
+const FOOT: Piece[] = [
+	{ text: '\n\nChange what you get: ' },
+	SETTINGS,
+	{ text: '\nReply STOP to stop.' }
+];
 
 /** The channel of the chat that a line's address names, or null for the chat's own. */
 function channelIn(path: unknown): string | null {
@@ -188,12 +196,10 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 		}
 		pieces.push(...(pieces.length ? [{ text: '\n' }] : []), ...line);
 	}
-	return put([...pieces, { text: '\n\nReply STOP to stop these.' }]);
+	return put([...pieces, ...FOOT]);
 }
 
-const SETTINGS = link(`${SITE}/settings/notifications`);
-
-/** The first message, which shows them that messages arrive. */
+/** The first message, which shows them that messages arrive. How many a day is dm_take's to keep to, and it counts only what is about them and the rooms. */
 export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 	const what = [
 		wanted(kinds, 'mention') && 'mentions',
@@ -205,19 +211,20 @@ export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 		digestEvery(kinds) && `a ${digestEvery(kinds) === 'day' ? 'daily' : 'weekly'} digest`
 	].filter((words) => typeof words === 'string');
 	const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(what);
-	return put([
-		{
-			text: `You’ll get messages here from simcluster.net: ${list}.\n\nReply STOP to stop, or change what you get: `
-		},
-		SETTINGS
-	]);
+	const counts = kinds.some(
+		(k) => !['announcements', 'reports'].includes(k) && !k.startsWith('digest:')
+	);
+	const most = counts ? ' Three a day at most, not counting announcements and digests.' : '';
+	return put([{ text: `You’ll get messages here from simcluster.net: ${list}.${most}` }, ...FOOT]);
 }
 
 /** The answers to STOP and to START. */
 export const stopped = (): ChatMessage =>
-	put([{ text: 'Okay, no more messages. Reply START to get them again.' }]);
-export const started = (): ChatMessage =>
-	put([{ text: 'Okay, you’ll get them again. Reply STOP to stop.' }]);
+	put([
+		{ text: 'Okay, no more messages. Reply START to get them again, or change what you get: ' },
+		SETTINGS
+	]);
+export const started = (): ChatMessage => put([{ text: 'Okay, you’ll get them again.' }, ...FOOT]);
 
 const STOP = /^\W*(stop|unsubscribe|opt out)\W*$/i;
 const START = /^\W*(start|unstop|resume)\W*$/i;
