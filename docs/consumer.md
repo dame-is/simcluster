@@ -52,7 +52,7 @@ Every table and column has a comment in the database saying what it holds; the t
 
 ## Looking back
 
-Everything in the table above marked "for good" can be charted as far back as it goes: `activity` from 19 December 2026, the daily counts from 14 December, `closeness` and `orbit` from 20 December. `daily_accounts` came with `012_history.sql`, which fills the last six whole days when it goes in and nothing before them.
+Everything in the table above marked "for good" can be charted as far back as it goes: `activity` from 19 December 2026, the daily counts from 14 December, `closeness` and `orbit` from 20 December. `daily_accounts` came with `012_history.sql`, which fills the last six whole days when it goes in and nothing before them. It went into the site's project on 24 December 2026, so there it starts on the 18th.
 
 **Groups move, and their names don't say so.** The counts by group are kept under the names the groups had that day. When the saved graph is rebuilt an account can go to another group, and a subgroup's number is only its place by size, so B2 before and after may be different people. `group_history` has who was in what and when: a new row each time an account's place changes, written by a trigger on `accounts`. The dates in `since` are when that happened, so a chart by group can break its line there:
 
@@ -72,7 +72,7 @@ or put `group_history` in place of `accounts`, with the `since` and `until` arou
 
 **What is let go.** After 7 days nothing says who replied to, quoted, reposted or liked whom, only how many each account gave and got. That was left out on purpose. The records are public, but a lasting table of who talks to whom, readable with a public key, is more than the sum of them. Follows and blocks between tracked accounts are the exception, and are kept.
 
-**Tried** on a local Postgres 16 with `consumer/sql/test_history.sql`, on 24 December 2026: filling the days already there, a day's counts, a rebuilt graph that moves, drops and adds accounts, and who can read and write. Not yet on the real database.
+**Tried** on a local Postgres 16 with `consumer/sql/test_history.sql`, on 24 December 2026: filling the days already there, a day's counts, a rebuilt graph that moves, drops and adds accounts, and who can read and write. It was put on the real database the same day. The rows for 21 to 23 December came to the same number of records as `daily_records` has, and both tables could be read with the public key. Still to be seen: a night's roll-up there, and a rebuilt graph moving anyone.
 
 ## Which records
 

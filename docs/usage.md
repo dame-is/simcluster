@@ -87,5 +87,6 @@ On 24 December 2026:
 - Unit tests: `src/lib/usage/usage.test.ts` (what a visit counts as, over days, months and tabs, what is sent, and a database without the tables) and `consumer/lib/push/push.test.ts` (that only checked writes are counted, and that a failure stops no push).
 - The SQL on a local Postgres 16, with `consumer/sql/test_site_usage.sql`.
 - A production build in Chromium, signed out, with Supabase stood in for: the first visit, going between Home, the Map, About and the chat, moving about inside the Map, loading the page again, a browser driven by a program, and a database without the tables.
+- The real database, once the SQL was in, with the public key: neither table could be read, `site_wrote()` was refused, and `site_opened()` answered, for a place that isn't one, without counting it.
 
-Not tried: a member signed in with a real account, the real database, a real relay from the rooms, Safari, Firefox, or a phone.
+Not tried: a member signed in with a real account, a real relay from the rooms, Safari, Firefox, or a phone.
