@@ -17,7 +17,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Arcade         | Six small games with scoreboards, and one made elsewhere                                      | Members |
 | Icebreakers    | One question a day                                                                            | Members |
 | Polls          | Questions put to the group, with votes and comments                                           | Members |
-| Create         | Things to make with: the Whiteboard, and Music (admins only for now)                          | Members |
+| Create         | Things to make with: the Whiteboard, and Music, with the group's shelf of tapes               | Members |
 | Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)                         | Members |
 | Grain          | Albums of photos shared by members, kept as galleries on [grain.social](https://grain.social) | Members |
 | Feed           | What the cluster posts on Bluesky, live                                                       | Anyone  |

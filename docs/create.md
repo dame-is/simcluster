@@ -2,10 +2,10 @@
 
 Create is the room for things to make with. It is the room the Whiteboard was, grown: on 24 December 2026 the Whiteboard's room took the name Create and a second thing to make with, Music, and the board became one of two pages in it.
 
-| Page       | What it is                                                                                       | Address              | Who goes in                           |
-| ---------- | ------------------------------------------------------------------------------------------------ | -------------------- | ------------------------------------- |
-| Whiteboard | One big board to draw on and stick notes to                                                      | `/create/whiteboard` | Members                               |
-| Music      | A board for making music: a tape deck over a rack of instruments, and the group's shelf of tapes | `/create/music`      | The group's admins, while it is tried |
+| Page       | What it is                                                                                       | Address              | Who goes in |
+| ---------- | ------------------------------------------------------------------------------------------------ | -------------------- | ----------- |
+| Whiteboard | One big board to draw on and stick notes to                                                      | `/create/whiteboard` | Members     |
+| Music      | A board for making music: a tape deck over a rack of instruments, and the group's shelf of tapes | `/create/music`      | Members     |
 
 Most of this page is about Music. [The Whiteboard](#the-whiteboard) says what the change meant for the board, and [The group's shelf](#the-groups-shelf) is where members share tapes.
 
@@ -21,7 +21,7 @@ Create is one room, and the Whiteboard and Music are pages of it (`SUBROOMS` in 
 
 Create is listed with `keeps: true`, as the Whiteboard was: both pages show records from the rooms space, so the room opens once that space has been read.
 
-Create is open to members. Music is listed in `UNDER_CONSTRUCTION` by itself, so only the group's admins can go into it, to try it, and other members see "Under construction" on its door and on its page ([Rooms under construction](atproto.md#rooms-under-construction)). Taking `music` out of that list opens it. Listing Create instead would shut the Whiteboard with it, which is why a page of a room can be listed alone.
+Create is open to members, and so are both of its pages. Music opened to them on 24 December 2026. For the first part of that day, the day it was added, it was listed in `UNDER_CONSTRUCTION` by itself, so only the group's admins could go into it, to try it, and other members saw "Under construction" on its door and on its page ([Rooms under construction](atproto.md#rooms-under-construction)). Listing Create instead would have shut the Whiteboard with it, which is why a page of a room can be listed alone.
 
 `G` then `B` goes to Create (every letter of its name was taken; B is for the two boards in it), and `G` then `W` goes to the Whiteboard, as it did. The shortcut to Create is the one the room always had (`go-whiteboard` in `src/lib/keys/actions.ts`), and the Whiteboard's page has one of its own (`go-board`). A member who had given the room's shortcut keys of their own will find that those go to Create's front. Music has no keys until someone gives it some.
 
@@ -242,8 +242,7 @@ All in `src/lib/create/`:
 
 ## Not yet
 
-- **Opening Music to members.** It is for the group's admins while it is tried. Taking `music` out of `UNDER_CONSTRUCTION` opens it.
-- **News of a tape.** A new tape on the shelf does not count on Create's tile, in the summary of what happened while someone was away, or towards a notification, and nobody is told when something is made from their tape. While only admins can go into Music, a count would point most members at a page that is shut to them. The room's news is what is new on the Whiteboard, as it was.
+- **News of a tape.** A new tape on the shelf does not count on Create's tile, in the summary of what happened while someone was away, or towards a notification, and nobody is told when something is made from their tape. It was left out while only admins could go into Music, when a count would have pointed most members at a page that was shut to them. Music is open now, and the count has not been added. The room's news is what is new on the Whiteboard, as it was.
 - **A tape kept to oneself.** Every saved tape is on the shelf, for the whole group. A tape that is not saved stays in the browser it was made in, and a link hands one to someone without saving it.
 - **A voice on the shelf.** A take is sound, not numbers, and stays in the browser it was recorded in. Sharing one would mean putting the sound up on the member's server as a blob, which the site has no permission for in this space and which was not looked into.
 - **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns, which the shelf already allows in a plain way: one member saves a tape, another makes something from it and saves that, and each says what it came from. One tape that several members can change in place is not built: a member can write only to their own account, so it would have to be a tape whose parts are separate records by different people, put together when read. Playing in time with each other over a network is further off than that, and was not looked into.

@@ -401,10 +401,11 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * others, but only the group's admins can go in, to try them; a member sees a
  * sign saying the room isn't open yet (src/lib/atproto/access.svelte.ts,
  * src/lib/ui/Locked.svelte). Take a room out of here to open it to members.
+ * None is listed since Music, in Create, opened on 24 December 2026.
  *
  * A room inside another (SUBROOMS) can be listed by itself, which shuts that
- * page and leaves the room that holds it open: Create is open, for the
- * Whiteboard in it, while its Music is tried.
+ * page and leaves the room that holds it open: Create was open, for the
+ * Whiteboard in it, while its Music was tried.
  *
  * Only members' rooms can be listed, or what is inside one: an open room
  * (OPEN_ROOMS) is let into before anyone is asked who they are
@@ -413,9 +414,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * Like the members-only lock, this is what the site shows, not what keeps
  * anything private: a member could still read the room's space from elsewhere.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([
-	'music'
-]);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId | SubroomId> = new Set<RoomId | SubroomId>([]);
 
 /**
  * The floor: its size in cells, the square in the middle where the site's mark

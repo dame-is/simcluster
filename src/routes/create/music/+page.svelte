@@ -1,9 +1,9 @@
 <!--
   Music, inside the Create room: a board for making music on. The room's
   shell lets members in and says who is in Create; the board itself is
-  src/lib/create/Studio.svelte. While Music is listed as being built
-  (UNDER_CONSTRUCTION in src/lib/rooms.ts), only the group's admins get past
-  the shell.
+  src/lib/create/Studio.svelte. Music has been open to every member since
+  24 December 2026; before that only the group's admins got past the
+  shell, while it was tried.
 -->
 <script lang="ts">
 	import Studio from '#lib/create/Studio.svelte';

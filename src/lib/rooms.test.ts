@@ -182,12 +182,13 @@ describe('Create, which was the Whiteboard', () => {
 		expect(subroomForPath('/whiteboard/')).toBe(board);
 	});
 
-	it('keeps what is written there, for members only, and is open while Music is tried', () => {
+	it('keeps what is written there, for members only, with both things in it open to them', () => {
 		expect(create.keeps).toBe(true);
 		expect(OPEN_ROOMS.has('whiteboard')).toBe(false);
 		expect(UNDER_CONSTRUCTION.has('whiteboard')).toBe(false);
 		expect(UNDER_CONSTRUCTION.has('board')).toBe(false);
-		expect(UNDER_CONSTRUCTION.has('music')).toBe(true);
+		// Music was tried by the group's admins until it opened, on 24 December 2026.
+		expect(UNDER_CONSTRUCTION.has('music')).toBe(false);
 	});
 });
 
