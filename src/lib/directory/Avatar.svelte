@@ -5,7 +5,7 @@
 
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
+	import { fade } from '#lib/ui/motion.ts';
 	import { inkColor, inkFor, initials, onInk } from '#lib/data/text.ts';
 	import { thumb } from './profiles.svelte.ts';
 
