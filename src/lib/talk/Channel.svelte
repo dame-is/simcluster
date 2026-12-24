@@ -79,8 +79,9 @@
 	 * member can delete a line of their own, from its menu.
 	 *
 	 * Beside the box a button opens the emoji picker, to put emoji in what is
-	 * being written (./EmojiButton.svelte). On the smallest phones the box has
-	 * a row of its own, and the buttons and Send are under it.
+	 * being written (./EmojiButton.svelte). A phone goes without it: its own
+	 * keyboard has emoji, and the box needs the width. On the smallest phones
+	 * the box has a row of its own, with pictures and Send under it.
 	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
@@ -700,6 +701,8 @@
 		// Not "say something in Icebreakers", which reads as the place to suggest a question.
 		if (channel === 'icebreakers')
 			return short ? 'Chat with the group' : `Chat with the group as ${me}`;
+		// A phone's box has no width for the room's name, which is over the log.
+		if (display.phone) return 'Say something';
 		return short ? `Say something in ${where}` : `Say something in ${where} as ${me}`;
 	});
 </script>
@@ -995,7 +998,9 @@
 					bind:field
 					bind:value={draft}
 				/>
-				<EmojiButton {field} onpick={(emoji) => box?.insert(emoji)} />
+				{#if !display.phone}
+					<EmojiButton {field} onpick={(emoji) => box?.insert(emoji)} />
+				{/if}
 				<button class="btn" data-kind="primary" type="submit" disabled={!canSend}>Send</button>
 			</form>
 			{#if !draft.trim()}<AskToTell />{/if}

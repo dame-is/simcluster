@@ -120,13 +120,6 @@
 		}
 	}
 
-	/* Clear of the strip of channels at the head of the Chat room. */
-	@media (max-width: 760px) {
-		.note {
-			margin-top: 56px;
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.track i {
 			transition: none;

@@ -42,6 +42,10 @@
 	 * Once it is open, a line under its name says so while what a few members
 	 * wrote there is still on its way (`awaited`, StillLoading.svelte).
 	 *
+	 * A room can put a heading of its own in place of its name on a phone, once
+	 * it is open or opening (`heading`): the chat room's name is how its
+	 * channels are changed there. Then only the arrow before it goes up.
+	 *
 	 * The room's name is also the way up one level. A room inside a room
 	 * (`sub`), at its own front page, has the room it is in named before it
 	 * instead, since its own name would lead nowhere new. The name stays at the
@@ -71,6 +75,7 @@
 		opening = null,
 		awaited,
 		fill,
+		heading,
 		bones: standin,
 		children
 	}: {
@@ -87,6 +92,8 @@
 		 * that, the page is taller than the window and scrolls.
 		 */
 		fill?: number;
+		/** On a phone, what stands in place of the room's name: its own `h1`, with whatever else the name does. */
+		heading?: Snippet;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -101,8 +108,6 @@
 		const place = placeHere();
 		return place.up && place.room?.id === room.id ? place.up : null;
 	});
-	/** Whether the name is the way up: everywhere but at the front of a room inside a room. */
-	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
 	const moved = $derived((scrollY.current ?? 0) > 0);
@@ -120,12 +125,20 @@
 		return door.kind === 'open' ? opening : null;
 	});
 
+	/** Whether the room itself is on the page, or its bones, and not what would let someone in. */
+	const inside = $derived(finding !== null || door.kind === 'open');
 	/**
 	 * Whether the room fills the window: only on a phone, where the dock stands over the foot of
 	 * the page, and only the room itself or its bones. What a locked room says can be taller than
 	 * the window, and scrolls with the page.
 	 */
-	const filling = $derived(!!fill && display.phone && (finding !== null || door.kind === 'open'));
+	const filling = $derived(!!fill && display.phone && inside);
+	/** The room's own heading, where it stands in for the name. */
+	const own = $derived(display.phone && inside ? heading : undefined);
+	/** Whether the front of a room inside a room is what is open: its name would lead nowhere new. */
+	const front = $derived(!!sub && up?.href === room.path);
+	/** Whether the name is the way up: everywhere but there, and where the name does something of its own. */
+	const upByName = $derived(!front && !own);
 
 	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
 
@@ -158,7 +171,12 @@
 				<div class="name" data-up={up && upByName ? '' : undefined}>
 					{#if up}
 						<!-- With the name, the whole of it is the link (its ::after is stretched over it). -->
-						<a class="up" data-crumb={upByName ? undefined : ''} href={resolve(up.href)}>
+						<a
+							class="up"
+							data-crumb={front ? '' : undefined}
+							data-alone={own ? '' : undefined}
+							href={resolve(up.href)}
+						>
 							<svg viewBox="0 0 16 16" aria-hidden="true">
 								<path
 									d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
@@ -167,18 +185,23 @@
 									stroke-width="1.6"
 								/>
 							</svg>
-							<span class={{ 'sr-only': upByName }}>
+							<span class={{ 'sr-only': !front }}>
 								<span class="sr-only">Up to </span>{up.label}
 							</span>
 						</a>
 					{/if}
-					<i class="swatch" aria-hidden="true"></i>
-					<h1 class="display">{name}</h1>
+					{#if own}
+						{@render own()}
+					{:else}
+						<i class="swatch" aria-hidden="true"></i>
+						<h1 class="display">{name}</h1>
+					{/if}
 				</div>
 				<p class="blurb">{blurb}</p>
 				{#if here.length}
 					<div class="here">
-						<HereNow {here} name={room.name} />
+						<!-- Fewer beside a heading of the room's own, which needs the width. -->
+						<HereNow {here} name={room.name} most={own ? 3 : 6} />
 					</div>
 				{/if}
 				{#if talks}
@@ -421,6 +444,17 @@
 		inset: -6px -8px;
 		content: '';
 		border-radius: var(--radius-control);
+	}
+
+	/* Beside a name that does something of its own, the arrow is a link by itself, pressed over more than is drawn. */
+	.up[data-alone] {
+		position: relative;
+	}
+
+	.up[data-alone]::after {
+		position: absolute;
+		inset: -12px -6px -12px -14px;
+		content: '';
 	}
 
 	.name[data-up] .up:focus-visible {
