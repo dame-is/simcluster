@@ -131,10 +131,14 @@
 	});
 
 	// Whoever signs in, ask the group what they are to it, and find what this browser
-	// kept of everyone's names.
+	// kept of everyone's names. Someone whose kept sign-in could not be picked up after
+	// all shows as signed out, and is nobody to the group until it is.
+	let signedIn: string | null = null;
 	$effect(() => {
 		const did = account.did;
 		untrack(() => {
+			if (signedIn && !did) group.forget(signedIn);
+			signedIn = did;
 			void known.open(did);
 			if (did) {
 				void group.loadStanding();
