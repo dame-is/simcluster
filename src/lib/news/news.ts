@@ -44,7 +44,7 @@ export type News = Partial<Record<RoomId, number>>;
 /** When a room was last looked at, in milliseconds. 0 is not known, and then nothing in it is called new. */
 export type LookedAt = (room: RoomId) => number;
 
-/** An ask on the Rainshare board, or an album in the Photos room, as far as this needs it. */
+/** An ask on the Rainshare board, or an album in the Grain room, as far as this needs it. */
 export type AskLike = { at: number; mine: boolean };
 
 /** What the rooms with spaces of their own have read, once they have been opened: null until then. */

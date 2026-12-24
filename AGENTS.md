@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 24 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 254 files and 3,289 tests, about 25 seconds
+npm test        # Vitest, 257 files and 3,322 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -85,6 +85,7 @@ Some things have one name on the site and another in the code.
 | subroom           | A page of a room that reads as a room inside it: the three in Landmarks, and the Whiteboard and Music in Create (`Subroom` in `rooms.ts`). It has no chat of its own.                                                              |
 | redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                                                                                                    |
 | Tangled           | The room for the site's code, read from Tangled. It was called the Forge, and its id and the code say `forge`.                                                                                                                     |
+| Grain             | The room for the group's albums of photos, kept on grain.social. It was called Photos, and its id and the code say `photos`.                                                                                                       |
 | the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                                                                                                |
 | paper, ink        | A palette's background and its four colours.                                                                                                                                                                                       |
 | bones             | What stands in for words and pictures while they arrive.                                                                                                                                                                           |

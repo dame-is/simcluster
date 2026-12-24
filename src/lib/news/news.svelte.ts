@@ -1,7 +1,7 @@
 /**
  * How many new things each room holds for the member, now: what the rooms
  * have read (src/lib/data/store.svelte.ts, and the Rainshare board and the
- * Photos room's pool once each has been opened), counted by ./news.ts from
+ * Grain room's pool once each has been opened), counted by ./news.ts from
  * when each room was last looked at (./looked.svelte.ts), and for chat lines
  * from how far each channel has been read (src/lib/talk/channels.svelte.ts).
  * A room the member has muted is left out (./watch.ts).
@@ -29,7 +29,7 @@ class Counts {
 		const board = rainshare.space;
 		const asks = board && board.status === 'live' ? board.asks : null;
 		const pool = photos.space;
-		// Albums by someone hidden from the member are not counted, as the Photos room doesn't show them
+		// Albums by someone hidden from the member are not counted, as the Grain room doesn't show them
 		// (src/lib/blocks). The Rainshare board shows everyone's asks, so they all count.
 		const albums =
 			pool && pool.status === 'live' ? pool.albums.filter((a) => !hidden.sight(a.repo)) : null;

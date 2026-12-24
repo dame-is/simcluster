@@ -7,7 +7,7 @@
 	 * What stands in place of pictures with a content warning, until someone
 	 * chooses to see them: the warning, a line saying who put it there, and a
 	 * Show button, or why there isn't one. The pictures aren't fetched until
-	 * Show is pressed. The Feed, Photos and redth.at all use it, and labels.ts
+	 * Show is pressed. The Feed, Grain and redth.at all use it, and labels.ts
 	 * decides when.
 	 */
 	let {

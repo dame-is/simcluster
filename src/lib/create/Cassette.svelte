@@ -8,12 +8,12 @@
   before a first save (./SaveCard.svelte) and on the one that flies to the
   shelf (./Flight.svelte).
 
-  The one that is on the board is marked, and while the board plays, its
+  The one that is on the board is marked, and while the tape plays, its
   reels turn and a line crosses its window where the tape is (--through,
-  which ./Studio.svelte writes on the board). For someone who asks for less
-  motion the reels stand still.
+  which ./Music.svelte writes above both of Music's pages). For someone who
+  asks for less motion the reels stand still.
 
-  ./GroupShelf.svelte lays these out with who saved each under it, and
+  ./Gallery.svelte lays these out with who saved each under it, and
   ./Shelf.svelte lays out a member's own.
 -->
 <script lang="ts">

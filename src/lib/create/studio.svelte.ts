@@ -26,6 +26,7 @@ import { keepsWords } from '#lib/update/stake.ts';
 import { due, inLoop, placed, positionAt, retimed, started, type Clock } from './clock.ts';
 import { taken } from './group.ts';
 import { packed, tapeHref, unpacked } from './link.ts';
+import { BOARD } from './pages.ts';
 import { rolled } from './patterns.ts';
 import { drawn, drawnSeconds, fileOf } from './render.ts';
 import {
@@ -903,7 +904,7 @@ class Studio {
 			adult: false,
 			tags: [],
 			at: tape.changed,
-			link: '/create/music',
+			link: BOARD,
 			here: true
 		});
 	}

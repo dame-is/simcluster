@@ -605,7 +605,7 @@ describe('what a push from the rooms says', () => {
 	it('says that something was reported and where, never who by, and opens the back room', () => {
 		const report = { ...row, why: 'report', room: 'photos', path: '/backroom' };
 		expect(relayMessage(report, 'ada.example.com', 5)).toEqual({
-			title: 'Something was reported in Photos',
+			title: 'Something was reported on Grain',
 			url: '/backroom',
 			tag: 'reports',
 			at: 5
@@ -627,15 +627,16 @@ describe('what a push from the rooms says', () => {
 			at: 5
 		});
 		const several = newsPush(['rainshare', 'chat', 'photos'])!;
-		expect(several.title).toBe('New in the chat, Photos and Rainshare');
+		expect(several.title).toBe('New in the chat, Grain and Rainshare');
 		expect(several.url).toBe('/');
 		expect(newsPush([])).toBeNull();
 		expect(newsPush(['attic', null])).toBeNull();
-		// A room that has moved is opened at the address it had, which goes on to where its news is
-		// (Create, which was the Whiteboard: `was` in src/lib/rooms.ts goes on to the board's page).
+		// A room is opened at its own address, but for Create, which was the Whiteboard: its news is
+		// the board's, and the address it had goes on to the board's page (`was` in src/lib/rooms.ts).
+		// Grain, which was Photos, is opened at the address it has.
 		for (const room of names.NEWS_ROOMS) {
 			const there = roomById(room);
-			expect(there?.was ?? there?.path).toBe(newsPush([room])!.url);
+			expect(room === 'whiteboard' ? there?.was : there?.path).toBe(newsPush([room])!.url);
 		}
 	});
 	it('says how much is new, and what, when it was said', () => {
@@ -660,7 +661,7 @@ describe('what a push from the rooms says', () => {
 		expect(words('icebreakers', { 'icebreakers:answer': 2 })[0].words).toBe(
 			'2 new answers in Icebreakers'
 		);
-		expect(words('photos', { 'photos:album': 1 })[0].words).toBe('1 new album in Photos');
+		expect(words('photos', { 'photos:album': 1 })[0].words).toBe('1 new album on Grain');
 		expect(words('rainshare', { 'rainshare:ask': 1 })[0].words).toBe('1 new ask on Rainshare');
 	});
 	it('gives no number for drawings and scores, which come in runs', () => {
@@ -699,7 +700,7 @@ describe('what a push from the rooms says', () => {
 		const missed = { every: 'week', rooms: ['chat', 'photos'], about: { replies: 1, mentions: 3 } };
 		expect(digestPush(missed, 5)).toEqual({
 			title: 'Your weekly digest',
-			body: '3 mentions of you. 1 reply to you. New in the chat and Photos.',
+			body: '3 mentions of you. 1 reply to you. New in the chat and Grain.',
 			url: '/',
 			tag: 'digest',
 			at: 5
@@ -707,7 +708,7 @@ describe('what a push from the rooms says', () => {
 		expect(digestPush({ every: 'day', rooms: ['chat'] })!.title).toBe('Your daily digest');
 		const counted = { replies: 1, 'chat:chat': 40, 'photos:album': 2 };
 		expect(digestPush({ every: 'day', rooms: ['chat', 'photos'], about: counted })!.body).toBe(
-			'1 reply to you. 40 new messages in the chat. 2 new albums in Photos.'
+			'1 reply to you. 40 new messages in the chat. 2 new albums on Grain.'
 		);
 		expect(
 			digestPush({ every: 'day', rooms: [], about: { replies: 0, comments: 1.5 } })

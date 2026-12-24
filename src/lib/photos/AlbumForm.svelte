@@ -16,7 +16,7 @@
 	import type { PhotoSpace } from './space.svelte.ts';
 
 	/**
-	 * Making an album in the Photos room: pick up to 20 photos, describe
+	 * Making an album in the Grain room: pick up to 20 photos, describe
 	 * each for people who can't see it, give the album a title, and say if
 	 * it needs a content warning. It becomes a gallery on Grain
 	 * (./draft.ts). Given `to`, one of the member's own albums, the same form

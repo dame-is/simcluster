@@ -2,6 +2,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { resolve } from '$app/paths';
+	import { BOARD_QUERY } from '#lib/create/pages.ts';
 	import Art from './Art.svelte';
 	import { player } from './player.svelte.ts';
 	import { clockTime } from './time.ts';
@@ -9,8 +10,10 @@
 	/**
 	 * The little player, along the foot of every page while it has a track
 	 * loaded (src/lib/listening/player.svelte.ts): one from plyr.fm, or a tape
-	 * handed over by the music board in the Create room. On a phone it sits just
-	 * above the dock. Pages leave room for it through --player-space.
+	 * handed over by the music board in the Create room, whose cover goes back
+	 * to the board, a level down from Music's front (src/lib/create/pages.ts).
+	 * On a phone it sits just above the dock. Pages leave room for it through
+	 * --player-space.
 	 */
 
 	const track = $derived(player.track);
@@ -30,7 +33,11 @@
 		}}
 	>
 		{#if track.here}
-			<a class="cover" href={resolve('/create/music')} title="Open on the music board">
+			<a
+				class="cover"
+				href="{resolve('/create/music')}{BOARD_QUERY}"
+				title="Open on the music board"
+			>
 				<Art candidates={[]} size={44} />
 				<span class="sr-only">Open {what} on the music board, in Create</span>
 			</a>

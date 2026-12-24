@@ -10,22 +10,22 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 
 ## The rooms
 
-| Room           | What it is                                                                   | Open to |
-| -------------- | ---------------------------------------------------------------------------- | ------- |
-| Chat           | A channel for every room, with replies, reactions and mentions               | Members |
-| redth.at       | The group's community on [redth.at](https://redth.at)                        | Members |
-| Arcade         | Six small games with scoreboards, and one made elsewhere                     | Members |
-| Icebreakers    | One question a day                                                           | Members |
-| Polls          | Questions put to the group, with votes and comments                          | Members |
-| Create         | Things to make with: the Whiteboard, and Music (admins only for now)         | Members |
-| Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)        | Members |
-| Photos         | Albums shared by members, kept as galleries on [Grain](https://grain.social) | Members |
-| Feed           | What the cluster posts on Bluesky, live                                      | Anyone  |
-| Listening room | What the cluster plays on teal.fm and Rocksky, and music made here           | Anyone  |
-| Map            | The cluster's social graph, to explore                                       | Anyone  |
-| Directory      | Every account in the cluster, and the servers they are on                    | Anyone  |
-| Tangled        | This site's code and issues, read from Tangled                               | Anyone  |
-| Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
+| Room           | What it is                                                                                    | Open to |
+| -------------- | --------------------------------------------------------------------------------------------- | ------- |
+| Chat           | A channel for every room, with replies, reactions and mentions                                | Members |
+| redth.at       | The group's community on [redth.at](https://redth.at)                                         | Members |
+| Arcade         | Six small games with scoreboards, and one made elsewhere                                      | Members |
+| Icebreakers    | One question a day                                                                            | Members |
+| Polls          | Questions put to the group, with votes and comments                                           | Members |
+| Create         | Things to make with: the Whiteboard, and Music, with the group's shelf of tapes               | Members |
+| Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)                         | Members |
+| Grain          | Albums of photos shared by members, kept as galleries on [grain.social](https://grain.social) | Members |
+| Feed           | What the cluster posts on Bluesky, live                                                       | Anyone  |
+| Listening room | What the cluster plays on teal.fm and Rocksky, and music made here                            | Anyone  |
+| Map            | The cluster's social graph, to explore                                                        | Anyone  |
+| Directory      | Every account in the cluster, and the servers they are on                                     | Anyone  |
+| Tangled        | This site's code and issues, read from Tangled                                                | Anyone  |
+| Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot                         | Anyone  |
 
 ## Running it locally
 

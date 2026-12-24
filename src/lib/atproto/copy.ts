@@ -1,7 +1,7 @@
 /**
  * A copy of one of the group's spaces, kept up to date in the page and kept
  * by the browser between visits. The rooms (./rooms.svelte.ts), the redth.at
- * community, the Photos room's pool and the Rainshare board each have one.
+ * community, the Grain room's pool and the Rainshare board each have one.
  *
  * A space is not in one place. The group's host keeps the list of who has
  * written in it, and each member's records are in a repo of their own, on

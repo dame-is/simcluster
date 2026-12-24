@@ -12,7 +12,7 @@
 	 * The pictures that went with a line of chat, under its words
 	 * (./Channel.svelte). One picture is a print: the picture whole, on a
 	 * border of paper, turned a little. Several are a pile of prints with the
-	 * first on top, drawn as the Photos room draws an album in its list
+	 * first on top, drawn as the Grain room draws an album in its list
 	 * (src/lib/photos/stack.ts, and the page's own rules for `.pile` and
 	 * `.print`). A press opens them larger (`onopen`).
 	 *

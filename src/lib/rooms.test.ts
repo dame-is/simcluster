@@ -140,7 +140,7 @@ describe('roomForPath', () => {
 describe('a room that has moved', () => {
 	it('is found at the address it had, which still has a page to send people on', () => {
 		const moved = ROOMS.filter((room) => room.was);
-		expect(moved.map((room) => room.id)).toEqual(['whiteboard', 'forge']);
+		expect(moved.map((room) => room.id)).toEqual(['whiteboard', 'forge', 'photos']);
 		for (const room of moved) {
 			expect(roomForPath(room.was!)).toBe(room);
 			expect(existsSync(`src/routes${room.was}/+page.ts`), room.was).toBe(true);
@@ -182,12 +182,13 @@ describe('Create, which was the Whiteboard', () => {
 		expect(subroomForPath('/whiteboard/')).toBe(board);
 	});
 
-	it('keeps what is written there, for members only, and is open while Music is tried', () => {
+	it('keeps what is written there, for members only, with both things in it open to them', () => {
 		expect(create.keeps).toBe(true);
 		expect(OPEN_ROOMS.has('whiteboard')).toBe(false);
 		expect(UNDER_CONSTRUCTION.has('whiteboard')).toBe(false);
 		expect(UNDER_CONSTRUCTION.has('board')).toBe(false);
-		expect(UNDER_CONSTRUCTION.has('music')).toBe(true);
+		// Music was tried by the group's admins until it opened, on 24 December 2026.
+		expect(UNDER_CONSTRUCTION.has('music')).toBe(false);
 	});
 });
 

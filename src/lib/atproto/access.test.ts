@@ -13,7 +13,7 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
-// What is still being built, whichever the site lists at the time: Photos, a members' room,
+// What is still being built, whichever the site lists at the time: Grain, a members' room,
 // stands in for a room, and Music, in Create, for a page of one.
 vi.mock('#lib/rooms.ts', async (actual) => ({
 	...(await actual<typeof import('#lib/rooms.ts')>()),

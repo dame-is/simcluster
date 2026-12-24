@@ -23,7 +23,7 @@
 	 * there is no button.
 	 *
 	 * Something in a space of its own gives its `uri` there, since it isn't in
-	 * the rooms: on redth.at, in Photos or on the Rainshare board. It can be
+	 * the rooms: on redth.at, on Grain or on the Rainshare board. It can be
 	 * reported and hidden, not pinned. What someone wrote themself can also
 	 * have Delete (`remove`).
 	 *
@@ -51,7 +51,7 @@
 		/** Its address on the site (`/chat#line-…`), for Copy link; without one, there is none. */
 		link?: string;
 		pinnable?: boolean;
-		/** Its address, where it is not in the rooms: on redth.at, in Photos or on the Rainshare board. */
+		/** Its address, where it is not in the rooms: on redth.at, on Grain or on the Rainshare board. */
 		uri?: string;
 		remove?: () => unknown;
 		class?: string;

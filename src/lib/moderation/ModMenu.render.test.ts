@@ -55,7 +55,7 @@ const PLACES: [string, string, string | undefined][] = [
 	['a note on the whiteboard', COLLECTIONS.note, undefined],
 	['a member’s icebreaker question', COLLECTIONS.question, undefined],
 	['a post on redth.at', REDTHAT.collections.post, REDTHAT.space],
-	['an album in Photos', GRAIN.collections.gallery, GRAIN.space],
+	['an album on Grain', GRAIN.collections.gallery, GRAIN.space],
 	['a comment on an album', GRAIN.collections.comment, GRAIN.space],
 	['an ask on Rainshare', RAINSHARE.collections.seed, RAINSHARE.space],
 	['work turned in on Rainshare', RAINSHARE.collections.delivery, RAINSHARE.space]
@@ -86,7 +86,7 @@ it('says there is more to come where hiding means signing in as the group, or ag
 	expect(album()).toContain('Hide for everyone…');
 	account.groupSession = {} as typeof account.groupSession;
 	expect(album()).not.toContain('Hide for everyone…');
-	// Signed in as the group before the site asked for labels in Photos.
+	// Signed in as the group before the site asked for labels on Grain.
 	account.groupScope = MODERATE_SCOPES.slice(0, 4).join(' ');
 	expect(album()).toContain('Hide for everyone…');
 	expect(menu(COLLECTIONS.message)).not.toContain('Hide for everyone…');

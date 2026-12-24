@@ -291,7 +291,7 @@
 							Sign in as the group to show something again.
 						{/if}
 						{#if powers.read}
-							What is hidden on redth.at, in Photos or on the Rainshare board isn’t listed here. It
+							What is hidden on redth.at, on Grain or on the Rainshare board isn’t listed here. It
 							is among the reports, with its own Show again.
 						{/if}
 					</p>

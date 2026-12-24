@@ -4,7 +4,7 @@ import type { Copied, Got } from './copy.ts';
 import type { Pool as Base } from './pool.svelte.ts';
 
 /**
- * How a space with a room of its own (redth.at, Photos, Rainshare) opens on
+ * How a space with a room of its own (redth.at, Grain, Rainshare) opens on
  * what the group's host has of it, on a first visit. Only the member's own
  * server answers here, with nothing in it, and the host hands over what each test tells it to.
  */

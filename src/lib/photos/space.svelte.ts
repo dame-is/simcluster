@@ -2,7 +2,7 @@
  * The group's Grain pool, read and written as the signed-in member. The
  * reading is the same for every space that opens in a room of its own
  * (src/lib/atproto/pool.svelte.ts). It is loaded only when a member opens
- * the Photos room.
+ * the Grain room.
  *
  * The records are Grain's (./album.ts), so an album made here is a gallery
  * on grain.social too, once the group has connected Grain, and one made on
@@ -51,7 +51,7 @@ export class PhotoSpace extends Pool {
 			this.space
 				.getBlob({ repo: repo as `did:${string}:${string}`, cid })
 				.then((res) => res.body as Uint8Array),
-		'Photos'
+		'Grain'
 	);
 
 	constructor(session: OAuthSession) {
@@ -59,7 +59,7 @@ export class PhotoSpace extends Pool {
 			type: GRAIN.type,
 			uri: GRAIN.space,
 			collections: Object.values(GRAIN.collections),
-			name: 'Photos',
+			name: 'Grain',
 			unread: 'The photos could not be read just now. Trying again.',
 			sight: (did) => hidden.sight(did)
 		});
@@ -180,7 +180,7 @@ export class PhotoSpace extends Pool {
 			await this.#applyWithPictures(writes, ready);
 			return idOf(this.did, rkey);
 		} catch (e) {
-			console.warn('Photos album', e);
+			console.warn('Grain album', e);
 			this.error = this.#sayWhy(e);
 			return null;
 		}
@@ -208,7 +208,7 @@ export class PhotoSpace extends Pool {
 			await this.#applyWithPictures(addWrites(this.did, album, ready), ready);
 			return true;
 		} catch (e) {
-			console.warn('Photos add', e);
+			console.warn('Grain add', e);
 			this.error = this.#sayWhy(e);
 			return false;
 		}
@@ -227,7 +227,7 @@ export class PhotoSpace extends Pool {
 			this.error = null;
 			return true;
 		} catch (e) {
-			console.warn('Photos delete', e);
+			console.warn('Grain delete', e);
 			this.error = this.#sayWhy(e);
 			return false;
 		}
@@ -271,7 +271,7 @@ export class PhotoSpace extends Pool {
 			this.refresh();
 			return true;
 		} catch (e) {
-			console.warn('Photos write', e);
+			console.warn('Grain write', e);
 			this.error = this.#sayWhy(e);
 			return false;
 		}
@@ -287,7 +287,7 @@ export class PhotoSpace extends Pool {
 			this.refresh();
 			return true;
 		} catch (e) {
-			console.warn('Photos delete', e);
+			console.warn('Grain delete', e);
 			if (before) this.recs.set(key, before);
 			this.opening.show();
 			this.error = this.#sayWhy(e);
