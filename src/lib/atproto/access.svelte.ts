@@ -14,7 +14,7 @@ import { account } from './account.svelte.ts';
 import { group } from './group.svelte.ts';
 
 export type Access =
-	/** Still finding out: the sign-in is being picked up, or the group asked. */
+	/** Still finding out: someone is on their way back from signing in, or the group is being asked. */
 	| { kind: 'checking'; text: string }
 	| { kind: 'out' }
 	/** Signed in, and not a member (yet): the group page is where to join. */

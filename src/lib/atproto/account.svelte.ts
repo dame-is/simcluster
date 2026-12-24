@@ -18,6 +18,12 @@
  * them signed in, and the page tries again: every new sign-in means their
  * server's permission screen again. Letting go clears what this browser keeps
  * of the rooms too (./saved.ts).
+ *
+ * Someone this browser keeps signed in is taken as signed in as soon as the
+ * page opens, before the session has been picked up (./kept-sign-in.ts), so
+ * what was kept of the rooms shows without waiting for it. Whatever is asked
+ * of their server waits until it has. If it turns out to have run out, they
+ * show as signed out a moment after the page opened, and what was kept goes.
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
@@ -25,6 +31,7 @@ import { goto } from '$app/navigation';
 import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { countWrites } from '#lib/update/stake.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
+import { KeptSignIn } from './kept-sign-in.ts';
 import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
@@ -278,7 +285,11 @@ export function cleanHandle(raw: string): string {
 }
 
 class Account {
-	/** `starting` until the page knows whether this browser is signed in. */
+	/**
+	 * `starting` until the page knows whether this browser is signed in. It
+	 * keeps a sign-in or it does not, so that is known as the page opens,
+	 * but for one coming back from their server.
+	 */
 	status = $state<Status>('starting');
 	did = $state<string | null>(null);
 	/** Whose sign-in this browser keeps, picked up yet or not: undefined until the page has looked. */
@@ -327,6 +338,10 @@ class Account {
 	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
 	#tries = 0;
 	#stopWaiting: (() => void) | null = null;
+	/** The kept sign-in the page goes by until its session is picked up (./kept-sign-in.ts). */
+	#standIn: KeptSignIn | null = null;
+	/** Goes up when that session comes, for what can be read of it only then. */
+	#arrivals = $state(0);
 
 	get handle(): string | null {
 		return (this.did && profiles.get(this.did)?.handle) || null;
@@ -352,8 +367,11 @@ class Account {
 
 	/** The host name of the server that signs this person in (bsky.social, say), once signed in. */
 	get server(): string | null {
+		// Not known of a kept sign-in until its session has been picked up.
+		void this.#arrivals;
+		const issuer = this.session?.serverMetadata?.issuer;
 		try {
-			return this.session ? new URL(this.session.serverMetadata.issuer).host : null;
+			return issuer ? new URL(issuer).host : null;
 		} catch {
 			return null;
 		}
@@ -382,7 +400,8 @@ class Account {
 				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
 				onSessionDeleted: (sub, cause) => {
 					if (sub === GROUP.did) this.#forgetGroup();
-					else if (sub === this.did) {
+					// One still being picked up is `#resume`'s to let go of, which says why.
+					else if (sub === this.did && !this.#standIn) {
 						this.#forget();
 						// Their server refused it. Signed out here or in another tab, there is nothing to say.
 						if (cause instanceof lib.TokenRefreshError || cause instanceof lib.TokenInvalidError)
@@ -432,8 +451,9 @@ class Account {
 		if (!returning) {
 			// Signed out in another tab while this one is still picking them up.
 			window.addEventListener('storage', ({ key }) => {
-				if (key === KEY && this.whose && !this.did) this.#gone(this.whose);
+				if (key === KEY && this.whose && (!this.did || this.#standIn)) this.#gone(this.whose);
 			});
+			this.#goBy(kept!);
 			return this.#resume(kept!);
 		}
 		try {
@@ -476,6 +496,35 @@ class Account {
 	}
 
 	/**
+	 * Take them as signed in at once, on the sign-in this browser keeps
+	 * (./kept-sign-in.ts). What it kept of the rooms can show from here, and
+	 * what is asked of their server waits for `#resume` to pick the session up.
+	 */
+	#goBy(kept: Kept) {
+		const standIn = new KeptSignIn(kept.did);
+		this.#standIn = standIn;
+		this.#use(standIn.asSession(), kept.scope);
+		reached('Sign-in: taken as this browser kept it');
+	}
+
+	/**
+	 * Stop going by the kept sign-in, which could not be picked up: they show
+	 * as signed out, and what waited for the session fails. The sign-in stays
+	 * kept, and so does what the browser kept of the rooms.
+	 */
+	#standDown() {
+		const standIn = this.#standIn;
+		if (!standIn) return;
+		this.#standIn = null;
+		standIn.fail(new Error('The sign-in could not be picked up'));
+		this.session = null;
+		this.did = null;
+		this.status = 'out';
+		this.stale = false;
+		this.#clearAllowed();
+	}
+
+	/**
 	 * Pick up the sign-in this browser keeps, by the person's DID, since the
 	 * account the library used last can be the group. If it fails for a reason
 	 * that may pass, it is kept and tried again; after a few tries the page
@@ -500,7 +549,8 @@ class Account {
 				return;
 			}
 			this.#tries += 1;
-			if (this.#tries > PATIENCE && this.status === 'starting') {
+			if (this.#tries > PATIENCE && (this.status === 'starting' || this.#standIn)) {
+				this.#standDown();
 				this.status = 'out';
 				this.error =
 					'Your sign-in could not be picked up just now. The site is still trying, or you can sign in again.';
@@ -512,7 +562,15 @@ class Account {
 		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
 		reached('Sign-in: picked up');
-		this.#use(session, kept.scope);
+		const standIn = this.#standIn;
+		if (standIn) {
+			// The page has gone by it since it opened: what waited for the session goes ahead.
+			this.#standIn = null;
+			standIn.arrive(session);
+			this.#arrivals++;
+		} else {
+			this.#use(session, kept.scope);
+		}
 		await this.#pickUpGroup(client, session.did);
 	}
 
@@ -521,6 +579,7 @@ class Account {
 		const now = readKept()?.did ?? null;
 		if (now === did) return false;
 		this.whose = now;
+		this.#standDown();
 		if (this.status === 'starting') this.status = 'out';
 		return true;
 	}
@@ -714,6 +773,9 @@ class Account {
 	async #forget(ending: OAuthSession | null = null) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		// Whatever waited for a session still being picked up has nothing to wait for.
+		this.#standIn?.fail(new Error('Signed out'));
+		this.#standIn = null;
 		const loaded = this.#client;
 		const group = this.groupSession;
 		// The library's client goes with whoever was signed in: an answer still on its way to it
