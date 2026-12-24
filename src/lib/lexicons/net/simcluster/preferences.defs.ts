@@ -327,6 +327,7 @@ type Tour = {
 		| 'forge'
 		| 'landmarks'
 		| 'photos'
+		| 'pairwise'
 		| l.UnknownString
 	)[];
 
@@ -384,7 +385,8 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 					'rainshare',
 					'forge',
 					'landmarks',
-					'photos'
+					'photos',
+					'pairwise'
 				];
 			}>({ maxLength: 64 }),
 			{ maxLength: 64 }

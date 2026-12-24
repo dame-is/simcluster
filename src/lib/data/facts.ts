@@ -115,6 +115,9 @@ export function roomFacts(
 		case 'forge':
 			// What is in it is read from Tangled on its page, so it says what it is for.
 			return ['The site’s code, read from Tangled', 'Report a problem or suggest something'];
+		case 'pairwise':
+			// What it holds is Pairwise's, and asked for only on its page, so it says what it is for.
+			return ['Meet one other member a week', 'You both say yes first'];
 		case 'landmarks':
 			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}

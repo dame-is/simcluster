@@ -35,6 +35,7 @@ src/
     rainshare/          the group's Rainshare board: the asks, one ask, asking
     grain/              the group's albums of photos: every album, one album, sharing one
     photos/             where that room was, which sends people on to /grain
+    pairwise/           introductions between members, by Pairwise
     tangled/            the site's code from Tangled: files, changes, issues, and filing one
     forge/              where that room was, which sends people on to /tangled
     about/              what the simcluster is
@@ -93,6 +94,8 @@ src/
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
                         the records an album is written as, the album form, and the viewer, which the chat's
                         pictures open in too
+    pairwise/           the Pairwise room: asking Pairwise as the member, what it answers and the words
+                        for it, and the drawing of the two (docs/pairwise.md)
     forge/              the Tangled room: reading the repository, and filing an issue (docs/tangled.md)
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration

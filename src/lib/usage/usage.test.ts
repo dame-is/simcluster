@@ -29,7 +29,7 @@ describe('where a page is', () => {
 
 	// A new room goes in site_places() in a new migration: read that file here from then on.
 	it('is always a place the database counts', () => {
-		const sql = readFileSync('consumer/sql/013_site_usage.sql', 'utf8');
+		const sql = readFileSync('consumer/sql/014_pairwise_room.sql', 'utf8');
 		const list = /function simcluster\.site_places.*?array\[(.*?)\]/s.exec(sql)![1];
 		const places = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
 		const rooms = [...ROOMS, ...CLOSED_ROOMS].map((room) => room.id);

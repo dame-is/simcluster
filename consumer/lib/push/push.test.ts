@@ -740,7 +740,7 @@ describe('what a push from the rooms says', () => {
 	});
 
 	it('has the database count everything the site says is new, and has words for each', () => {
-		const sql = readFileSync('consumer/sql/010_news_counts.sql', 'utf8');
+		const sql = readFileSync('consumer/sql/014_pairwise_room.sql', 'utf8');
 		const list = /function simcluster\.news_whats.*?array\[(.*?)\]/s.exec(sql)![1];
 		const counted = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
 		expect(counted).toEqual([

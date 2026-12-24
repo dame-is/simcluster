@@ -73,6 +73,8 @@ const GO_KEYS: Record<string, string> = {
 	forge: 'O',
 	landmarks: 'K',
 	photos: 'J',
+	// Every letter of its name was taken: Y, for the yes it asks for.
+	pairwise: 'Y',
 	notifications: 'N',
 	settings: 'S'
 };

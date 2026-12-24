@@ -67,7 +67,7 @@ In that one, everything said in any room's channel counts for the chat. `what` h
 
 ## Setting it up
 
-Run `consumer/sql/013_site_usage.sql` in the Supabase SQL editor, before the site and the consumer that use it go live. Without it nothing breaks: the first visit is answered with a 404 and the page doesn't ask again until it is next loaded, and the consumer goes on with its pushes.
+Run `consumer/sql/013_site_usage.sql` in the Supabase SQL editor, before the site and the consumer that use it go live. Then run `014_pairwise_room.sql`, which adds the Pairwise room to the places a visit can be to: until it is in, visits to that room are passed over. Without either nothing breaks: the first visit is answered with a 404 and the page doesn't ask again until it is next loaded, and the consumer goes on with its pushes.
 
 A new room has to be added to `site_places()` in a new migration, or its visits are passed over. `src/lib/usage/usage.test.ts` fails until the list has it.
 

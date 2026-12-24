@@ -87,6 +87,7 @@ consumer/sql/008_reports.sql  reports from members
 consumer/sql/009_seen_there.sql  what is dropped, by the room it happened in
 consumer/sql/010_news_counts.sql  how much is new in a room
 consumer/sql/011_dm_pace.sql  how often, by what it is about, and what is dropped as seen
+consumer/sql/014_pairwise_room.sql  the Pairwise room's chat, among what is counted as new
 consumer/sql/test_dm.sql      checks for 006, on a local Postgres
 consumer/sql/test_dm_pace.sql checks for 011
 consumer/lib/dm/

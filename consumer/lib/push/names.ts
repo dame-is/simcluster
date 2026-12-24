@@ -76,13 +76,14 @@ export const CHANNELS: Readonly<Record<string, string>> = {
 	forge: 'Tangled',
 	landmarks: 'Landmarks',
 	// The room Photos was, under the id it had (src/lib/rooms.ts).
-	photos: 'Grain'
+	photos: 'Grain',
+	pairwise: 'Pairwise'
 };
 
 /**
  * What can be new in each room. The database counts each by `room:what`, a
  * line in the chat by its channel (news_whats() in
- * consumer/sql/010_news_counts.sql).
+ * consumer/sql/014_pairwise_room.sql).
  */
 export const NEWS_THINGS = {
 	polls: ['poll', 'comment'],
