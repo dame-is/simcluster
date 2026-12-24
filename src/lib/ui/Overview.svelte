@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -22,6 +23,7 @@
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import AccountMenu from './AccountMenu.svelte';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
 	import { here } from './here.svelte.ts';
@@ -65,6 +67,15 @@
 	 * Under that, someone signed in has their card in small
 	 * (./YourCard.svelte), as the account menu has it, with the ways to post,
 	 * to the group and to sign out beneath it.
+	 *
+	 * A phone's dock has no disc for whoever is signed in: the mark is the
+	 * last of its buttons and this sheet is who they are as well (`yours`).
+	 * With nothing typed it is the account menu whole (./AccountMenu.svelte):
+	 * their card's band at its head, then their status, how the site looks,
+	 * the pages that are theirs and signing out, and after those what the site
+	 * is and where this tab has been. Until 24 December 2026 the mark and the
+	 * disc were two buttons in the dock, and their two sheets both had the
+	 * card, the group, signing out and how the site looks.
 	 *
 	 * With nothing typed, the list starts with the places this tab has been
 	 * (src/lib/ui/trail.ts). The first is where going back goes, and it is lit
@@ -377,6 +388,8 @@
 	 * does anywhere.
 	 */
 	const glance = $derived(!display.phone);
+	/** Whether the sheet is who you are as well: a phone's, for whoever is signed in. */
+	const yours = $derived(display.phone && account.status === 'in');
 	// Left out once something is typed, so that a room's name finds the room and not what
 	// was open in it last.
 	const found = $derived(
@@ -430,6 +443,14 @@
 
 	const close = () => overview.hide();
 	afterNavigate(close);
+
+	// Signing out from the rows under your card puts the sheet away, as the button for it in a wide window does.
+	let signedIn = untrack(() => account.status === 'in');
+	$effect(() => {
+		const still = account.status === 'in';
+		if (signedIn && !still) untrack(close);
+		signedIn = still;
+	});
 
 	/* ── A phone's keyboard ── */
 
@@ -765,6 +786,35 @@
 	{/if}
 {/snippet}
 
+<!-- What the site is, in its own words, and the way to the page that says more. -->
+{#snippet about()}
+	<header class="about">
+		<p class="display name">{SITE_NAME}</p>
+		<p class="line">
+			{SITE_LINE}
+			<a href={resolve('/about')} onclick={close}>What is the simcluster?</a>
+		</p>
+		{#if !place.up}
+			<p class="small muted">
+				Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick it
+				again to go in.
+			</p>
+		{/if}
+	</header>
+{/snippet}
+
+<!-- The places this tab has been. -->
+{#snippet backTo()}
+	{#if found.recent.length}
+		<div class="group" role="group" aria-labelledby="{uid}-back">
+			<h3 id="{uid}-back">Back to</h3>
+			{#each found.recent as item (item.id)}
+				{@render row(item)}
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	class="overview drop"
@@ -826,22 +876,45 @@
 		</div>
 	</div>
 
-	<div class="body" data-searching={searching ? '' : undefined} bind:this={body} {@attach fades}>
-		{#if !searching}
-			<header class="about">
-				<p class="display name">{SITE_NAME}</p>
-				<p class="line">
-					{SITE_LINE}
-					<a href={resolve('/about')} onclick={close}>What is the simcluster?</a>
-				</p>
-				{#if !place.up}
-					<p class="small muted">
-						Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick
-						it again to go in.
-					</p>
-				{/if}
-			</header>
+	{#if yours && !searching}
+		<!-- A phone's, signed in: who you are, whole, then what the site is and where this tab has been. -->
+		<AccountMenu open={overview.open} onpick={close}>
+			{@render about()}
+			<div id="{uid}-list" class="list" role="listbox" aria-label="Places this tab has been">
+				{@render backTo()}
+			</div>
+		</AccountMenu>
+	{:else}
+		{@render whole()}
+	{/if}
+
+	<footer class="keys mono">
+		<span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move</span>
+		<span aria-hidden="true"><kbd>↵</kbd> go</span>
+		<span aria-hidden="true"><kbd>esc</kbd> close</span>
+		{#if opener}
+			<span class="anywhere" aria-hidden="true">
+				{#each chordsOf(opener) as chord, i (i)}
+					{#each capsOf(chord, keys.platform) as cap, j (j)}<kbd>{cap}</kbd>{/each}
+				{/each}
+				opens this anywhere
+			</span>
 		{/if}
+		<button
+			class="all"
+			data-alone={opener ? undefined : ''}
+			type="button"
+			onclick={() => then(() => keys.showSheet())}
+		>
+			All shortcuts
+		</button>
+	</footer>
+</dialog>
+
+<!-- The sheet's own list: the site at a glance with nothing typed, and whatever answers what is. -->
+{#snippet whole()}
+	<div class="body" data-searching={searching ? '' : undefined} bind:this={body} {@attach fades}>
+		{#if !searching}{@render about()}{/if}
 
 		<!-- Not in the list: the keys move through the people under it, and light them on it. -->
 		{#if !searching && glance && now.kind === 'member'}
@@ -855,14 +928,7 @@
 			<!-- The places this tab has been, over everywhere there is to go: one column. -->
 			{#if found.places.length || found.recent.length}
 				<div class="go">
-					{#if found.recent.length}
-						<div class="group" role="group" aria-labelledby="{uid}-back">
-							<h3 id="{uid}-back">Back to</h3>
-							{#each found.recent as item (item.id)}
-								{@render row(item)}
-							{/each}
-						</div>
-					{/if}
+					{@render backTo()}
 					{#if found.places.length}
 						<div class="group" role="group" aria-labelledby="{uid}-go">
 							<h3 id="{uid}-go">Go to</h3>
@@ -998,29 +1064,7 @@
 			</section>
 		{/if}
 	</div>
-
-	<footer class="keys mono">
-		<span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move</span>
-		<span aria-hidden="true"><kbd>↵</kbd> go</span>
-		<span aria-hidden="true"><kbd>esc</kbd> close</span>
-		{#if opener}
-			<span class="anywhere" aria-hidden="true">
-				{#each chordsOf(opener) as chord, i (i)}
-					{#each capsOf(chord, keys.platform) as cap, j (j)}<kbd>{cap}</kbd>{/each}
-				{/each}
-				opens this anywhere
-			</span>
-		{/if}
-		<button
-			class="all"
-			data-alone={opener ? undefined : ''}
-			type="button"
-			onclick={() => then(() => keys.showSheet())}
-		>
-			All shortcuts
-		</button>
-	</footer>
-</dialog>
+{/snippet}
 
 <style>
 	.overview {

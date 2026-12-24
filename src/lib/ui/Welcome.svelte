@@ -31,7 +31,9 @@
 	 *   passes across it. Then the words and the way in come up under it.
 	 *   Enter, and the badge goes to their disc among the site's tools, which
 	 *   is where their account is from then on, while the paper parts down
-	 *   the middle like two doors and the site is there behind it.
+	 *   the middle like two doors and the site is there behind it. A phone's
+	 *   dock has no disc, so there the badge goes to the site's mark at the
+	 *   dock's end, which opens who they are.
 	 *
 	 * This is the one place on the site that takes its time: about three
 	 * seconds, once, for something that happens to a person once. It is made
@@ -172,9 +174,15 @@
 		if (to) void goto(to);
 	}
 
-	/** Their disc among the site's tools, if it is on the page and showing. */
+	/**
+	 * Their disc among the site's tools, if it is on the page and showing. A
+	 * phone's dock has none: there the site's mark opens who they are, so the
+	 * mark is where the badge goes (./Header.svelte).
+	 */
 	function disc(): DOMRect | null {
-		const box = document.querySelector('.site .who .disc')?.getBoundingClientRect();
+		const home =
+			document.querySelector('.site .who .disc') ?? document.querySelector('.site .tools .mark');
+		const box = home?.getBoundingClientRect();
 		return box && box.width > 0 && box.height > 0 ? box : null;
 	}
 

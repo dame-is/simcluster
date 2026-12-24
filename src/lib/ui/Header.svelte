@@ -66,8 +66,8 @@
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
 	 * same. On a phone the overview leaves the places and who is around to
-	 * the sheet the dock opens (below), and is for searching. Ctrl or ⌘ with K
-	 * opens it from anywhere, and the site's other
+	 * the sheet the dock opens (below), and is who you are and the box for
+	 * searching. Ctrl or ⌘ with K opens it from anywhere, and the site's other
 	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
 	 * pointer, the keys for a place are named beside it in the list, and
 	 * the keys for a tool in its title.
@@ -85,14 +85,21 @@
 	 * the About page), writing a post, your notifications, how the site looks,
 	 * and who you are signed in as. The bell is there for anyone signed in,
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
-	 * in the dock on Home only: in a room the dock also holds the site's mark
-	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home. Settings comes after
-	 * it there, ahead of the rooms, at any width: at the end of the list it
-	 * was out of sight until the list was scrolled. On a phone the mark
-	 * is the first of these buttons, after a member's count of who is around
-	 * (below), not beside the way up: the way up and where you are have the
-	 * left end of the dock to themselves, and every button is on the right.
+	 * in the dock on Home only: in a room the dock also holds the way up and
+	 * a member's count of who is around, and the room's name needs the room
+	 * more. There, About is second in the list of places, just under Home.
+	 * Settings comes after it there, ahead of the rooms, at any width: at the
+	 * end of the list it was out of sight until the list was scrolled.
+	 *
+	 * On a phone the mark is the last of these buttons, at the far end of the
+	 * dock, on Home as well: the way up and where you are have the left end
+	 * of the dock to themselves, and every button is on the right. A phone's
+	 * dock has no disc for whoever is signed in. The mark stands in its
+	 * place, and the sheet it opens is who you are, with the box for
+	 * searching at its foot (Overview.svelte). Until 24 December 2026 the
+	 * dock had both, the mark and your disc, and the two sheets they opened
+	 * each had your card, the group, signing out and how the site looks.
+	 * Signed out, the button for signing in stands before the mark.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -145,8 +152,8 @@
 	 *
 	 * Your own disc opens who you are (AccountMenu.svelte): your card in small,
 	 * which is the way to your profile, then your status and who sees where
-	 * you are, the pages that are yours, and signing out. On a phone, how the
-	 * site looks is in it too.
+	 * you are, the pages that are yours, and signing out. On a phone the mark
+	 * opens the same, and how the site looks is in it too.
 	 *
 	 * The tools are the one thing that is on every page, so when the page
 	 * changes they change in place: the mark and the way up open beside the
@@ -163,9 +170,10 @@
 
 	/**
 	 * How wide a phone's window has to be, in pixels, for its dock to hold the
-	 * count of who is around beside the longest name with nothing given up.
+	 * count of who is around beside the longest name with nothing given up. It
+	 * was 420 while the dock had your disc in it as well.
 	 */
-	const ROOMY = 420;
+	const ROOMY = 384;
 	const tight = $derived(aroundInDock && (innerWidth.current ?? ROOMY) < ROOMY);
 	/** What the dock calls where you are. */
 	const placeName = $derived(tight ? shortNameOf(place) : place.name);
@@ -217,6 +225,14 @@
 		if (!goOpen) listOpen = whoAll = whoMine = false;
 		if (display.phone) tourToggled(event);
 	}
+
+	/**
+	 * What the mark says it opens. On a phone, for whoever is signed in, that
+	 * is who they are as well: the dock has no disc there.
+	 */
+	const markSays = $derived(
+		display.phone && account.status === 'in' ? 'You, and search' : 'Search and overview'
+	);
 
 	/** Whether who you are is open: what is in it reads the Directory the first time it is (AccountMenu.svelte). */
 	let whoOpen = $state(false);
@@ -512,9 +528,9 @@
 		</div>
 	{/if}
 	<!--
-	  The site's mark, off Home: beside the way-finding in a wide window, and
-	  first of the buttons on a phone. On Home it is in the middle of the rooms
-	  (src/lib/floor/Centre.svelte).
+	  The site's mark: beside the way-finding in a wide window, off Home, and
+	  last of the buttons on a phone, on every page. On Home it is in the middle
+	  of the rooms as well (src/lib/floor/Centre.svelte).
 	-->
 	{#snippet mark(show: boolean)}
 		{#if show}
@@ -522,14 +538,14 @@
 				class="mark"
 				type="button"
 				aria-haspopup="dialog"
-				title={keys.titleOf('Search and overview', 'overview')}
+				title={keys.titleOf(markSays, 'overview')}
 				aria-keyshortcuts={keys.ariaFor('overview')}
 				onclick={() => overview.show()}
 				in:fold={{ axis: 'x' }}
 				out:fold={{ axis: 'x' }}
 			>
 				<Logo waiting={busy.any || navigating.to !== null} />
-				<span class="sr-only">simcluster: search and overview</span>
+				<span class="sr-only">simcluster: {markSays.toLowerCase()}</span>
 			</button>
 		{/if}
 	{/snippet}
@@ -633,7 +649,6 @@
 					<Around dock {people} open={goOpen} />
 				</div>
 			{/if}
-			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
 				data-size="small"
@@ -713,33 +728,37 @@
 					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
 				</svg>
 			</button>
-			<button
-				class="btn who"
-				data-size="small"
-				data-out={account.status === 'out' || undefined}
-				type="button"
-				popovertarget="site-who"
-				onclick={toForm}
-			>
-				{#if account.status === 'in' && !account.unnamed}
-					<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
-					<span class="who-name">{account.name}</span>
-				{:else if account.status !== 'out'}
-					<!--
-					  This lasts past the first moment only when the browser kept a
-					  sign-in, so what is on its way is most likely a face and a name.
-					-->
-					<i class="bone disc" data-shape="disc" aria-hidden="true"></i>
-					<span class="who-name">
-						<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
-					</span>
-					<span class="sr-only">
-						{account.status === 'in' ? 'Your account' : 'Checking whether you are signed in'}
-					</span>
-				{:else}
-					Sign in
-				{/if}
-			</button>
+			<!-- A phone's dock has this for signing in only: signed in, the mark after it is who you are. -->
+			{#if !display.phone || account.status === 'out'}
+				<button
+					class="btn who"
+					data-size="small"
+					data-out={account.status === 'out' || undefined}
+					type="button"
+					popovertarget="site-who"
+					onclick={toForm}
+				>
+					{#if account.status === 'in' && !account.unnamed}
+						<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
+						<span class="who-name">{account.name}</span>
+					{:else if account.status !== 'out'}
+						<!--
+						  This lasts past the first moment only when the browser kept a
+						  sign-in, so what is on its way is most likely a face and a name.
+						-->
+						<i class="bone disc" data-shape="disc" aria-hidden="true"></i>
+						<span class="who-name">
+							<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
+						</span>
+						<span class="sr-only">
+							{account.status === 'in' ? 'Your account' : 'Checking whether you are signed in'}
+						</span>
+					{:else}
+						Sign in
+					{/if}
+				</button>
+			{/if}
+			{@render mark(display.phone)}
 		</div>
 	</header>
 </div>
@@ -2228,10 +2247,7 @@
 			display: none;
 		}
 
-		/*
-		 * These keep a button's box, so they read as things to press. Your disc
-		 * is pressed as a face is.
-		 */
+		/* These keep a button's box, so they read as things to press. */
 		.tools > .about,
 		.tools > .compose,
 		.tools > .bell {
@@ -2291,33 +2307,6 @@
 			overflow: hidden;
 			clip-path: inset(50%);
 			white-space: nowrap;
-		}
-
-		/* As wide as your disc, and pressed out to halfway across the gap before it, as the boxes are. */
-		.who:has(:global(.disc)) {
-			position: relative;
-			width: 32px;
-			padding: 0;
-			background: none;
-			border-color: transparent;
-		}
-
-		.who:has(:global(.disc))::after {
-			content: '';
-			position: absolute;
-			inset: 0 0 0 calc(var(--key-gap) / -2);
-		}
-
-		.who :global(.disc) {
-			--s: 32px !important;
-		}
-
-		.who .bone.disc {
-			--bone-s: 32px;
-		}
-
-		.who-name {
-			display: none;
 		}
 
 		.pop,

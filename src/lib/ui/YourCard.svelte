@@ -35,8 +35,9 @@
 	 * box that scrolls under it, so `part` asks for one of them. The overview
 	 * (./Overview.svelte) shows the whole card in a frame, and `small` for its
 	 * narrow column: a smaller picture, and an arrow where the words "Your
-	 * profile" would be. The group's page (src/routes/group) shows the face
-	 * and the chips on a card of its own.
+	 * profile" would be. On a phone the overview holds the account menu
+	 * itself, so the card is the menu's there. The group's page
+	 * (src/routes/group) shows the face and the chips on a card of its own.
 	 *
 	 * The band and the way to your profile come from the Directory's list
 	 * (src/lib/directory/mine.svelte.ts), which is read the first time this is

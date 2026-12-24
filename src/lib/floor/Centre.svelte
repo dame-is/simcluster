@@ -15,8 +15,9 @@
 	 * the thing the window is facing (`facing`), as a room can. Pressing it
 	 * opens the overview (src/lib/ui/Overview.svelte).
 	 *
-	 * The mark here is the one that waits while a page is on its way: on Home
-	 * there is no other.
+	 * The mark here waits while a page is on its way. In a wide window there
+	 * is no other on Home; a phone's dock has one at its end on every page
+	 * (src/lib/ui/Header.svelte), which waits as well.
 	 */
 	let { cells, facing = false }: { cells: Cells; facing?: boolean } = $props();
 </script>
