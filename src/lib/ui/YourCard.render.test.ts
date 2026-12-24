@@ -1,8 +1,10 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { group, type Standing } from '#lib/atproto/group.svelte.ts';
+import { client } from '#lib/clients/client.svelte.ts';
+import { mine } from '#lib/directory/mine.svelte.ts';
 import YourCard from './YourCard.svelte';
 
 /**
@@ -29,6 +31,10 @@ beforeEach(() => {
 	account.did = DID;
 	group.standing = member;
 	group.loadedFor = DID;
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
 });
 
 describe('YourCard', () => {
@@ -73,6 +79,15 @@ describe('YourCard', () => {
 		expect(body).not.toContain('<span>Member</span>');
 		expect(body.match(/<li class="pill[^"]*">guest</g)).toBeNull();
 		expect(body).toMatch(/<li class="pill[^"]*">moderator</);
+	});
+
+	it('leads a guest the Directory does not list to their profile in the app, as it does anyone', () => {
+		vi.spyOn(mine, 'card', 'get').mockReturnValue(null);
+		group.standing = { ...member, roles: ['member', 'guest'] };
+		const body = card();
+		expect(body).toContain(`href="${client.profile(DID)}"`);
+		expect(body).toContain(`Profile ${client.inApp}`);
+		expect(body).not.toContain('/directory');
 	});
 
 	it('calls nobody a guest who is not in the group', () => {

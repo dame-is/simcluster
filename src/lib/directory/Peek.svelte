@@ -15,7 +15,6 @@
 	import { loadDirectory, shortDate } from './load.ts';
 	import MemberCard, { bones } from './MemberCard.svelte';
 	import type { Directory } from './members.ts';
-	import { passHref } from './passes.ts';
 	import { peek } from './peek.svelte.ts';
 	import { profiles, wantProfiles } from './profiles.svelte.ts';
 
@@ -34,9 +33,9 @@
 	 * their own server and the handle on the group's member list. Their
 	 * profile is not asked of Bluesky, which would tell Bluesky's public API
 	 * who is in a members-only group (src/lib/atproto/names.svelte.ts). For
-	 * the same reason it has no follow button. A guest's says they are one,
-	 * and leads to their pass (./GuestsList.svelte). An account in the Directory
-	 * is public already, and its card reads Bluesky as the Directory does.
+	 * the same reason it has no follow button. A guest's says they are one.
+	 * An account in the Directory is public already, and its card reads
+	 * Bluesky as the Directory does.
 	 *
 	 * A press outside it, Escape, or going to another page puts it away. In a
 	 * window too short for it, the card scrolls inside the box and fades where
@@ -226,8 +225,6 @@
 					>
 						Directory page
 					</a>
-				{:else if guest}
-					<a class="btn" data-size="small" href={passHref(target.did)}>Guest pass</a>
 				{/if}
 				<OpenIn did={target.did} small />
 			</div>
