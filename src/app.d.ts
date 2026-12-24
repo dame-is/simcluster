@@ -21,6 +21,9 @@ declare global {
 
 	/** Whether the site counts how much its rooms are used: the live site only. */
 	const __USAGE__: boolean;
+
+	/** The finer communities of the Map's graph, found as the site was built (src/lib/map/built.ts). */
+	const __LEVELS__: import('#lib/map/found.ts').Found[];
 }
 
 export {};

@@ -10,9 +10,9 @@
  * is left out, with every finer one, so no count in the file is about a
  * handful of people.
  *
- * Finer communities are found in the browser (networkCommunities.ts), so the
- * map uses a level only where its own split finds the same groups
- * (`blockLevelFor`).
+ * Finer communities are not in the file: the site finds them from it
+ * (networkCommunities.ts), so the map uses a level only where its own split
+ * finds the same groups (`blockLevelFor`).
  */
 
 import { isObject } from '#lib/data/json.ts';

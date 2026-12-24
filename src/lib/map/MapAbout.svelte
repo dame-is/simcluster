@@ -10,9 +10,9 @@
 <script lang="ts" module>
 	import { MIN_SPLIT, RUNS } from '#lib/map/networkCommunities.ts';
 
-	/** How the map's finer communities are found (networkCommunities.ts), for the notes. */
+	/** How the map's finer communities are found (networkCommunities.ts, and found.ts for when), for the notes. */
 	const finerNote = (many: string) =>
-		`Not in the file: found in the browser when the map’s Communities menu asks for them. Each community is split again by the same method (Louvain, resolution 1), using only the ${many} among its own accounts, so every finer community sits inside one of the file’s; the finest are each of those split once more. A community under ${MIN_SPLIT} accounts is left whole. Each split is run ${RUNS} times with the accounts in a different order and the best run kept; a finer community’s firmness is how often two of its members were put together by the other runs.`;
+		`Not in the file: found from it when the site is built. Each community is split again by the same method (Louvain, resolution 1), using only the ${many} among its own accounts, so every finer community sits inside one of the file’s; the finest are each of those split once more. A community under ${MIN_SPLIT} accounts is left whole. Each split is run ${RUNS} times with the accounts in a different order and the best run kept; a finer community’s firmness is how often two of its members were put together by the other runs.`;
 
 	/** How the layer with all four kinds weighs them, for the notes. */
 	const weighNote =

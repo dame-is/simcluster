@@ -101,8 +101,8 @@
 		type MapTip,
 		type ZoomState
 	} from '#lib/map/MapCanvas.svelte';
+	import { levelsOf } from '#lib/map/built.ts';
 	import { day, fmt, shortDay } from '#lib/map/format.ts';
-	import { communityLevels } from '#lib/map/networkCommunities.ts';
 	import {
 		alignInteractions,
 		countOf,
@@ -268,7 +268,8 @@
 				? 0
 				: splitLevel(split)
 	);
-	const levels = $derived(communityLevels(base, level));
+	// From what the build found for this view, where it found it (built.ts).
+	const levels = $derived(levelsOf(base, level));
 	// The view with the communities asked for: the file's, or finer ones inside them.
 	const view = $derived<GraphView>(
 		level ? { ...base, cluster: levels[level].cluster, clusters: levels[level].clusters } : base

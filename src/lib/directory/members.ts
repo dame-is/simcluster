@@ -1,10 +1,7 @@
+import { BUILT } from '#lib/map/built.ts';
 import { groupColors } from '#lib/map/colors.ts';
-import {
-	ancestorOf,
-	communityLevels,
-	MAX_SPLIT,
-	type CommunityLevel
-} from '#lib/map/networkCommunities.ts';
+import { pick, type Found } from '#lib/map/found.ts';
+import { ancestorOf, MAX_SPLIT, type CommunityLevel } from '#lib/map/networkCommunities.ts';
 import type { GraphSample } from '#lib/map/networkGraph.ts';
 import { keptBy, type FollowFilter, type Relation } from '#lib/relations/read.ts';
 import { networkShare } from './stats.ts';
@@ -16,9 +13,11 @@ import { networkShare } from './stats.ts';
  * and bios are read live from Bluesky instead (profiles.svelte.ts).
  *
  * The file places each account in a community (A, B, C). The Map room can
- * split those into finer ones (A4, then A4b), which it finds in the browser
- * from the mutuals, and the directory finds the same ones the same way, so
- * an account's card and the map call its place by one name.
+ * split those into finer ones (A4, then A4b), which are found from the
+ * mutuals, and the directory finds the same ones the same way, so an
+ * account's card and the map call its place by one name. For the graph the
+ * site ships with they were found as the site was built (#lib/map/found.ts),
+ * so the list does not wait on them. For any other they are found here.
  */
 
 export type Tier = 'simcluster' | 'simfriends';
@@ -107,7 +106,7 @@ export function slugsFor(accounts: readonly { did: string; handle: string }[]): 
 	);
 }
 
-export function buildDirectory(sample: GraphSample): Directory {
+export function buildDirectory(sample: GraphSample, built: readonly Found[] = BUILT): Directory {
 	const facetAt = (name: string) => sample.facets.findIndex((facet) => facet.key === name);
 	const group = facetAt('group');
 	const hosting = facetAt('hosting');
@@ -128,7 +127,7 @@ export function buildDirectory(sample: GraphSample): Directory {
 		[...list].sort((a, b) => mutuals[b].length - mutuals[a].length || a - b)
 	);
 	const levels = everyone
-		? communityLevels({ adj: ranked, cluster: everyone.c, clusters: everyone.clusters }, MAX_SPLIT)
+		? pick({ adj: ranked, cluster: everyone.c, clusters: everyone.clusters }, MAX_SPLIT, built)
 		: [];
 	const groups = new Map<string, Group>();
 	levels.forEach((stack, level) => {
