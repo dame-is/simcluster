@@ -6,29 +6,28 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { EASE, still } from '#lib/ui/motion.ts';
 	import {
-		catchUp,
-		cellNear,
-		lanesOf,
+		enter,
+		fill,
 		nearestOf,
-		offAt,
-		onEdge,
-		openCells,
-		PACE,
-		setOff,
-		walkOff,
-		whereAt,
-		type Roamer
-	} from './roam.ts';
+		newCrowd,
+		remove,
+		seeOff,
+		step as letPass,
+		type Walker
+	} from './crowd.ts';
+	import { cellNear, lanesOf, middleOf, onEdge, openCells, pick, type Point } from './roam.ts';
 	import { roaming } from './roaming.svelte.ts';
 
 	/**
 	 * The cluster out on the network, on Home: a small plain circle for each
 	 * of its accounts that made a record on Bluesky in the last half hour (the
-	 * pulse, src/lib/simcluster/pulse.svelte.ts), walking the gaps between the
-	 * rooms and the strip round the floor's edge (./roam.ts). Where the circles
-	 * walk is made up, and nothing ties one to anyone. There is at most one to
-	 * an open cell, past which the gaps would be full. They are drawn under the
-	 * rooms and the people, and take no presses.
+	 * pulse, src/lib/simcluster/pulse.svelte.ts), about in the gaps between the
+	 * rooms and the strip round the floor's edge. They stroll, hurry, stop by a
+	 * wall, gather and walk off together (./crowd.ts). All of that is made up:
+	 * nothing ties a circle to anyone, or a gathering to anything that was said.
+	 * There are at most as many as there are open cells, past which the gaps
+	 * would be full. They are drawn under the rooms and the people, and take no
+	 * presses.
 	 *
 	 * When someone comes to the site, the circle nearest where their disc goes
 	 * flies there and turns into them: a picture of their coming in, not a
@@ -39,7 +38,7 @@
 	 * going at once (more than four) just appears or goes.
 	 *
 	 * Someone who has asked for less motion sees the circles standing still,
-	 * and the newcomer's disc simply there, or gone.
+	 * some of them gathered, and the newcomer's disc simply there, or gone.
 	 */
 	let {
 		people,
@@ -64,6 +63,8 @@
 	]);
 	const cells = openCells(lanes);
 	const edges = cells.filter((cell) => onEdge(lanes, cell));
+	/** Kept out of the way of the page's reactivity, as `live` is: it changes every frame. */
+	const crowd = newCrowd(lanes);
 	const WIDE = FLOOR.cols * CELL;
 	const TALL = FLOOR.rows * CELL;
 	/** How big a circle is, in the floor's units. */
@@ -84,14 +85,14 @@
 	 * Only the few fading in or out at a time are circles of their own.
 	 */
 	type Dot = {
-		roamer: Roamer;
+		walker: Walker;
 		fading: 'in' | 'out' | null;
 		node?: SVGCircleElement;
 		/** Someone who has left the site, walking off: not one of the count. */
 		going?: boolean;
 	};
 	const counted = (dot: Dot) => dot.fading !== 'out' && !dot.going;
-	/** Every one there is, kept out of the way of the page's reactivity: they change every frame. */
+	/** Every one there is, by a number of its own. */
 	const live = new Map<number, Dot>();
 	let fades = $state<{ id: number; out: boolean }[]>([]);
 	/** Whether the first of them have come: the path fades in with them. */
@@ -99,8 +100,6 @@
 	let path = $state<SVGPathElement>();
 	let made = 0;
 	let changeAt = 0;
-
-	const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
 
 	/**
 	 * Bring how many there are towards how many there should be: at once the
@@ -115,20 +114,22 @@
 		const staying = [...live.entries()].filter(([, dot]) => counted(dot));
 		changeAt = now + EVERY;
 		const many = all || first ? Math.abs(want - staying.length) : 1;
-		if (staying.length < want) {
+		if (first) {
+			for (const walker of fill(crowd, many, Math.random)) {
+				live.set(++made, { walker, fading: null });
+			}
+			come = true;
+		} else if (staying.length < want) {
 			for (let n = 0; n < many; n++) {
 				const id = ++made;
-				// The first are anywhere, part way across a cell; later ones come in from the edge.
-				const at = first || all ? pick(cells) : pick(edges);
-				const since = first ? Math.random() * PACE[0] : 0;
-				const fading = first || all ? null : 'in';
-				live.set(id, { roamer: setOff(lanes, at, now - since, Math.random), fading });
-				if (fading) {
+				// Later ones come in from the edge; with nothing moving, they are simply somewhere.
+				const walker = enter(crowd, pick(all ? cells : edges, Math.random), Math.random);
+				live.set(id, { walker, fading: all ? null : 'in' });
+				if (!all) {
 					fades = [...fades, { id, out: false }];
 					setTimeout(() => settle(id), FADE);
 				}
 			}
-			come = true;
 		} else {
 			for (let n = 0; n < many; n++) {
 				const [id, dot] = staying.splice(Math.floor(Math.random() * staying.length), 1)[0];
@@ -136,11 +137,15 @@
 					drop(id);
 					continue;
 				}
-				dot.fading = 'out';
-				fades = [...fades.filter((fade) => fade.id !== id), { id, out: true }];
-				setTimeout(() => drop(id), FADE);
+				fadeOut(id, dot);
 			}
 		}
+	}
+
+	function fadeOut(id: number, dot: Dot) {
+		dot.fading = 'out';
+		fades = [...fades.filter((fade) => fade.id !== id), { id, out: true }];
+		setTimeout(() => drop(id), FADE);
 	}
 
 	/** One that has faded in walks on with the rest. */
@@ -153,19 +158,19 @@
 	}
 
 	function drop(id: number) {
+		const dot = live.get(id);
+		if (dot) remove(crowd, dot.walker);
 		live.delete(id);
 		fades = fades.filter((fade) => fade.id !== id);
 	}
 
-	function draw(now: number) {
+	const placed = ({ x, y }: Point) => `translate(${x.toFixed(1)} ${y.toFixed(1)})`;
+
+	function draw() {
 		let d = '';
-		for (const dot of live.values()) {
-			const at = whereAt(lanes, dot.roamer, now);
-			if (dot.fading) {
-				dot.node?.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
-			} else {
-				d += `M${(at.x - R).toFixed(1)} ${at.y.toFixed(1)}${ring}`;
-			}
+		for (const { walker, fading, node } of live.values()) {
+			if (fading) node?.setAttribute('transform', placed(walker));
+			else d += `M${(walker.x - R).toFixed(1)} ${walker.y.toFixed(1)}${ring}`;
 		}
 		path?.setAttribute('d', d);
 	}
@@ -175,8 +180,7 @@
 		const dot = live.get(id);
 		if (dot) {
 			dot.node = node;
-			const at = whereAt(lanes, dot.roamer, performance.now());
-			node.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
+			node.setAttribute('transform', placed(dot.walker));
 		}
 		return () => {
 			const gone = live.get(id);
@@ -194,9 +198,10 @@
 		void want;
 		void path;
 		untrack(() => {
-			const now = performance.now();
-			balance(now, true);
-			draw(now);
+			// Anyone who was on their way off when the moving stopped has gone.
+			for (const [id, dot] of [...live]) if (dot.going) drop(id);
+			balance(performance.now(), true);
+			draw();
 		});
 	});
 
@@ -207,10 +212,12 @@
 		const step = (now: number) => {
 			frame = requestAnimationFrame(step);
 			if (now - last < FRAME) return;
-			last = now;
 			balance(now, false);
-			for (const dot of live.values()) dot.roamer = catchUp(lanes, dot.roamer, now, Math.random);
-			draw(now);
+			letPass(crowd, now - last, Math.random);
+			last = now;
+			// Whoever was walking off and has got to the edge fades there.
+			for (const [id, dot] of live) if (dot.walker.gone && !dot.fading) fadeOut(id, dot);
+			draw();
 		};
 		frame = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(frame);
@@ -225,10 +232,8 @@
 		/** Where their disc is, or was, and how big, in the floor's units. */
 		disc: Spot;
 		/** Where the circle is, or is to be. */
-		lane: { x: number; y: number };
+		lane: Point;
 		way: 'in' | 'out';
-		/** For someone leaving: the circle that walks off once the disc has shrunk into it. */
-		then?: Roamer;
 	};
 	let ghosts = $state<Ghost[]>([]);
 	let svg = $state<SVGSVGElement>();
@@ -288,20 +293,16 @@
 	});
 
 	/** The circle of the count nearest a point, taken off the floor to fly: where it was, or null if there is none. */
-	function take(point: { x: number; y: number }) {
-		const now = performance.now();
+	function take(point: Point): Point | null {
 		const staying = [...live.entries()].filter(([, dot]) => counted(dot));
 		const i = nearestOf(
-			lanes,
-			staying.map(([, dot]) => dot.roamer),
-			point,
-			now
+			staying.map(([, dot]) => dot.walker),
+			point
 		);
 		if (i < 0) return null;
-		const [id, dot] = staying[i];
-		const at = whereAt(lanes, dot.roamer, now);
+		const [id, { walker }] = staying[i];
 		drop(id);
-		return at;
+		return { x: walker.x, y: walker.y };
 	}
 
 	/**
@@ -339,29 +340,15 @@
 		const disc = seats.get(person.key);
 		const cell = disc ? cellNear(lanes, disc) : -1;
 		if (!disc || cell < 0) return;
-		const then = walkOff(lanes, cell, 0, Math.random);
-		const lane = whereAt(lanes, then, 0);
-		ghosts = [...ghosts, { key: `${person.key} going`, person, disc, lane, way: 'out', then }];
+		const lane = middleOf(lanes, cell);
+		ghosts = [...ghosts, { key: `${person.key} going`, person, disc, lane, way: 'out' }];
 	}
 
 	/** The disc has shrunk into its circle: it walks to the floor's edge, and fades there. */
 	function walkAway(ghost: Ghost) {
 		ghosts = ghosts.filter((g) => g.key !== ghost.key);
-		if (!ghost.then) return;
-		const now = performance.now();
-		const roamer = { ...ghost.then, start: now };
-		const id = ++made;
-		live.set(id, { roamer, fading: null, going: true });
-		setTimeout(
-			() => {
-				const dot = live.get(id);
-				if (!dot) return;
-				dot.fading = 'out';
-				fades = [...fades, { id, out: true }];
-				setTimeout(() => drop(id), FADE);
-			},
-			offAt(roamer) - now
-		);
+		if (still()) return;
+		live.set(++made, { walker: seeOff(crowd, ghost.lane, Math.random), fading: null, going: true });
 	}
 
 	/**
