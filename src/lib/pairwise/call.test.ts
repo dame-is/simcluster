@@ -34,9 +34,8 @@ describe('asking Pairwise', () => {
 		expect(asked.pathname).toBe('/xrpc/com.atproto.server.getServiceAuth');
 		expect(asked.searchParams.get('aud')).toBe(PAIRWISE.audience);
 		expect(asked.searchParams.get('lxm')).toBe(PAIRWISE.methods.join);
-		const lasts = Number(asked.searchParams.get('exp')) - Date.now() / 1000;
-		expect(lasts).toBeGreaterThan(200);
-		expect(lasts).toBeLessThanOrEqual(300);
+		// The server's clock sets when it runs out, not this computer's.
+		expect(asked.searchParams.has('exp')).toBe(false);
 
 		const [url, init] = fetch.mock.calls[0];
 		expect(url).toBe(`https://pairwise.social/xrpc/${PAIRWISE.methods.join}`);

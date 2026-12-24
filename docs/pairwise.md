@@ -12,7 +12,7 @@ Being in the room and being in the circle are different things. Everyone in the 
 
 ## How the page asks
 
-There is no server between the two sites. The page calls Pairwise straight from the member's browser, with a token their own server signs (`com.atproto.server.getServiceAuth`), as it does for the group's host. A token is for Pairwise's room (`did:web:pairwise.social#pairwise_room`) and one method, and lasts five minutes. None is kept (`src/lib/pairwise/call.ts`).
+There is no server between the two sites. The page calls Pairwise straight from the member's browser, with a token their own server signs (`com.atproto.server.getServiceAuth`), as it does for the group's host. A token is for Pairwise's room (`did:web:pairwise.social#pairwise_room`) and one method, and lasts about a minute: the member’s server sets the end by its own clock. None is kept (`src/lib/pairwise/call.ts`).
 
 | Method                             | What it does                                                      |
 | ---------------------------------- | ----------------------------------------------------------------- |
