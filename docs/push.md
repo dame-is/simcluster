@@ -34,7 +34,7 @@ The icons are drawn when the site is built (`src/routes/icons/[file]/+server.ts`
 | `apple-touch-icon.png`                 | 180      | iOS, which rounds the corners itself and fills transparency with black      |
 | `badge-96.png`                         | 96       | the small one-colour icon Android shows in the status bar, white on nothing |
 
-The service worker (`src/service-worker/index.ts`) keeps a copy of the page shell and of every built file it has fetched, under a cache named for the build, and drops older builds' caches when a new one takes over. Pages are fetched from the network first; a copy is kept of each page visited that has no query string, and used when the network can't be reached. If the browser can't keep a copy (its storage is full, say), pages and files still open from the network, and none of them waits for its copy to be made. It never keeps sign-in pages (`/oauth`), anything from another site, or anything but a GET.
+The service worker (`src/service-worker/index.ts`) keeps a copy of the page shell and of every built file it has fetched, under a cache named for the build, and drops older builds' caches when a new one takes over. Pages are fetched from the network first, and checked with the server even where the browser would have used its own copy, as it does going back; a copy is kept of each page visited that has no query string, and used when the network can't be reached. If the browser can't keep a copy (its storage is full, say), pages and files still open from the network, and none of them waits for its copy to be made. It never keeps sign-in pages (`/oauth`), anything from another site, or anything but a GET.
 
 ### Suggesting it
 

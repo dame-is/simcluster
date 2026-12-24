@@ -13,8 +13,9 @@
  *    loaded, or Home's, which draws whichever page was asked for: every page
  *    is the same shell (src/routes/+layout.ts).
  *
- * Nothing else is kept. Every page is asked for from the network first, so
- * a new version of the site shows as soon as it is out.
+ * Nothing else is kept. Every page is asked for from the network first, and
+ * past the browser's own cache, so a new version of the site shows as soon as
+ * it is out.
  */
 
 import { version } from '$app/env';
@@ -88,7 +89,9 @@ async function page(event: FetchEvent, url: URL): Promise<Response> {
 	const cache = await openKept();
 	let response: Response;
 	try {
-		response = await fetch(event.request);
+		// Going back, a browser is content with the copy in its own cache, however old, whose
+		// files may be gone from the server. This has it ask whether there is a newer one.
+		response = await fetch(event.request, { cache: 'no-cache' });
 	} catch (e) {
 		const copy =
 			(await cache?.match(event.request, { ignoreSearch: true })) ?? (await cache?.match(SHELL));

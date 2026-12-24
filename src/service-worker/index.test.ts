@@ -106,6 +106,13 @@ describe('answering a request', () => {
 		expect(await ask('/map', 'navigate')).toBe('Home');
 	});
 
+	it('asks for a page past the browser’s own cache, which going back would be content with', async () => {
+		const asked = vi.fn(async (_request: unknown, _init?: RequestInit) => new Response('new'));
+		vi.stubGlobal('fetch', asked);
+		expect(await ask('/about', 'navigate')).toBe('new');
+		expect(asked.mock.lastCall![1]).toEqual({ cache: 'no-cache' });
+	});
+
 	it.each([
 		['can’t be opened', () => vi.stubGlobal('caches', { open: () => Promise.reject(new Error()) })],
 		['can’t be read', () => cache.match.mockRejectedValue(new Error())],
