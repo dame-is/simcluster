@@ -33,7 +33,6 @@ import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
 import { dismissedAhead } from '#lib/notifications/dismissed.ts';
 import { dismissed } from '#lib/notifications/dismissed.svelte.ts';
-import { disconnected } from '#lib/notifications/disconnected.svelte.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import { tourAhead } from '#lib/tour/steps.ts';
@@ -130,7 +129,6 @@ class Settings {
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		tour.keepWith((record) => this.set({ tour: record }));
 		dismissed.keepWith((announcementsDismissed) => this.set({ announcementsDismissed }));
-		disconnected.keepWith((blueskyNotifications) => this.set({ blueskyNotifications }));
 		watching.keepWith((roomNews) => this.set({ roomNews }));
 		// Someone coming back after a while: the account says whether they were on another device meanwhile.
 		away.askWith(() => void this.refresh());
@@ -195,7 +193,6 @@ class Settings {
 		this.#writes++;
 		seen.use(session?.did ?? null);
 		dismissed.use(session?.did ?? null);
-		disconnected.use(session?.did ?? null);
 		this.status = null;
 		looked.use(session?.did ?? null);
 		tour.use(session?.did ?? null);
@@ -218,10 +215,7 @@ class Settings {
 		const loaded = await untilLoaded(
 			() => import('#lib/atproto/settings-space.ts'),
 			() => this.#session === session,
-			() => {
-				this.sync = 'error';
-				disconnected.settle(false);
-			}
+			() => (this.sync = 'error')
 		);
 		if (!loaded) return;
 		this.#remote = new loaded.SettingsSpace(session);
@@ -299,7 +293,6 @@ class Settings {
 				);
 			}
 			this.known = true;
-			disconnected.settle(true);
 			if (!this.#saving) this.sync = 'synced';
 			if (!isEmpty(this.#pending) && !this.#saving) this.#queueSave();
 		} catch (e) {
@@ -338,8 +331,6 @@ class Settings {
 		if (dismissedAhead(dismissed.uris, theirs.announcementsDismissed)) {
 			out.announcementsDismissed = dismissed.uris;
 		}
-		const blueskyNotifications = disconnected.unsent(theirs.blueskyNotifications);
-		if (blueskyNotifications) out.blueskyNotifications = blueskyNotifications;
 		return out;
 	}
 
@@ -352,7 +343,6 @@ class Settings {
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.announcementsDismissed) dismissed.take(prefs.announcementsDismissed);
-		if (prefs.blueskyNotifications) disconnected.take(prefs.blueskyNotifications);
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.awaySummary && prefs.awaySummary !== away.pickedWay)
@@ -416,7 +406,6 @@ class Settings {
 
 	#failed(failure: 'denied' | 'unsupported' | 'error') {
 		this.sync = failure;
-		disconnected.settle(false);
 		if (failure === 'error') {
 			clearTimeout(this.#retryTimer);
 			this.#retryTimer = setTimeout(() => void this.refresh(), RETRY_MS);

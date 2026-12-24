@@ -53,7 +53,7 @@ src/
     atproto/            sign-in, the group, the shared rooms and the copy the browser keeps of them, moderation, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     keys/               keyboard shortcuts: what each does and its keys, listening for them, the hints, the list of them
-    notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
+    notifications/      the bell's notifications: from the rooms, and announcements (docs/notifications.md)
     news/               what is new in each room since you last looked in it, and when that was (kept in the browser)
     tour/               the tour: the rooms in order, the things to try, and how far you have got (kept in the browser and your account)
     away/               what happened while you were away, and when you were last here (kept in the browser)

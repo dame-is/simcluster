@@ -372,19 +372,6 @@ export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
  */
 export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
-/**
- * Showing the person's Bluesky notifications among the site's own
- * (src/lib/notifications). It only reads: nothing is marked as seen on
- * Bluesky, so the Bluesky app's own count is untouched.
- *
- * Every sign-in asks for this as well, and none needs it. A sign-in that has
- * it shows them until the person disconnects them, under Settings, which is
- * kept in their account. Someone who signed in before it was asked for can
- * allow it there or from the notifications.
- */
-export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
-export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
-
 /** What every sign-in asks for. */
 export const SIGN_IN_SCOPES: string[] = [
 	...SCOPES,
@@ -392,8 +379,7 @@ export const SIGN_IN_SCOPES: string[] = [
 	...SCORE_SCOPES,
 	...PUSH_SCOPES,
 	...MUTE_SCOPES,
-	...LABEL_PREFS_SCOPES,
-	...NOTIFY_SCOPES
+	...LABEL_PREFS_SCOPES
 ];
 export const SCOPE = SIGN_IN_SCOPES.join(' ');
 

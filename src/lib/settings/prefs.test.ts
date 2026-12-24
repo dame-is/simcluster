@@ -32,12 +32,6 @@ describe('prefsOf', () => {
 		expect(prefsOf('dark')).toEqual({});
 	});
 
-	it('reads whether their Bluesky notifications show', () => {
-		expect(prefsOf({ blueskyNotifications: 'hide' })).toEqual({ blueskyNotifications: 'hide' });
-		expect(prefsOf({ blueskyNotifications: 'show' })).toEqual({ blueskyNotifications: 'show' });
-		expect(prefsOf({ blueskyNotifications: true })).toEqual({});
-	});
-
 	it('reads whether people they mute are hidden', () => {
 		expect(prefsOf({ mutes: 'show' })).toEqual({ mutes: 'show' });
 		expect(prefsOf({ mutes: 'hide' })).toEqual({ mutes: 'hide' });

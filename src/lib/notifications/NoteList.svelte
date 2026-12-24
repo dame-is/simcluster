@@ -1,33 +1,9 @@
-<script lang="ts" module>
-	/** Where someone who put the Bluesky offer away is remembered, in this browser. */
-	const NOT_NOW = 'simcluster:bluesky-notes-offer';
-
-	/** Shared by the panel and the page, so putting it away in one moves it in the other. */
-	let notNow = $state(readNotNow());
-	function readNotNow(): boolean {
-		try {
-			return localStorage.getItem(NOT_NOW) === 'no';
-		} catch {
-			return false;
-		}
-	}
-	function putAway() {
-		notNow = true;
-		try {
-			localStorage.setItem(NOT_NOW, 'no');
-		} catch {
-			// Put away for this visit.
-		}
-	}
-</script>
-
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { tick, untrack, type Snippet } from 'svelte';
-	import { disconnected } from './disconnected.svelte.ts';
+	import { tick, type Snippet } from 'svelte';
 	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
 	import NoteRow from './NoteRow.svelte';
@@ -36,18 +12,10 @@
 	 * The notifications, newest first: announcements pinned at the top, then
 	 * everything else, narrowed to `filter` (./notes.ts). The bell's panel
 	 * shows the first few (`limit`); the Notifications page shows them all.
-	 * For someone whose sign-in is from before every one could read their
-	 * Bluesky notifications, an offer to show those as well: above the rest,
-	 * so a long list doesn't bury it, until it is put away. Put away, it
-	 * leaves the panel and goes to the foot of the page. Narrowed to Bluesky
-	 * it is always above. Someone who has disconnected them
-	 * (./disconnected.svelte.ts) has said no, so it is there for them only
-	 * with the list narrowed to Bluesky, where there is nothing else to see.
 	 *
-	 * Someone signed in can dismiss an announcement, which takes it out of
-	 * every list but the one of announcements. That one has no button for
-	 * it, and nor does the list of someone signed out, which holds nothing
-	 * else.
+	 * Someone signed in can dismiss an announcement, which leaves it in the
+	 * list of announcements only. That one has no button for it, and nor does
+	 * the list of someone signed out, which holds nothing else.
 	 */
 	let {
 		limit,
@@ -58,7 +26,7 @@
 	}: {
 		limit?: number;
 		filter?: Filter;
-		/** In the bell's panel: older announcements are left to the page, and the offer, once put away, isn't shown. */
+		/** In the bell's panel: older announcements are left to the page. */
 		compact?: boolean;
 		onpick?: () => void;
 		/** Drawn under each announcement: the announcer's button to take it down. */
@@ -89,24 +57,10 @@
 	);
 	const more = $derived(limit !== undefined && narrowed.length > rest.length);
 
-	const offer = $derived(
-		account.status === 'in' &&
-			(notifications.bluesky === 'ask' || notifications.bluesky === 'disconnected') &&
-			filter !== 'announcements' &&
-			// Not until it is known that they haven't disconnected them, on this device or another.
-			(filter === 'bluesky' || (disconnected.known && !disconnected.yes))
-	);
-	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
-	const offerLast = $derived(offer && !offerFirst && !compact);
 	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
 	let box = $state<HTMLElement>();
-	/** Said to a screen reader, since the announcement, or the offer, just goes. */
+	/** Said to a screen reader, since the announcement just goes. */
 	let said = $state('');
-	const READING = 'Your Bluesky notifications are being read.';
-	// It is not left to be come across once they have been.
-	$effect(() => {
-		if (notifications.bluesky !== 'loading' && untrack(() => said) === READING) said = '';
-	});
 
 	/** The button pressed goes with its announcement, so the focus moves to the next one's, or to the list. */
 	async function dismiss(note: Note) {
@@ -119,55 +73,8 @@
 		(left[Math.min(at, left.length - 1)] ?? box)?.focus({ preventScroll: true });
 	}
 
-	/**
-	 * The offer goes once they are connected, button and all, so the focus moves to
-	 * the list.
-	 */
-	async function connect() {
-		notifications.connectBluesky();
-		said = '';
-		await tick();
-		if (!offer) said = READING;
-		if (!box?.contains(document.activeElement)) box?.focus({ preventScroll: true });
-	}
-
-	const waiting = $derived(
-		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||
-			(notifications.bluesky === 'loading' && filter !== 'announcements')
-	);
+	const waiting = $derived(now.kind === 'member' && store.loading && filter === 'all');
 </script>
-
-{#snippet blueskyOffer(first: boolean)}
-	<div class="offer">
-		<p class="small">
-			{#if disconnected.yes}
-				<strong>Disconnected.</strong> The site doesn’t read your Bluesky notifications, or list them.
-			{:else}
-				<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in
-				the cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
-			{/if}
-		</p>
-		<div class="row">
-			<button
-				class="btn"
-				data-size="small"
-				data-kind="primary"
-				type="button"
-				disabled={account.busy}
-				onclick={connect}
-			>
-				{notifications.bluesky === 'disconnected'
-					? 'Connect again'
-					: `Allow at ${account.server ?? 'your server'}`}
-			</button>
-			{#if first && filter !== 'bluesky'}
-				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={putAway}>
-					Not now
-				</button>
-			{/if}
-		</div>
-	</div>
-{/snippet}
 
 <div class="list" data-compact={compact || undefined} tabindex="-1" bind:this={box}>
 	<p class="sr-only" role="status">{said}</p>
@@ -186,10 +93,6 @@
 				</li>
 			{/each}
 		</ul>
-	{/if}
-
-	{#if offerFirst}
-		{@render blueskyOffer(true)}
 	{/if}
 
 	{#if rest.length}
@@ -214,17 +117,9 @@
 		{#if !announced.length}
 			<p class="empty small muted">No announcements right now.</p>
 		{/if}
-	{:else if filter === 'bluesky' && offerFirst}
-		<!-- The offer above says what to do. -->
 	{:else}
 		<p class="empty small muted">
-			{#if filter === 'bluesky'}
-				{notifications.bluesky === 'live'
-					? 'Nothing on Bluesky in the last 30 days.'
-					: notifications.bluesky === 'error'
-						? (notifications.blueskyError ?? 'Bluesky did not answer just now.')
-						: 'Sign in to see your Bluesky notifications here.'}
-			{:else if now.kind === 'member'}
+			{#if now.kind === 'member'}
 				Nothing yet. Replies to you, votes in your polls, and what’s new in the rooms will show
 				here.
 			{:else if now.kind === 'out'}
@@ -237,10 +132,6 @@
 				Nothing to show yet.
 			{/if}
 		</p>
-	{/if}
-
-	{#if offerLast}
-		{@render blueskyOffer(false)}
 	{/if}
 
 	{#if more}
@@ -294,24 +185,6 @@
 		display: grid;
 		gap: 8px;
 		padding-top: 4px;
-	}
-
-	.offer {
-		display: grid;
-		gap: 10px;
-		padding: 12px;
-		background: var(--bg-secondary);
-		border-radius: var(--radius-control);
-	}
-
-	.offer p {
-		line-height: 1.45;
-	}
-
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
 	}
 
 	.all {

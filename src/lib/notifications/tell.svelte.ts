@@ -167,7 +167,7 @@ class TabNotices {
 		this.#since = Date.now();
 		this.#pushed.clear();
 		if (this.on) {
-			this.#keep(waiting(notifications.notes, seen.at, notifications.blueskySeen));
+			this.#keep(waiting(notifications.notes, seen.at));
 		}
 	}
 
@@ -189,7 +189,6 @@ class TabNotices {
 		return toTell(notifications.notes, {
 			since: this.#since,
 			seen: seen.at,
-			blueskySeen: notifications.blueskySeen,
 			told: { ...this.#told, ...this.#readTold() },
 			pushed: this.#pushed,
 			covered: push.unheard
