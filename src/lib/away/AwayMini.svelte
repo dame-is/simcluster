@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { FLOOR } from '#lib/rooms.ts';
-	import { AWAY_TILES, type RoomPart } from './away.ts';
+	import { FLOOR, ROOMS } from '#lib/rooms.ts';
+	import type { RoomPart } from './away.ts';
 
 	/**
 	 * Home's floor the size of a stamp, for the card that offers the summary
@@ -18,7 +18,7 @@
 </script>
 
 <svg class="mini" viewBox="0.5 0.5 35 21" aria-hidden="true" focusable="false">
-	{#each AWAY_TILES as room (room.id)}
+	{#each ROOMS as room (room.id)}
 		{const on = $derived(lit.get(room.id))}
 		{const box = $derived(room.cells)}
 		<rect

@@ -48,7 +48,8 @@
 		if (studio.count) return 'Counting in';
 		if (studio.taking) return 'Recording your voice';
 		if (studio.recording) return 'Recording: play, and it is written down';
-		if (studio.visiting) return 'From a link. Not on your shelf yet';
+		if (studio.visiting && studio.guest) return `From the group’s shelf, by ${studio.guest.by}`;
+		if (studio.visiting) return 'From a link. Not with your tapes yet';
 		return summary(tape);
 	});
 

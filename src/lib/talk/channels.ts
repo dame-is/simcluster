@@ -5,16 +5,17 @@
  * where every line written before rooms had channels still is.
  *
  * The chat that opens over a room (./ChannelPanel.svelte) shows that room's
- * channel, and the chat room (src/routes/chat) holds them all. A room that
- * is a page of another (Landmarks' rooms, Create's Music) talks in the
- * channel of the room it is in. The Whiteboard, inside Create, is a room of
- * its own and keeps the channel it had on the floor.
+ * channel, and the chat room (src/routes/chat) holds them all. A room inside
+ * a room (Landmarks' rooms, and the Whiteboard and Music in Create) talks in
+ * the channel of the room it is in. Create's channel is the one the
+ * Whiteboard had when it was the whole room, and every line in it, old or
+ * new, names `whiteboard` (src/lib/rooms.ts).
  *
  * Pure, so it can be tested without a browser.
  */
 
 import type { Message } from '#lib/data/types.ts';
-import { ALL_ROOMS, roomById, roomForPath, type Room, type RoomId } from '#lib/rooms.ts';
+import { ROOMS, roomById, roomForPath, type Room, type RoomId } from '#lib/rooms.ts';
 
 export type ChannelId = RoomId;
 
@@ -22,7 +23,7 @@ export type ChannelId = RoomId;
 export const MAIN: ChannelId = 'chat';
 
 /** Every channel, in the order the rooms are listed: the chat room's own first. */
-export const CHANNELS: readonly ChannelId[] = ALL_ROOMS.map((room) => room.id);
+export const CHANNELS: readonly ChannelId[] = ROOMS.map((room) => room.id);
 
 const KNOWN = new Set<string>(CHANNELS);
 

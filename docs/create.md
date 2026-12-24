@@ -1,55 +1,54 @@
 # Create
 
-Create is the room for things to make with. It was added on 24 December 2026 and holds two:
+Create is the room for things to make with. It is the room the Whiteboard was, grown: on 24 December 2026 the Whiteboard's room took the name Create and a second thing to make with, Music, and the board became one of two pages in it.
 
-| Inside     | What it is                                                       | Address              | Who goes in                           |
-| ---------- | ---------------------------------------------------------------- | -------------------- | ------------------------------------- |
-| Music      | A board for making music: a tape deck over a rack of instruments | `/create/music`      | The group's admins, while it is tried |
-| Whiteboard | One big board to draw on and stick notes to                      | `/create/whiteboard` | Members                               |
+| Page       | What it is                                                                                       | Address              | Who goes in                           |
+| ---------- | ------------------------------------------------------------------------------------------------ | -------------------- | ------------------------------------- |
+| Whiteboard | One big board to draw on and stick notes to                                                      | `/create/whiteboard` | Members                               |
+| Music      | A board for making music: a tape deck over a rack of instruments, and the group's shelf of tapes | `/create/music`      | The group's admins, while it is tried |
 
-The Whiteboard was a room on Home until that day. Music is new. Most of this page is about Music; [The Whiteboard](#the-whiteboard) says what moving it changed and what it did not.
+Most of this page is about Music. [The Whiteboard](#the-whiteboard) says what the change meant for the board, and [The group's shelf](#the-groups-shelf) is where members share tapes.
 
 ## The room
 
-Home has one Create tile, where the Whiteboard's tile was, with a door to Music and a door to the Whiteboard, the way Landmarks has a door to each landmark. The list of places and the overview put both under Create. `/create` is a front page with the two doors (`src/lib/create/CreateFront.svelte`): each says what is behind it, the Whiteboard's with how much is on the board once the rooms have been read, and Music's with how many tapes this browser keeps.
+Home has one Create tile, where the Whiteboard's tile was, with a door to the Whiteboard and a door to Music, the way Landmarks has a door to each landmark. The list of places and the overview put both under Create. `/create` is a front page with the two doors (`src/lib/create/CreateFront.svelte`): each says what is behind it, the Whiteboard's with how much is on the board, and Music's, for whoever can go in, with how many tapes are on the group's shelf and how many this browser keeps.
 
-The two are inside Create in different ways, and `src/lib/rooms.ts` says so:
+Create is one room, and the Whiteboard and Music are pages of it (`SUBROOMS` in `src/lib/rooms.ts`), as the landmarks are pages of Landmarks. So:
 
-- **Music is a page of Create** (`SUBROOMS`), as the landmarks are pages of Landmarks. Someone in it is in Create, and it talks in Create's chat.
-- **The Whiteboard is a room of its own that stands inside Create** (`INNER_ROOMS`, with Create as its `parent`). It has its own chat and its own count of who is in it, its own news and its own stop on the tour, as it had on the floor. What it does not have is a tile: on Home, the people on the Whiteboard and what is new there show on Create's tile.
+- **There is one chat.** The Chat button on Create's front, on the Whiteboard and in Music opens the same channel, and someone on any of the three is in Create.
+- **The room's id is still `whiteboard`.** Create is the same room under a new name, as Tangled is the Forge under one, so everything that goes by the id came with it: the chat's channel and every line said in it, the place in a presence record, a member's choices about its news and its notifications, and its stop on the tour. The note at the head of `rooms.ts` says so.
+- **The pages have ids of their own**, `board` for the Whiteboard and `music` for Music. Nothing a member writes holds either.
 
-`doorsOf` gives a room's doors, whichever kind each is, and Home, the lists and the share cards draw from that.
+Create is listed with `keeps: true`, as the Whiteboard was: both pages show records from the rooms space, so the room opens once that space has been read.
 
-Create is open to members. Music is listed in `UNDER_CONSTRUCTION` by itself, so only the group's admins can go into it, to try it, and other members see "Under construction" on its door and on its page ([Rooms under construction](atproto.md#rooms-under-construction)). Taking `music` out of that list opens it. Listing Create instead would have shut the Whiteboard's door with it, which is why a page of a room can be listed alone.
+Create is open to members. Music is listed in `UNDER_CONSTRUCTION` by itself, so only the group's admins can go into it, to try it, and other members see "Under construction" on its door and on its page ([Rooms under construction](atproto.md#rooms-under-construction)). Taking `music` out of that list opens it. Listing Create instead would shut the Whiteboard with it, which is why a page of a room can be listed alone.
 
-`G` then `B` goes to Create (every letter of its name was taken; B is for the two boards in it), and `G` then `W` still goes to the Whiteboard. Music has no keys until someone gives it some.
+`G` then `B` goes to Create (every letter of its name was taken; B is for the two boards in it), and `G` then `W` goes to the Whiteboard, as it did. The shortcut to Create is the one the room always had (`go-whiteboard` in `src/lib/keys/actions.ts`), and the Whiteboard's page has one of its own (`go-board`). A member who had given the room's shortcut keys of their own will find that those go to Create's front. Music has no keys until someone gives it some.
 
 ## The Whiteboard
 
-It moved; nothing in it did. The board, its drawings and notes, and how they are kept are as [the atproto notes](atproto.md#the-whiteboard) describe, and the code is still in `src/lib/board/`.
+The board did not change. Its drawings and notes, and how they are kept, are as [the atproto notes](atproto.md#the-whiteboard) describe, and the code is still in `src/lib/board/`. No record was written, changed or moved.
 
-What stayed the same, because it is written in members' records and settings: the room's id, `whiteboard`; its chat, which is still the channel `whiteboard` with every line that was in it; the place `whiteboard` in a presence record; a member's choice about its news, and about notifications of it; the tour's stop and its thing to try; `G` then `W`; reports about what is on it. No record was written, changed or moved, and nobody is asked to sign in again.
-
-What changed:
+What changed around it:
 
 - **Its address** is `/create/whiteboard`. `/whiteboard` goes on to it (`src/routes/whiteboard/+page.ts`), and a link to the old address said in a chat reads as the Whiteboard and opens at the new one.
-- **Its place on Home.** It has no tile. Create's tile stands where it stood, with the Whiteboard as a door in it.
+- **Its chat is Create's.** It is the same channel, `whiteboard`, so every line said in the Whiteboard's chat before 24 December 2026 is there. What is different is who else talks in it: people in Music and on Create's front. In the Chat room the channel is listed as Create.
+- **Who is on it.** Someone drawing is in Create, and is counted with anyone in Music or on the front, on Home's tile and by the room's name. There is no count for the board alone.
+- **Its place on Home.** Create's tile stands where the Whiteboard's stood, with the Whiteboard as a door in it. The tile's tag still counts what is new on the board, since drawings and notes are what the room's news is ([Not yet](#not-yet) says why tapes are not in it).
 - **The way up** from it is to Create, then to Home.
-- **The tour** goes into Create and then the Whiteboard, where it went to the Whiteboard alone.
-- **The summary of what happened while someone was away** draws the Whiteboard where Create's tile is, which is where it always was on that small floor, since the Whiteboard is what the summary counts there.
+- **The tour** stops at Create where it stopped at the Whiteboard, and its thing to try, leaving a mark on the whiteboard, opens the board's page.
 
-A notification that something is new on the Whiteboard still opens `/whiteboard`, which goes on. The consumer writes a room's address from its id and was left alone; only its test changed, to say that the address is the room's own or the one it had. A change under `consumer/` deploys the consumer when it is merged, so this one will, with the same code.
+A notification that something is new on the Whiteboard opens `/whiteboard`, which goes on to the board. The consumer writes a room's address from its id and was left alone; only its test changed, to say that the address is the room's own or the one it had. A change under `consumer/` deploys the consumer when it is merged, so this one will, with the same code.
 
 ## Music, in short
 
 - A **tape** is a loop of one, two or four bars. It has a tempo, a key and a scale, and up to eight tracks.
 - Each track is played by a **module** in the rack: a drum machine, a synth, a bass, strings, a theremin, pads or a voice.
 - A module folds down to a strip that still shows what is on it, so the board can be a list of eight strips or one instrument at a time.
-- Tapes are kept in the browser they were made in. Nothing is written to the rooms space or to anyone's account.
-- A tape is sent as a link that holds the whole of it. Whoever opens the link gets a copy on their own board, to play, change and send on.
-- A tape can be handed to the site's little player, which goes on playing it from room to room, or saved as a sound file.
+- A tape is kept in the browser it was made in until its maker puts it on **the group's shelf**, under the rack. A tape on the shelf is a record in the group's rooms space, in its maker's own account, and every member can play it, keep a copy and put up what they make from it.
+- A tape can also be sent as a link that holds the whole of it, handed to the site's little player, which goes on playing it from room to room, or saved as a sound file.
 
-Playing together at the same moment and a shelf the whole group shares are not built. [Not yet](#not-yet) says what each would take.
+Playing together at the same moment is not built. [Not yet](#not-yet) says what it would take.
 
 From here on, "the board" is Music's.
 
@@ -116,19 +115,61 @@ The limits are in `LIMITS` there: eight tracks, 400 notes on a track, twelve swe
 
 `tapeFrom` reads a tape from anything (what the browser kept, what a link held) and answers a whole, valid tape or nothing. It checks every field, holds every number inside its limits, drops what it does not know, and reads a date later than now as now.
 
+A tape in a browser can remember two things about the group's shelf, each as the id of a record there: `shelved`, the tape it was put up as, and `source`, the tape it was made from. `tapeFrom` keeps either only when it has the shape of such an id.
+
 ## Where tapes are kept
 
-In the browser, and nowhere else. The shelf is in the browser's local storage under `simcluster-create-v1` (`src/lib/create/shelf.ts`): up to forty tapes, the one changed last first, with which one was open, whether the click is on and where played notes land. It is written a moment after each change. A voice's take is kept in the browser's database (`simcluster-create`, in `src/lib/create/takes.ts`) and is at most twenty seconds long. A take no tape on the shelf uses any more is dropped.
+In two places.
 
-So another browser, or one whose data was cleared, starts with an empty shelf, and the Tapes sheet says so. Create is listed with `keeps: false` in `rooms.ts`: its front and Music have no records in the rooms space, and they open for a member without waiting for that space to be read.
+**In the browser**, which is where a tape is made. Its tapes are in the browser's local storage under `simcluster-create-v1` (`src/lib/create/shelf.ts`): up to forty, the one changed last first, with which one was open, whether the click is on and where played notes land. It is written a moment after each change. A voice's take is kept in the browser's database (`simcluster-create`, in `src/lib/create/takes.ts`) and is at most twenty seconds long. A take no tape uses any more is dropped. Another browser, or one whose data was cleared, starts with none, and the Tapes sheet ("Your tapes") says so.
+
+**On the group's shelf**, once its maker puts it there. That is a record, and the next two sections are about it.
+
+## The group's shelf
+
+Under the rack is the shelf: every tape a member has put up, the newest first, each drawn as a cassette (`src/lib/create/GroupShelf.svelte` and `Cassette.svelte`). A cassette's label has the tape's name, and its window shows what is on each module, in that module's ink, between two reels. Under it are who put it up and when, and a line for what it was made from or how many tapes were made from it.
+
+**Playing one.** Pressing a cassette puts that tape on the board, as a visitor: a card over the deck says whose it is, with Keep it and Put it away. The cassette is marked "On the board", and its reels turn while the tape plays. Keeping it, or changing anything on it, makes a copy in the browser, and theirs stays as it was.
+
+**Putting one up.** A plate at the head of the shelf says where the open tape stands: not on the shelf, on it as it is here, on it and changed here since, or somebody else's. Put it up asks first, since it shows the tape to the whole group under the member's name. The Send sheet has the same button. A voice module is left behind, because its take stays in the browser, and the plate says so.
+
+**Changing one, and taking it down.** A tape remembers the record it was put up as, so changing it in the browser and pressing Change the one on the shelf rewrites that record in place and does not add a second. Whoever put a tape up can take it down from the "…" beside it. Anyone else's "…" has Report.
+
+**Making something from one.** A copy of someone else's tape remembers where it came from. Put up, it says "Made from “Night bus” by Ada", and that name opens their tape. Ada's cassette says how many were made from it. A copy with nothing changed on it cannot go up: the plate asks for a change first, so the shelf does not fill with the same tape under other names. If the tape something was made from is taken down, the line reads "Made from a tape that is not on the shelf now".
+
+**A member's own tape in another browser.** Opening their own tape from the shelf, somewhere its browser copy is not, gives them the same tape to change and put up again. It still changes the one record.
+
+**Its address.** `/create/music?shelf=` and the tape's id opens it on the board, which is what Copy link in a tape's "…" gives. Said in a chat, the link reads as the tape's name and who it is by (`src/lib/talk/spots.ts`). If the tape has gone, the board says so. The address goes back to `/create/music` once the tape is on the board.
+
+The shelf shows the newest 24 tapes of any one member (`SHELF_EACH` in `src/lib/create/group.ts`), and at 24 the plate asks them to take one down before putting another up. `group.ts` holds these rules as plain functions, with a test beside it, and `group.svelte.ts` is where the board asks them.
+
+Tapes by someone hidden from a member, by a block either way or by a mute the member has chosen to count, are left out for that member, as that person's scores and drawings are (`src/lib/blocks/hidden.ts`). A tape made from one of theirs stays, and reads as made from a tape that is not on the shelf. A tape the group hides is left out for everyone.
+
+## The tape record
+
+A tape on the shelf is a `net.simcluster.tape` record in the group's rooms space, in the repo of whoever put it up, with a TID for its key (`lexicons/net/simcluster/tape.json`). It was added on 24 December 2026, as the fourteenth kind of record in that space.
+
+The record is the tape written out so that another program could read it, not packed text: its name, tempo, swing, key, scale and length, and up to eight tracks. A track has its kind, name, ink, level, pan, sends and mute, then its part. Notes are a flat list of whole numbers, four a note: when it starts in quarter steps, which note or drum it is, how long it lasts in quarter steps, and how loud out of 100. A synth's sound is its wave and its knobs, each out of 100. A theremin's sweeps are lists of points, three numbers a point. Every number is whole because an atproto record holds no fractions.
+
+Three more fields: `createdAt`; `updatedAt`, set when its maker changes it; and `from`, the address of the tape on the shelf it was made from.
+
+What is left out: voice modules, since a take stays in the browser it was recorded in, and which module was soloed, which is how someone was listening and not part of the tape.
+
+`src/lib/create/record.ts` turns a tape into the record's body (`bodyOf`) and a record back into a tape (`tapeOf`), and has a test beside it that sends tapes of every length there and back. Reading one is done with the same care as every other record ([atproto.md](atproto.md#reading)): `src/lib/atproto/records.ts` checks it against its lexicon, and what passes goes through `tapeFrom`, which holds every number to the board's limits and drops what it does not know. A tape with no module on it is left out. `from` counts only when it names a tape in this space. A date later than now reads as now.
+
+Who made a tape is whose repo it is in, which the member's own server vouches for. A tape in a link cannot say that.
+
+**Signing in again.** A sign-in from 22 December 2026 or later asked for all of the group's spaces at once, and covers the new collection. A sign-in from before that day named each collection, so those members are asked to sign in again the next time they open the site ([Growing the list](atproto.md#growing-the-list)).
 
 ## Sending a tape
 
-Send, on the bar, opens a sheet with three ways.
+Send, on the bar, opens a sheet with four ways.
+
+**To the group's shelf.** The same as the plate at the head of the shelf: it says where the tape stands, and puts it up or changes the one that is there ([The group's shelf](#the-groups-shelf)).
 
 **As a link.** The whole tape is written into the link's address (`src/lib/create/link.ts`): as lean JSON with short names and whole numbers, squeezed with the browser's own deflate, and written in letters that are safe in an address. The link is `/create/music?tape=` and that text. In the trials on 24 December 2026 a two-bar tape with a part on each of seven modules came to between about 850 and 970 characters as a whole link, so it fits in one line of a room's chat, which holds 2,000. In the chat the link reads as a spot named "A tape", under Music's name and in its ink (`src/lib/talk/spots.ts`).
 
-A link carries the notes and the settings and no name of who made it. Anyone can write a link by hand, so a link cannot say whose a tape is, and the board does not pretend it can. A voice's take is far too big for an address, so a link leaves voice modules behind, and the sheet says so when the tape has one.
+A link carries the notes and the settings and no name of who made it. Anyone can write a link by hand, so a link cannot say whose a tape is, and the board does not pretend it can. It is the way to send a tape to someone outside the group, or without putting it on the shelf. A voice's take is far too big for an address, so a link leaves voice modules behind, and the sheet says so when the tape has one.
 
 **To the site's player.** The tape is drawn into sound in the browser, going round four times, and handed to the one player the site has (`src/lib/listening/player.svelte.ts`). It goes on playing from room to room and in the Listening room, named by the tape's name and "A tape from Create", and its cover is a link back to the board. The sound is kept for as long as the tab is open. Nothing is put up on plyr.fm or anywhere else, and nobody else hears it.
 
@@ -138,11 +179,11 @@ One thing plays at a time: starting the tape pauses the player, and starting the
 
 ## A tape that arrives in a link
 
-Opening `/create/music?tape=…` puts the tape on the board as a visitor: a card over the deck says it came in a link and is not on the shelf yet, with Keep it and Put it away. Changing anything keeps it too. The address goes back to `/create` once the tape is on the board, so that a reload does not open the link again over whatever was made since.
+Opening `/create/music?tape=…` puts the tape on the board as a visitor, as a tape from the shelf is: a card over the deck says it came in a link and is not with the browser's tapes yet, with Keep it and Put it away. Changing anything keeps it too. The address goes back to `/create/music` once the tape is on the board, so that a reload does not open the link again over whatever was made since.
 
 The tape in a link is somebody else's writing and is treated that way. The text is refused if it is longer than 16,000 characters or opens out to more than 160,000 bytes, and what it opens out to goes through `tapeFrom`, the same as what the browser kept. Its tracks get new ids. A tape is numbers and short names: there is no markup in it and nothing in it is run.
 
-Copy the open one, in the Tapes sheet, makes a remix: a copy named "Remix of …" that can be changed without changing the one it came from.
+Copy the open one, in the Tapes sheet, makes a remix: a copy named "Remix of …" that can be changed without changing the one it came from. A copy of a tape that is on the shelf remembers that tape as what it was made from.
 
 ## The sound
 
@@ -171,42 +212,63 @@ All in `src/lib/create/`:
 | `clock.ts`                                               | Where the tape is, and what is due                                                    |
 | `link.ts`                                                | A tape into a link and out of one                                                     |
 | `shelf.ts`, `takes.ts`                                   | What the browser keeps                                                                |
+| `record.ts`                                              | A tape as the record on the group's shelf, and a record back into a tape              |
+| `group.ts`, `group.svelte.ts`                            | The shelf's rules, and where the open tape stands with it                             |
 | `wav.ts`, `render.ts`                                    | A tape as a sound file                                                                |
 | `sounds.ts`                                              | The engine                                                                            |
 | `studio.svelte.ts`                                       | The board's state: the open tape and everything that changes it, playing or recording |
-| `Studio.svelte`                                          | The board, the keyboard, a tape in the address                                        |
+| `Studio.svelte`                                          | The board, the keyboard, a tape or a shelf tape in the address                        |
 | `Deck.svelte`, `Module.svelte`, `AddRow.svelte`          | The deck and its bar, a module, the row that adds one                                 |
 | `Steps`, `Synth`, `Strings`, `Theremin`, `Pads`, `Voice` | The instruments                                                                       |
 | `Keys`, `Notes`, `Grid`, `Pager`, `Sound`, `Channel`     | Their parts: a row of keys, a grid of steps and its pages, a sound's knobs, the mix   |
 | `Knob`, `Meter`, `Lane`, `Section`, `Glyph`              | A knob, a meter, a track's strip, a part that folds, the small drawings               |
-| `Shelf.svelte`, `Send.svelte`                            | The two sheets                                                                        |
+| `Shelf.svelte`, `Send.svelte`                            | The two sheets: the browser's own tapes, and sending                                  |
+| `GroupShelf.svelte`, `Cassette.svelte`                   | The group's shelf under the rack, and a tape on it                                    |
 | `board.css`                                              | The look the parts share                                                              |
 
-`CreateFront.svelte`, in the same folder, is Create's front page. The pages are `src/routes/create/+page.svelte` (the front), `src/routes/create/music/+page.svelte` and `src/routes/create/whiteboard/+page.svelte`. The share cards' drawings are in `src/lib/og/scenes.ts`: `create` is the two doors, and `music` is the board.
+`CreateFront.svelte`, in the same folder, is Create's front page. The pages are `src/routes/create/+page.svelte` (the front), `src/routes/create/music/+page.svelte` and `src/routes/create/whiteboard/+page.svelte`. The record's lexicon is `lexicons/net/simcluster/tape.json`, and it is read and written in `src/lib/atproto/records.ts`. The share cards' drawings are in `src/lib/og/scenes.ts`: `create` is the two doors, and `music` is the board.
 
 ## Not yet
 
-- **A shelf the group shares.** Today a tape reaches other members as a link said in a chat. A shelf in Music that lists members' tapes, with who made each and what it was remixed from, needs a tape to be a record in the rooms space: a new collection (`net.simcluster.tape`, say), listed in the space type and in `COLLECTIONS`. A record is a commitment that a link is not. What is written stays written, so its shape has to be right the first time, and members whose sign-in is from before 22 December 2026 would be asked to sign in again. A record would also carry who made it, which a link cannot. This is a decision for whoever runs the site, and nothing here was added to the lexicons.
-- **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns: with tapes as records, a tape could be open to the members its maker names, each adding to it in turn, with the newest read when the room is opened. Playing in time with each other over a network is further off than that, and was not looked into.
+- **Opening Music to members.** It is for the group's admins while it is tried. Taking `music` out of `UNDER_CONSTRUCTION` opens it.
+- **News of a tape.** A new tape on the shelf does not count on Create's tile, in the summary of what happened while someone was away, or towards a notification, and nobody is told when something is made from their tape. While only admins can go into Music, a count would point most members at a page that is shut to them. The room's news is what is new on the Whiteboard, as it was.
+- **A voice on the shelf.** A take is sound, not numbers, and stays in the browser it was recorded in. Sharing one would mean putting the sound up on the member's server as a blob, which the site has no permission for in this space and which was not looked into.
+- **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns, which the shelf already allows in a plain way: one member puts a tape up, another makes something from it and puts that up, and each says what it came from. One tape that several members can change in place is not built: a member can write only to their own account, so it would have to be a tape whose parts are separate records by different people, put together when read. Playing in time with each other over a network is further off than that, and was not looked into.
 - **Putting a tape up on plyr.fm**, so that it shows in the Listening room for everyone. It would need a permission to write there, and was not looked into.
 - **Longer tapes, and more than one part.** A tape is one loop of at most four bars.
 - **Sounds from a file.** Every sound is made by the engine.
 
 ## What was tried
 
-All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a member stood in for from the browser: the gate was made to answer as it would for an admin of the group, or for a member who is not one. Nothing here can be seen without an account in the group, and none was used.
+All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a member and the rooms space stood in for from the browser. The gate was made to answer as it would for an admin of the group, or for a member who is not one. The rooms space was a list kept in the page, written and read with the site's own code for making and reading records, so the checks on a tape record ran as they would on a real one, and nothing reached a real account. Nothing here can be seen without an account in the group, and none was used.
 
-**The room, and the Whiteboard inside it**, in a window 1440 wide and at a phone's width:
+**The room**, in a window 1440 wide and at a phone's width:
 
-- Home, with fourteen tiles, no Whiteboard tile, and Create's tile where it was, holding a door to Music and one to the Whiteboard;
-- Create's front as an admin and as a member, with Music's door marked "Under construction" for both and saying which they are;
-- Music's page shut to the member ("Still being built") and open to the admin, with a line saying only admins can come in;
+- Home, with fourteen tiles, and Create's tile where the Whiteboard's was, holding a door to the Whiteboard and one to Music;
+- Create's front as an admin and as a member, with Music's door marked "Under construction" for both, and the count of tapes on the shelf shown to the admin only;
+- Music's page shut to the member ("Still being built") and open to the admin;
 - the Whiteboard at `/create/whiteboard`, with its tools and an empty board, and "Create" as the way up from it;
-- `/whiteboard` going on to `/create/whiteboard`;
-- the list of places and the overview, with Music and the Whiteboard under Create, and the Whiteboard marked as where the tab was;
+- `/whiteboard` going on to `/create/whiteboard`, with what followed the address kept;
+- the chat over the front, over the Whiteboard and over Music: the same card each time, headed "Create chat", with two lines stood in as said in the Whiteboard's chat the day before. The card is drawn only for someone signed in, so the site's own component was put on the page by hand to see it;
+- the same channel in the Chat room, listed as Create, with the same two lines;
+- the list of places and the overview, with the Whiteboard and Music under Create;
 - `G` then `W` to the Whiteboard, `G` then `B` to Create, and `U` from Create to Home.
 
-**Music's board**, in a window 1280 wide and at a phone's width (390), in light and in dark, in the palette a first visit gets:
+**The group's shelf**, in a window 1280 wide and at a phone's width (390), in light and in dark, with five tapes by four made-up members stood in:
+
+- the shelf in order, with each cassette's name, strips, length, tempo and key, who put it up, and the lines for what a tape was made from;
+- a tape put up after the question, written as a record and marked "On the board", and the browser's copy remembering it;
+- the tape changed and the one on the shelf changed with it, as the same record with a later `updatedAt`;
+- the reels of the cassette on the board turning while the tape played, and no other's;
+- someone else's tape opened as a visitor, with the page moving up to the deck; kept unchanged, refused by the plate; changed, put up as made from theirs, with their cassette saying two tapes were made from it;
+- the name in "Made from …" opening that tape;
+- a member's own tape with no copy in the browser, opened, changed and put up as the same record;
+- the "…" beside a tape, with Copy link and Report on someone else's and Copy link and Delete on the member's own, and a tape taken down;
+- the Send sheet putting a tape up;
+- an address with a tape's id opening it, and one for a tape that is gone saying so;
+- less motion asked for: reels still while the tape played.
+
+**Music's board**, the same day and the same way, before the shelf was added:
 
 - every kind of module added, unfolded, given a part by the dice and folded again;
 - the tape played, with the step lit, the reels turning, the line moving on each strip and the meters showing sound in the engine;
@@ -217,7 +279,7 @@ All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a 
 - pads, a sweep across the strings (six notes for six strings) and a slide on the theremin by touch, while recording;
 - a take from Chromium's stand-in microphone, kept and drawn;
 - a link made, opened in a second browser as a visiting tape, and the address going back to `/create/music`;
-- the tape handed to the site's player, and a new tape started from the shelf;
+- the tape handed to the site's player, and a new tape started from the Tapes sheet;
 - less motion asked for: reels still, meters unlit, the tape moving a step at a time;
 - the bar staying in view while the rack scrolled.
 
@@ -225,7 +287,10 @@ No errors were logged in any of these.
 
 Not tried:
 
-- **Anything with a real account.** So the Whiteboard was not seen at its new address with its drawings, its notes, who is on it or its chat, and the tile on Home was not seen counting people on the Whiteboard or what is new there. Those go by the room's id, which did not change, and the tests cover the lists they are read from, but nobody has looked.
-- **A notification about the Whiteboard**, pressed on a phone, to see it land on the new page.
+- **Anything with a real account.** No tape has been written to the group's rooms space. Whether a member's server and the group's host take a record of a kind new to that space, and one of a tape's size, is not known: a full tape, eight tracks of 400 notes each, is larger than most records the rooms write. The first tape an admin puts up will show it. If it is refused, the tape comes back off the shelf, the plate says so and the reason is under the room's name; that path was run against a stand-in server in `src/lib/atproto/rooms.test.ts`, not in a browser.
+- **Signing in again** for a member whose sign-in is from before 22 December 2026.
+- **The Whiteboard with its drawings, its notes and its real chat** at the new address, and Create's tile counting people and what is new. Those go by the room's id, which did not change, and the tests cover the lists they are read from, but nobody has looked.
+- **Reporting a tape, and the group hiding one**, with a real report. The tests cover a hidden tape being left out.
+- **A notification about the Whiteboard**, pressed on a phone, to see it land on the board.
 - **How Music sounds to a person.** The browser had no speakers, and the trial could only measure that sound was passing through the engine.
-- A real phone, Safari or Firefox (the engine uses nothing Chromium-only that is known of, but Safari's audio has its own rules about starting on a press), a real microphone and how late one hears, a screen reader, the other seven palettes and high contrast, and a tape link said in a real chat.
+- A real phone, Safari or Firefox (the engine uses nothing Chromium-only that is known of, but Safari's audio has its own rules about starting on a press), a real microphone and how late one hears, a screen reader, the other seven palettes and high contrast, and a link to a tape said in a real chat.

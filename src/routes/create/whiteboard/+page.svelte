@@ -1,18 +1,20 @@
 <!--
-  The Whiteboard, a room inside Create: one board for everyone to draw on
-  (src/lib/board/Board.svelte). It was a room on the floor, at /whiteboard,
-  until 24 December 2026, and is still a room of its own in every way but its
-  place (INNER_ROOMS in src/lib/rooms.ts).
+  The Whiteboard, inside the Create room: one board for everyone to draw on
+  (src/lib/board/Board.svelte). Until 24 December 2026 it was the whole room,
+  at /whiteboard. The room is Create now and still has the id `whiteboard`;
+  the board is one of the two things in it, and shares its chat
+  (SUBROOMS in src/lib/rooms.ts).
 -->
 <script lang="ts">
 	import Board from '#lib/board/Board.svelte';
-	import { roomById } from '#lib/rooms.ts';
+	import { roomById, subroomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('whiteboard')!;
+	const sub = subroomById('board');
 </script>
 
-<RoomShell {room} fill={6}>
+<RoomShell {room} {sub} fill={6}>
 	<!-- The board's shape while the rooms open: its tools in a row, and the board under them. -->
 	{#snippet bones()}
 		<div class="wait">

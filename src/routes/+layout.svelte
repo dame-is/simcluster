@@ -233,14 +233,15 @@
 	});
 
 	// The shared rooms look for news more often wherever a channel is on the screen and
-	// at the whiteboard.
+	// at the whiteboard, which is a page of Create and not the whole of it.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
 		const talking = talk.viewing !== null;
+		const drawing = subroomForPath(page.url.pathname)?.id === 'board';
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(talking || place === 'chat' || place === 'whiteboard');
+			shared?.quicken(talking || place === 'chat' || drawing);
 		});
 	});
 

@@ -1,26 +1,31 @@
 /**
  * The music board in the Create room, as it stands: the tape that is open, the
- * shelf of tapes this browser keeps, whether the tape is playing or being
- * recorded onto, and which modules are unfolded. There is one for the whole
+ * tapes this browser keeps, whether the tape is playing or being recorded
+ * onto, and which modules are unfolded. There is one for the whole
  * visit, so the tape is still there when someone walks out of the room and
  * back in.
  *
  * Everything that decides what a change does is in the plain files beside
  * this one, which are tested: ./tape.ts (the tape and its changes),
  * ./clock.ts (which step sounds when), ./patterns.ts (the dice), ./shelf.ts
- * (what the browser keeps) and ./link.ts (a tape in a link). This file holds
- * the state, the browser's audio (./sounds.ts) and the timers.
+ * (what the browser keeps), ./link.ts (a tape in a link) and ./group.ts (a
+ * tape from the group's shelf). This file holds the state, the browser's
+ * audio (./sounds.ts) and the timers.
  *
- * A tape is kept in this browser a moment after every change, so nothing
- * here is in the group's rooms space and nothing is written to anyone's
- * server.
+ * A tape is kept in this browser a moment after every change. Nothing here
+ * writes to the group's rooms space: putting a tape on the group's shelf is
+ * asked for by someone, and ./group.svelte.ts does it.
  */
+
+import type { ShelfTape } from '#lib/data/types.ts';
 
 import { player } from '#lib/listening/player.svelte.ts';
 import { keepsWords } from '#lib/update/stake.ts';
 import { due, inLoop, placed, positionAt, retimed, started, type Clock } from './clock.ts';
+import { taken } from './group.ts';
 import { packed, tapeHref, unpacked } from './link.ts';
 import { rolled } from './patterns.ts';
+import { sameMusic } from './record.ts';
 import { drawn, drawnSeconds, fileOf } from './render.ts';
 import {
 	EMPTY,
@@ -79,8 +84,10 @@ class Studio {
 	ready = $state(false);
 	shelf = $state.raw<Shelf>(EMPTY);
 	tape = $state.raw<Tape>(blank('first', 0));
-	/** Whether the tape came from a link and is not on the shelf yet. */
+	/** Whether the tape came from a link or from the group's shelf, and is not among this browser's yet. */
 	visiting = $state(false);
+	/** Whose tape is being visited, when it came from the group's shelf: null for one from a link. */
+	guest = $state.raw<{ by: string; mine: boolean } | null>(null);
 	/** The modules that are unfolded, by their tracks' ids. */
 	unfolded = $state.raw<readonly string[]>([]);
 	/** The module the keyboard plays: the one last opened or touched. */
@@ -165,10 +172,13 @@ class Studio {
 	}
 
 	/** Put a tape on the board in place of the one that was there. */
-	#show(tape: Tape, visiting = false) {
+	#show(tape: Tape, visiting = false, guest: Studio['guest'] = null) {
 		this.stop();
 		this.tape = tape;
 		this.visiting = visiting;
+		this.guest = visiting ? guest : null;
+		// What was said was about the tape that was there.
+		this.said = '';
 		this.#undo = [];
 		this.canUndo = false;
 		this.unfolded = tape.tracks[0] ? [tape.tracks[0].id] : [];
@@ -240,7 +250,7 @@ class Studio {
 		this.#flush();
 		this.#show(copyOf(this.tape, newId(), Date.now(), newId));
 		this.#flush();
-		this.say('This is a copy. The one it came from is still on the shelf.');
+		this.say('This is a copy. The one it came from is still with your tapes.');
 	}
 
 	/** Open the tape in a link. It is not on the shelf until it is kept or changed. */
@@ -252,15 +262,45 @@ class Studio {
 		return true;
 	}
 
-	/** Put the tape that came from a link on the shelf. */
+	/**
+	 * Open a tape from the group's shelf (./group.ts). It is not among this
+	 * browser's tapes until it is kept or changed, unless it is the member's
+	 * own and this browser already has it as it is on the shelf: then the
+	 * browser's is opened, with whatever voice it has.
+	 */
+	openShelf(entry: ShelfTape, mine: boolean) {
+		this.#flush();
+		const own = mine
+			? this.shelf.tapes.find((t) => t.shelved === entry.id && sameMusic(t, entry.tape))
+			: undefined;
+		if (own) {
+			if (own.id !== this.tape.id || this.visiting) this.#show(own);
+			this.#flush();
+			return;
+		}
+		this.#show(taken(entry, mine, newId(), newId), true, { by: entry.by.name, mine });
+	}
+
+	/**
+	 * Remember that the open tape is on the group's shelf, by the id it has
+	 * there. Putting one up keeps it here too, so that it can be changed there
+	 * later.
+	 */
+	shelvedAs(id: string) {
+		this.tape = { ...this.tape, shelved: id };
+		this.visiting = false;
+		this.#flush();
+	}
+
+	/** Put the tape that came from a link or the group's shelf with this browser's own. */
 	keep() {
 		if (!this.visiting) return;
 		this.visiting = false;
 		this.#flush();
-		this.say('It is on your shelf.');
+		this.say('It is with your tapes.');
 	}
 
-	/** Put away the tape that came from a link, and go back to the shelf's own. */
+	/** Put away the tape that was being visited, and go back to one of this browser's own. */
 	putAway() {
 		if (!this.visiting) return;
 		this.#show(this.shelf.tapes[0] ?? this.#first(Date.now()));
@@ -292,7 +332,14 @@ class Studio {
 		const was = this.#undo.pop();
 		this.canUndo = this.#undo.length > 0;
 		if (!was) return;
-		this.tape = { ...was, changed: Date.now() };
+		// Undo takes back music, and not where the tape stands with the group's shelf.
+		const { shelved, source } = this.tape;
+		this.tape = {
+			...was,
+			changed: Date.now(),
+			...(shelved ? { shelved } : {}),
+			...(source ? { source } : {})
+		};
 		this.unfolded = this.unfolded.filter((id) => this.track(id));
 		if (!this.track(this.armed)) this.armed = this.tape.tracks[0]?.id ?? null;
 		this.#engine?.mix();

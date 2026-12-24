@@ -4,7 +4,7 @@
 	import { inkColor } from '#lib/data/text.ts';
 	import { news } from '#lib/news/news.svelte.ts';
 	import { newWords, shownCount } from '#lib/news/news.ts';
-	import { FLOOR, placesIn, ROOMS, roomById, type Room, type RoomId } from '#lib/rooms.ts';
+	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
 	import { DOT, FLUSH, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
@@ -57,11 +57,6 @@
 	const laid = $derived(placeAll(people));
 	const me = $derived(people.find((p) => p.you) ?? null);
 	const peopleIn = (place: Place) => people.filter((p) => p.place === place);
-	/** Who is behind a room's tile: in the room, and in the rooms inside it. */
-	const peopleBehind = (room: Room) =>
-		people.filter((p) => placesIn(room.id).includes(p.place as RoomId));
-	/** Whether this tab is in a room, or in one inside it. */
-	const hereIn = (room: Room) => placesIn(room.id).includes(here as RoomId);
 	const whereIs = (place: Place) => {
 		const room = roomById(place);
 		return room ? `in ${room.name}` : 'between rooms';
@@ -74,14 +69,13 @@
 		return names(list.some((p) => p.you) ? [...others, 'you'] : others);
 	}
 
-	const freshIn = (room: Room) =>
-		placesIn(room.id).reduce((sum, id) => sum + (id === here ? 0 : (news.byRoom[id] ?? 0)), 0);
+	const freshIn = (room: Room) => (room.id === here ? 0 : (news.byRoom[room.id] ?? 0));
 
 	function roomLabel(room: Room): string {
-		const there = peopleBehind(room);
+		const there = peopleIn(room.id);
 		const inside = there.length ? `${there.length} ${room.doing}: ${who(there)}` : 'nobody here';
 		const fresh = freshIn(room);
-		return `${room.name}, ${fresh ? `${newWords(fresh)}, ` : ''}${inside}${hereIn(room) ? '. You are here' : ''}`;
+		return `${room.name}, ${fresh ? `${newWords(fresh)}, ` : ''}${inside}${room.id === here ? '. You are here' : ''}`;
 	}
 
 	const between = $derived(peopleIn('floor'));
@@ -92,7 +86,7 @@
 	const caption = $derived.by(
 		(): { swatch?: string; on?: string; title: string; line: string; fresh?: number } => {
 			if (pointed && 'room' in pointed) {
-				const there = peopleBehind(pointed.room);
+				const there = peopleIn(pointed.room.id);
 				return {
 					swatch: pointed.room.color,
 					on: pointed.room.on,
@@ -175,8 +169,8 @@
 				href={resolve(room.path)}
 				style:--room={room.color}
 				style:--on-room={room.on}
-				data-here={hereIn(room) || undefined}
-				aria-current={hereIn(room) ? 'location' : undefined}
+				data-here={room.id === here || undefined}
+				aria-current={room.id === here ? 'location' : undefined}
 				aria-label={roomLabel(room)}
 				onclick={() => onjump?.()}
 				{...point({ room })}

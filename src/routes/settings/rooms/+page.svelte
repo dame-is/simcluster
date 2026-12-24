@@ -4,7 +4,7 @@
 	import { watching } from '#lib/news/watch.svelte.ts';
 	import { NEW_IN, NEWS_MODES, type NewsMode } from '#lib/news/watch.ts';
 	import { NEWSY } from '#lib/news/news.ts';
-	import { ALL_ROOMS } from '#lib/rooms.ts';
+	import { ROOMS } from '#lib/rooms.ts';
 	import AreaHead from '#lib/settings/AreaHead.svelte';
 	import Members from '#lib/settings/Members.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
@@ -41,9 +41,9 @@
 		mute: 'Says nothing. Unmuted, it counts from when you last looked.'
 	};
 
-	const rooms = ALL_ROOMS.filter((room) => NEWSY.includes(room.id));
+	const rooms = ROOMS.filter((room) => NEWSY.includes(room.id));
 	const quiet = new Intl.ListFormat('en', { type: 'conjunction' }).format(
-		ALL_ROOMS.filter((room) => !NEWSY.includes(room.id)).map((room) => room.name)
+		ROOMS.filter((room) => !NEWSY.includes(room.id)).map((room) => room.name)
 	);
 
 	const tourOut = $derived(isOut(tour.record));

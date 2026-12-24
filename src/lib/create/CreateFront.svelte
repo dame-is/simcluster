@@ -2,21 +2,21 @@
 	import { resolve } from '$app/paths';
 	import { doorBuilding, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
-	import { roomFacts } from '#lib/data/facts.ts';
-	import { presence } from '#lib/data/presence.svelte.ts';
+	import { boardFacts, shelfFact } from '#lib/data/facts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import { doorsOf, roomById, UNDER_CONSTRUCTION, type Door } from '#lib/rooms.ts';
+	import { subColor, subOn, subroomsOf, UNDER_CONSTRUCTION, type Subroom } from '#lib/rooms.ts';
 	import Wip from '#lib/ui/Wip.svelte';
 	import { SHELF_KEY, shelfFrom } from './shelf.ts';
 
 	/**
 	 * The Create room's front: a door to each thing there is to make with,
-	 * Music and the Whiteboard, with a line or two on what is behind it. The
+	 * the Whiteboard and Music, with a line or two on what is behind it. The
 	 * Whiteboard's lines come from the rooms, once they have been read; Music's
-	 * from the tapes this browser keeps, since a tape is nowhere else
-	 * (./shelf.ts). A door to something still being built says so, and to a
-	 * member who isn't an admin it says that it isn't open yet.
+	 * from the group's shelf, which is in the rooms too, and from the tapes
+	 * this browser keeps (./shelf.ts). A door to something
+	 * still being built says so, and to a member who isn't an admin it says
+	 * that it isn't open yet.
 	 *
 	 * The doors are drawn as Landmarks draws its own
 	 * (src/lib/landmarks/LandmarksFront.svelte).
@@ -32,37 +32,35 @@
 		}
 	});
 
-	const whiteboard = roomById('whiteboard')!;
-	const drawing = $derived(presence.in('whiteboard').length);
+	/** Whether the rooms have been read, so that what is in them can be counted. */
+	const read = $derived(store.settled || !!store.shared?.ready);
 
-	function linesOf(door: Door): string[] {
+	function linesOf(door: Subroom): string[] {
 		if (door.id === 'music') {
-			if (tapes === null) return [];
-			return [tapes ? `${count(tapes, 'tape')} of yours in this browser` : 'No tapes of yours yet'];
-		}
-		if (door.id === 'whiteboard') {
-			if (!store.settled && !store.shared?.ready) return [];
+			const shelf = read ? [shelfFact(store.db)] : [];
+			if (tapes === null) return shelf;
 			return [
-				...roomFacts('whiteboard', store.db, store.me, clock.now, { all: 'read', boards: [] }),
-				...(drawing ? [`${drawing} ${whiteboard.doing} now`] : [])
+				...shelf,
+				tapes ? `${count(tapes, 'tape')} of yours in this browser` : 'No tapes of yours yet'
 			];
 		}
+		if (door.id === 'board') return read ? boardFacts(store.db, clock.now) : [];
 		return [];
 	}
 </script>
 
 <p class="lede">
-	The Whiteboard was a room on Home until 24 December 2026. It moved in here with everything that
-	was on it, and with its chat. Music is new.
+	Two things to make with, and one chat for both. Until 24 December 2026 the Whiteboard was this
+	whole room: what is on it is still on it, and what was said in its chat is in Create’s.
 </p>
 
 <ul class="doors">
-	{#each doorsOf('create') as door (door.id)}
+	{#each subroomsOf('whiteboard') as door (door.id)}
 		{const unfinished = $derived(UNDER_CONSTRUCTION.has(door.id))}
 		{const shut = $derived(doorBuilding(door))}
 		{const lines = $derived(shut ? [] : linesOf(door))}
 		<li>
-			<article class="door" style:--sub={door.color} style:--on-sub={door.on}>
+			<article class="door" style:--sub={subColor(door)} style:--on-sub={subOn(door)}>
 				<a class="lintel" href={resolve(door.path)}>
 					<span class="display name">{door.name}</span>
 					<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">

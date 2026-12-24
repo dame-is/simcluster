@@ -628,8 +628,8 @@ describe('what a push from the rooms says', () => {
 		expect(several.url).toBe('/');
 		expect(newsPush([])).toBeNull();
 		expect(newsPush(['attic', null])).toBeNull();
-		// A room that has moved is opened at the address it had, which goes on to where it is
-		// (the Whiteboard, inside Create: `was` in src/lib/rooms.ts).
+		// A room that has moved is opened at the address it had, which goes on to where its news is
+		// (Create, which was the Whiteboard: `was` in src/lib/rooms.ts goes on to the board's page).
 		for (const room of names.NEWS_ROOMS) {
 			const there = roomById(room);
 			expect(there?.was ?? there?.path).toBe(newsPush([room])!.url);

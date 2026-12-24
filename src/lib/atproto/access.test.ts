@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { doorsOf, roomById, subroomById, UNDER_CONSTRUCTION, type Room } from '#lib/rooms.ts';
+import { roomById, subroomById, UNDER_CONSTRUCTION, type Room } from '#lib/rooms.ts';
 
 // Stand-ins for who is signed in, what the group said, and how the rooms are doing.
 const fake = vi.hoisted(() => ({
@@ -171,9 +171,10 @@ describe('a room under construction', () => {
 });
 
 describe('a page of a room under construction', () => {
-	const create = room('create');
+	// Create, whose id is the Whiteboard's (src/lib/rooms.ts), and the two things in it.
+	const create = room('whiteboard');
 	const music = subroomById('music');
-	const [musicDoor, whiteboardDoor] = doorsOf('create');
+	const board = subroomById('board');
 
 	it('is shut to a member who is not an admin, and leaves the room that holds it open', () => {
 		signedIn(true, ['member']);
@@ -181,28 +182,32 @@ describe('a page of a room under construction', () => {
 		expect(unfinished(create)).toBe(false);
 		expect(gate(create, music)).toEqual({ kind: 'building' });
 		expect(building(create, music)).toBe(true);
-		expect(doorBuilding(musicDoor)).toBe(true);
-		// Create itself, and the Whiteboard inside it, are as open as they were.
+		expect(doorBuilding(music)).toBe(true);
+		// Create itself, and the Whiteboard inside it, are as open as they were: once the rooms are read.
+		expect(gate(create).kind).toBe('opening');
+		fake.store.shared = { status: 'live', error: null, ready: true };
+		expect(gate(create, music)).toEqual({ kind: 'building' });
 		expect(gate(create).kind).toBe('open');
 		expect(building(create)).toBe(false);
 		expect(locked(create)).toBe(false);
-		expect(doorBuilding(whiteboardDoor)).toBe(false);
-		expect(building(room('whiteboard'))).toBe(false);
-		expect(locked(room('whiteboard'))).toBe(false);
+		expect(gate(create, board).kind).toBe('open');
+		expect(building(create, board)).toBe(false);
+		expect(doorBuilding(board)).toBe(false);
 	});
 
 	it('lets an admin in', () => {
 		signedIn(true, ['admin']);
+		fake.store.shared = { status: 'live', error: null, ready: true };
 		expect(gate(create, music).kind).toBe('open');
 		expect(building(create, music)).toBe(false);
-		expect(doorBuilding(musicDoor)).toBe(false);
+		expect(doorBuilding(music)).toBe(false);
 	});
 
 	it('is shut to anyone else as the room is, without saying it is being built', () => {
 		fake.account.status = 'out';
 		expect(gate(create, music).kind).toBe('out');
 		expect(building(create, music)).toBe(false);
-		expect(doorBuilding(musicDoor)).toBe(false);
+		expect(doorBuilding(music)).toBe(false);
 		signedIn(false);
 		expect(gate(create, music).kind).toBe('outsider');
 	});

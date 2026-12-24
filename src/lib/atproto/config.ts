@@ -5,7 +5,7 @@
  */
 
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
-import { ALL_ROOMS } from '#lib/rooms.ts';
+import { ROOMS } from '#lib/rooms.ts';
 
 /**
  * The group, as Atmosphere Groups knows it (https://atmospheregroups.org).
@@ -54,7 +54,9 @@ export const COLLECTIONS = {
 	note: `${NS}.note`,
 	poll: `${NS}.poll`,
 	ballot: `${NS}.ballot`,
-	question: `${NS}.question`
+	question: `${NS}.question`,
+	/** A tape from the music board in Create, on the group's shelf. Added on 24 December 2026. */
+	tape: `${NS}.tape`
 } as const;
 
 /** The group's rooms space. */
@@ -509,4 +511,4 @@ export const ALL_SCOPE = [
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */
-export const PLACES = ['floor', ...ALL_ROOMS.map((room) => room.id)] as const;
+export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

@@ -21,7 +21,7 @@
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
 	import { offer } from '#lib/push/offer.svelte.ts';
-	import { doorsOf, placesIn, ROOMS, subColor, type RoomId } from '#lib/rooms.ts';
+	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import TourBar from '#lib/tour/TourBar.svelte';
@@ -911,9 +911,7 @@
 	<h3 style:--i={3}>Rooms</h3>
 	<ul>
 		{#each ROOMS as room, i (room.id)}
-			{const inside = $derived(
-				people.filter((p) => placesIn(room.id).includes(p.place as RoomId)).length
-			)}
+			{const inside = $derived(people.filter((p) => p.place === room.id).length)}
 			{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 			<li>
 				<a
@@ -955,15 +953,15 @@
 					{/if}
 					<Kbd id={goKeys(room.path)} quiet />
 				</a>
-				{#if doorsOf(room.id).length}
+				{#if subroomsOf(room.id).length}
 					<ul class="inner" aria-label="Inside {room.name}">
-						{#each doorsOf(room.id) as sub (sub.id)}
+						{#each subroomsOf(room.id) as sub (sub.id)}
 							<li>
 								<a
 									class="dest"
 									href={resolve(sub.path)}
-									aria-current={(place.sub ?? place.room)?.id === sub.id ? 'page' : undefined}
-									style:--room={sub.color}
+									aria-current={place.sub?.id === sub.id ? 'page' : undefined}
+									style:--room={subColor(sub)}
 									style:--i={i + 5}
 									onclick={shut}
 								>

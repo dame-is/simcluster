@@ -2,7 +2,8 @@
  * The shelf: the tapes someone has made on the music board in the Create room, as
  * this browser keeps them, with which one was open and how the board was set.
  * Nothing here is in the group's rooms space: a tape stays in the browser it
- * was made in until its link is sent somewhere (./link.ts).
+ * was made in until it is put on the group's shelf (./group.ts), which is a
+ * record there, or its link is sent somewhere (./link.ts).
  *
  * What is read back is checked like anything else that was stored, since a
  * browser's storage can be written by hand, and the key and the fields stay

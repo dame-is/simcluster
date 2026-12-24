@@ -1,12 +1,14 @@
 <!--
-  The shelf on the music board in the Create room: the tapes this browser has
-  kept, the one changed last first. From here a tape is opened, copied to
-  change without changing the one it came from, or taken off the shelf, and
-  a new one is started.
+  A member's own tapes on the music board in the Create room: the ones this
+  browser has kept, the one changed last first. From here a tape is opened,
+  copied to change without changing the one it came from, or removed, and a
+  new one is started.
 
-  Tapes are kept in this browser and nowhere else (./shelf.ts), so the sheet
+  These are kept in this browser and nowhere else (./shelf.ts), so the sheet
   says so: clearing the browser's data, or opening the site in another
-  browser, shows an empty shelf.
+  browser, shows none. The shelf the whole group shares is another thing,
+  under the board (./GroupShelf.svelte), and a tape that is on it says so
+  here.
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
@@ -14,6 +16,7 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
 	import Glyph from './Glyph.svelte';
+	import { groupShelf } from './group.svelte.ts';
 	import { MOST_TAPES } from './shelf.ts';
 	import { studio } from './studio.svelte.ts';
 	import { summary } from './tape.ts';
@@ -33,7 +36,10 @@
 		if (open) now = Date.now();
 	});
 
-	/** The tape that is about to be taken off, asked about once. */
+	/** The member's own tapes on the group's shelf, by their ids there. */
+	const up = $derived(new Set(groupShelf.tapes.filter(groupShelf.isMine).map((entry) => entry.id)));
+
+	/** The tape that is about to be removed, asked about once. */
 	let going = $state<string | null>(null);
 	$effect(() => {
 		if (!open) going = null;
@@ -97,6 +103,7 @@
 							<span class="small muted">{summary(tape)}</span>
 							<span class="mono when">
 								{here ? 'On the board' : `Changed ${timeAgo(tape.changed, now)}`}
+								{#if up.has(tape.shelved ?? '')}· On the group’s shelf{/if}
 							</span>
 						</div>
 						<div class="ways">
@@ -110,7 +117,7 @@
 										going = null;
 									}}
 								>
-									Yes, take it off
+									Yes, remove it
 								</button>
 								<button class="btn" data-size="small" type="button" onclick={() => (going = null)}>
 									Keep it
@@ -126,7 +133,7 @@
 									data-kind="quiet"
 									data-size="small"
 									type="button"
-									aria-label="Take {tape.name} off the shelf"
+									aria-label="Remove {tape.name} from your tapes"
 									onclick={() => (going = tape.id)}
 								>
 									Remove
@@ -135,13 +142,13 @@
 						</div>
 					</li>
 				{:else}
-					<li class="none small muted">Nothing on the shelf yet.</li>
+					<li class="none small muted">No tapes yet.</li>
 				{/each}
 			</ul>
 			<p class="small muted">
-				Tapes are kept in this browser, up to {MOST_TAPES} of them, and nowhere else. Another browser
-				or a cleared one starts with an empty shelf. To keep one for good, or to hand it to someone, send
-				it as a link.
+				These are kept in this browser, up to {MOST_TAPES} of them, and nowhere else. Another browser
+				or a cleared one starts with none. To keep one beyond this browser, or to hand it to someone,
+				put it on the group’s shelf or send it as a link: both are under Send.
 			</p>
 		</div>
 	{/if}
@@ -166,7 +173,7 @@
 	}
 
 	li[data-here] {
-		border-color: var(--room-create);
+		border-color: var(--data-2);
 		border-left-width: 5px;
 	}
 

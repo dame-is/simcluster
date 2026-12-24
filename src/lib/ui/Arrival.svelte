@@ -20,7 +20,7 @@
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
-	import { ALL_ROOMS } from '#lib/rooms.ts';
+	import { ROOMS } from '#lib/rooms.ts';
 	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
@@ -111,10 +111,10 @@
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
-	const named = (rooms: typeof ALL_ROOMS) =>
+	const named = (rooms: typeof ROOMS) =>
 		new Intl.ListFormat('en-GB').format(rooms.map((room) => room.name));
-	const membersRooms = `members’ rooms (${named(ALL_ROOMS.filter((room) => !openToAll(room)))})`;
-	const openRooms = named(ALL_ROOMS.filter(openToAll));
+	const membersRooms = `members’ rooms (${named(ROOMS.filter((room) => !openToAll(room)))})`;
+	const openRooms = named(ROOMS.filter(openToAll));
 	const firstInvited = $derived(
 		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);

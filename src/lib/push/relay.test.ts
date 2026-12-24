@@ -31,6 +31,7 @@ function db(over: Partial<Db> = {}): Db {
 		comments: [],
 		drawings: [],
 		notes: [],
+		tapes: [],
 		reactions: [],
 		...over
 	};

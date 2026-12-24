@@ -14,7 +14,7 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { doorsOf, ROOMS, type Room, type Subroom } from '#lib/rooms.ts';
+import { ROOMS, SUBROOMS, type Room, type Subroom } from '#lib/rooms.ts';
 import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
 import { AREAS, type Area } from '#lib/settings/areas.ts';
 import type { Binding, Chord } from './keys.ts';
@@ -65,13 +65,14 @@ const GO_KEYS: Record<string, string> = {
 	icebreakers: 'Q',
 	polls: 'P',
 	directory: 'D',
-	whiteboard: 'W',
+	// Create, whose id is `whiteboard` (src/lib/rooms.ts). Every letter of its name was taken: B, for the two boards in it.
+	whiteboard: 'B',
+	// The Whiteboard, inside Create, keeps the letter it had as a room.
+	board: 'W',
 	rainshare: 'R',
 	forge: 'O',
 	landmarks: 'K',
 	photos: 'J',
-	// Every letter of its name was taken: B, for the two boards in it.
-	create: 'B',
 	notifications: 'N',
 	settings: 'S'
 };
@@ -151,7 +152,7 @@ const GO: Action[] = [
 	go('settings', SETTINGS.name, SETTINGS.path),
 	...ROOMS.flatMap((room) => [
 		go(room.id, room.name, room.path),
-		...doorsOf(room.id).map((door) => go(door.id, door.name, door.path))
+		...SUBROOMS.filter((sub) => sub.parent === room.id).map((sub) => go(sub.id, sub.name, sub.path))
 	]),
 	...PAGES.map((p) => go(p.path.slice(1), p.name, p.path)),
 	go('group', UNLISTED[0].name, UNLISTED[0].path),

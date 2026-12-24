@@ -7,6 +7,8 @@ import { make, type Write } from './records.ts';
 import { uriOf } from './addresses.ts';
 import { labelRecord } from './labels.ts';
 import type { Stroke } from '#lib/data/types.ts';
+import { bodyOf, type TapeBody } from '#lib/create/record.ts';
+import { blank, trackOf } from '#lib/create/tape.ts';
 
 /**
  * The shared rooms against a pretend space: the space library is swapped for
@@ -844,6 +846,111 @@ describe('SharedRooms', () => {
 		fake.state.pulls = [];
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(fake.state.pulls).toEqual([]);
+	});
+});
+
+describe('the shelf of tapes', () => {
+	const body = (name: string): TapeBody => {
+		let tape = blank('3ltapeaaaaaaa', 0, name);
+		tape = { ...tape, tracks: [trackOf('drums', tape, 'a'), trackOf('synth', tape, 'b')] };
+		return bodyOf(tape);
+	};
+	const shelf = (rooms: { db: { tapes: { tape: { name: string } }[] } }) =>
+		rooms.db.tapes.map((entry) => entry.tape.name);
+
+	it('puts a tape up at once, in the member’s own repo, as theirs', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null);
+		expect(id).toMatch(/^did:plc:me\/[a-z2-7]{13}$/);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		expect(rooms.db.tapes[0]).toMatchObject({ id, by: { id: 'did:plc:me' }, from: null });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes()).toEqual([
+			{ op: 'create', collection: COLLECTIONS.tape, rkey: id!.split('/')[1] }
+		]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		rooms.close();
+	});
+
+	it('takes a refused tape back off the shelf, says why, and tells whoever put it up', async () => {
+		const rooms = await open();
+		fake.state.refuseWrites = true;
+		const back = vi.fn();
+		const id = rooms.putTape(body('Will not keep'), null);
+		rooms.ifRefused(id!, back);
+		expect(shelf(rooms)).toEqual(['Will not keep']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual([]);
+		expect(rooms.error).toMatch(/did not save/);
+		expect(back).toHaveBeenCalledOnce();
+		// A tape is not a line of chat: no words are handed back to a box.
+		expect(rooms.refused).toEqual([]);
+		rooms.close();
+	});
+
+	it('says which tape one was made from', async () => {
+		const theirs = make.tape(body('Night bus'), null, Date.now() - 1000);
+		seed(ADA, theirs);
+		const rooms = await open();
+		const made = rooms.putTape(body('Night bus, slower'), `${ADA}/${theirs!.rkey}`);
+		expect(rooms.db.tapes.find((entry) => entry.id === made)?.from).toBe(`${ADA}/${theirs!.rkey}`);
+		rooms.close();
+	});
+
+	it('changes a tape in place, as the same record with when it was put up', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		const at = rooms.db.tapes[0].at;
+		await vi.advanceTimersByTimeAsync(60_000);
+		clock.now = Date.now();
+		expect(rooms.changeTape(id.split('/')[1], body('Kettle, on the boil'))).toBe(true);
+		expect(shelf(rooms)).toEqual(['Kettle, on the boil']);
+		expect(rooms.db.tapes[0]).toMatchObject({ id, at });
+		expect(rooms.db.tapes[0].changed).toBeGreaterThan(at);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes().map((w) => w.op)).toEqual(['create', 'put']);
+		expect(new Set(writes().map((w) => w.rkey)).size).toBe(1);
+		rooms.close();
+	});
+
+	it('goes back to the tape as it was when a change to it is refused', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		fake.state.refuseWrites = true;
+		const back = vi.fn();
+		rooms.changeTape(id.split('/')[1], body('Kettle, burnt'));
+		rooms.ifRefused(id, back);
+		expect(shelf(rooms)).toEqual(['Kettle, burnt']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(shelf(rooms)).toEqual(['Kettle']);
+		expect(back).toHaveBeenCalledOnce();
+		rooms.close();
+	});
+
+	it('does not change a tape that is not there, or is somebody else’s', async () => {
+		const theirs = make.tape(body('Night bus'), null, Date.now() - 1000);
+		seed(ADA, theirs);
+		const rooms = await open();
+		expect(rooms.changeTape(theirs!.rkey, body('Mine now'))).toBe(false);
+		expect(rooms.changeTape('3laaaaaaaaaaa', body('Nothing'))).toBe(false);
+		expect(shelf(rooms)).toEqual(['Night bus']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes()).toEqual([]);
+		rooms.close();
+	});
+
+	it('takes a tape down', async () => {
+		const rooms = await open();
+		const id = rooms.putTape(body('Kettle'), null)!;
+		await vi.advanceTimersByTimeAsync(1000);
+		rooms.removeTape(id.split('/')[1]);
+		expect(shelf(rooms)).toEqual([]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(writes().map((w) => w.op)).toEqual(['create', 'delete']);
+		rooms.close();
 	});
 });
 

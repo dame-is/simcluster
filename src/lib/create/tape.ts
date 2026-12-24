@@ -4,11 +4,13 @@
  * is one module of the board (a drum machine, a synth, strings, a theremin,
  * pads or a voice).
  *
- * A tape is kept in the browser it was made in (./shelf.ts) and travels in a
- * link (./link.ts), so one read from either place is checked here, part by
- * part, before the board plays it: anyone can write a link by hand. The names
- * of the kinds, the kits, the scales and the fields are stored, so they stay
- * as they are, and what is added later is added as something optional.
+ * A tape is kept in the browser it was made in (./shelf.ts), travels in a
+ * link (./link.ts) and can be put on the group's shelf as a record
+ * (./record.ts), so one read from any of them is checked here, part by part,
+ * before the board plays it: anyone can write a link or a record by hand.
+ * The names of the kinds, the kits, the scales and the fields are stored, so
+ * they stay as they are, and what is added later is added as something
+ * optional.
  *
  * Notes are written as steps of the scale and not as pitches, so changing the
  * tape's key or scale moves every tuned track with it. Times are in steps and
@@ -226,6 +228,13 @@ export type Tape = {
 	changed: number;
 	/** The name of the tape this one was copied from, if it was. */
 	from?: string;
+	/**
+	 * Where the tape stands with the group's shelf (./group.ts), each as a
+	 * tape's id there: the one this tape was put up as, and the one it was made
+	 * from. Either may have been taken down since.
+	 */
+	shelved?: string;
+	source?: string;
 };
 
 /* ── Time and pitch ── */
@@ -414,16 +423,22 @@ export function resized(tape: Tape, bars: Bars): Tape {
 	return { ...tape, bars, tracks };
 }
 
-/** A copy to change without changing the one it came from. */
+/**
+ * A copy to change without changing the one it came from. A copy of a tape
+ * that is on the group's shelf is not on it, and was made from that one.
+ */
 export function copyOf(tape: Tape, id: string, now: number, track: () => string): Tape {
+	const { shelved, source: was, ...rest } = tape;
+	const source = shelved ?? was;
 	return {
-		...tape,
+		...rest,
 		id,
 		name: `Remix of ${tape.name}`.slice(0, LIMITS.name),
 		from: tape.name,
 		made: now,
 		changed: now,
-		tracks: tape.tracks.map((t) => ({ ...t, id: track() }))
+		tracks: tape.tracks.map((t) => ({ ...t, id: track() })),
+		...(source ? { source } : {})
 	};
 }
 
@@ -454,6 +469,11 @@ function line(value: unknown, most: number, otherwise: string): string {
 
 const idFrom = (value: unknown) =>
 	typeof value === 'string' && /^[a-z0-9]{1,24}$/.test(value) ? value : null;
+
+/** A tape's id on the group's shelf: the account that put it up, a slash, and its record's key. */
+const SHELF_ID = /^did:[a-z]+:[A-Za-z0-9._:%-]{1,200}\/[2-7a-z]{13}$/;
+export const isShelfId = (value: unknown): value is string =>
+	typeof value === 'string' && SHELF_ID.test(value);
 
 const oneOf = <T extends string>(value: unknown, all: readonly T[], otherwise: T): T =>
 	all.includes(value as T) ? (value as T) : otherwise;
@@ -615,6 +635,8 @@ export function tapeFrom(value: unknown, now: number): Tape | null {
 			made,
 			Math.min(now, numberIn(value.changed, 0, Number.MAX_SAFE_INTEGER, now))
 		),
-		...(from ? { from } : {})
+		...(from ? { from } : {}),
+		...(isShelfId(value.shelved) ? { shelved: value.shelved } : {}),
+		...(isShelfId(value.source) ? { source: value.source } : {})
 	};
 }

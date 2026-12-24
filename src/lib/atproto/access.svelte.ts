@@ -9,14 +9,7 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
-import {
-	ALL_ROOMS,
-	OPEN_ROOMS,
-	UNDER_CONSTRUCTION,
-	type Door,
-	type Room,
-	type Subroom
-} from '#lib/rooms.ts';
+import { OPEN_ROOMS, ROOMS, UNDER_CONSTRUCTION, type Room, type Subroom } from '#lib/rooms.ts';
 import { account } from './account.svelte.ts';
 import { group } from './group.svelte.ts';
 
@@ -75,9 +68,9 @@ export const unfinished = (room: Room, sub?: Subroom) =>
 export const building = (room: Room, sub?: Subroom) =>
 	unfinished(room, sub) && access().kind === 'member' && !isAdmin();
 
-/** Whether what a door in a room leads to is still being built, and so shut to this member. */
-export const doorBuilding = (door: Door) =>
-	UNDER_CONSTRUCTION.has(door.id) && access().kind === 'member' && !isAdmin();
+/** Whether a room inside another is still being built, and so shut to this member: what its door says. */
+export const doorBuilding = (sub: Subroom) =>
+	UNDER_CONSTRUCTION.has(sub.id) && access().kind === 'member' && !isAdmin();
 
 export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
 
@@ -87,7 +80,7 @@ export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
  * and being in one is not being in the other.
  */
 export function whoGetsIn(groupName: string): string {
-	const open = ALL_ROOMS.filter(openToAll).map((room) => room.name);
+	const open = ROOMS.filter(openToAll).map((room) => room.name);
 	if (!open.length) return `Every room here is for members of the ${groupName} group.`;
 	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(open);
 	return `${names} ${open.length > 1 ? 'are' : 'is'} open to anyone. The other rooms are for members of the ${groupName} group.`;

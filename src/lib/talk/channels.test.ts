@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '#lib/data/types.ts';
-import { ALL_ROOMS, CLOSED_ROOMS } from '#lib/rooms.ts';
+import { CLOSED_ROOMS, ROOMS } from '#lib/rooms.ts';
 import {
 	CHANNELS,
 	channelForPath,
@@ -8,6 +8,7 @@ import {
 	channelInSearch,
 	channelName,
 	channelOf,
+	roomOf,
 	linesIn,
 	MAIN,
 	newAtFoot,
@@ -25,11 +26,7 @@ const line = (id: string, by: string, at: number, channel: Message['channel']): 
 
 describe('channels', () => {
 	it('has one for every room, the chat room’s own first', () => {
-		expect(CHANNELS).toEqual(ALL_ROOMS.map((room) => room.id));
-		// The Whiteboard keeps the channel it had before it moved inside Create.
-		expect(CHANNELS).toContain('whiteboard');
-		expect(channelForPath('/create/whiteboard')).toBe('whiteboard');
-		expect(channelForPath('/create/music')).toBe('create');
+		expect(CHANNELS).toEqual(ROOMS.map((room) => room.id));
 		expect(CHANNELS[0]).toBe(MAIN);
 	});
 
@@ -47,6 +44,17 @@ describe('channels', () => {
 		expect(channelForPath('/landmarks/museum')).toBe('landmarks');
 		expect(channelForPath('/')).toBeNull();
 		expect(channelForPath('/settings')).toBeNull();
+	});
+
+	it('gives Create one chat for all of it: the channel the Whiteboard had', () => {
+		for (const path of ['/create', '/create/whiteboard', '/create/music', '/whiteboard']) {
+			expect(channelForPath(path)).toBe('whiteboard');
+		}
+		// The lines said there before 24 December 2026 name this channel, so they are Create's now.
+		expect(channelOf('whiteboard')).toBe('whiteboard');
+		expect(roomOf('whiteboard').name).toBe('Create');
+		expect(channelHref('whiteboard')).toBe('/chat?channel=whiteboard');
+		expect(channelOf('create')).toBeNull();
 	});
 
 	it('has none for a room that has closed', () => {

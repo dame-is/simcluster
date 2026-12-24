@@ -6,8 +6,8 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.net` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site, where its address is `simcluster.canopy.site`. That address was its handle until 20 December 2026. The site names the group by its DID in the scopes, the calls to the host and the spaces' addresses, so the change touched nothing about signing in; the handle is only shown, and used in links to rainshare.dev. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
-- **The rooms** (chat, polls, arcade scores, icebreaker answers and questions, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- **Only members get into the rooms that keep things.** Signed out, the chat, polls, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **The rooms** (chat, polls, arcade scores, icebreaker answers and questions, the whiteboard, the shelf of tapes in Create, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
+- **Only members get into the rooms that keep things.** Signed out, the chat, polls, arcade, icebreakers and Create (which holds the whiteboard) show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
 - **redth.at** is the group's community on [redth.at](https://redth.at), in another space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redth.at's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redth.at room](#the-redthat-room).
@@ -142,7 +142,7 @@ Tried on 23 December 2026 in Chromium with the person's server stood in for, in 
 
 #### Growing the list
 
-If the list in `SCOPES` grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redth.at community with `blob:image/*`. A new space of the group's, or a new collection in one, is no longer such a change for anyone who signed in with `GROUP_SPACES`. A sign-in that asked for more than the list holds now is fine: what is checked (`coversSignIn` in `scope.ts`) is that it asked for every other scope in `SCOPES` and for the group's spaces one way or the other, not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SIGN_IN_SCOPES` and each optional part the sign-in already had, so it takes nothing away.
+If the list in `SCOPES` grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redth.at community with `blob:image/*`. A new space of the group's, or a new collection in one, is no longer such a change for anyone who signed in with `GROUP_SPACES`. The first collection added since is `tape`, on 24 December 2026: a sign-in from 22 December 2026 or later covers it, and one from before that day, which named each collection, is asked to sign in again. A sign-in that asked for more than the list holds now is fine: what is checked (`coversSignIn` in `scope.ts`) is that it asked for every other scope in `SCOPES` and for the group's spaces one way or the other, not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SIGN_IN_SCOPES` and each optional part the sign-in already had, so it takes nothing away.
 
 #### One permission for the group's spaces
 
@@ -310,8 +310,9 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                                                                                                                                                       |
 | `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                                                                                                                                                    |
 | `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                                                                                                                                           |
+| `tape`       | TID             | A tape on the group's shelf in Create: a loop's tempo, key, scale and length, and up to eight tracks of notes. `from` is the URI of the tape it was made from. Added on 24 December 2026.                                                      |
 
-The space type `net.simcluster.rooms` lists all thirteen.
+The space type `net.simcluster.rooms` lists all fourteen.
 
 The namespace, `net.simcluster`, is the group's domain, simcluster.net, reversed. Records keep the name they were written under, so it should stay put once members have written to the rooms. (Changing it means renaming the files and ids in `lexicons/`, changing `NS` in `src/lib/atproto/config.ts`, running `npm run lexicons`, and making a new rooms space of the new type.)
 
@@ -439,7 +440,7 @@ Members' Bluesky blocks hold in the rooms, both ways, as they do on Bluesky. If 
 - A link to a stub, drawn as a tile in the chat or the forum, is named only as "A hidden line", "A hidden thread", "A hidden reply in …" or "A hidden poll", and typing `#` doesn't offer a poll that is a stub.
 - A line pinned in a channel that is a stub shows as a stub in the pinned strip too. One older than the log is read past the rooms' screening (`peek`), so `Channel.svelte` screens it itself. A stub has no "…" menu: admins and moderators reach reported things from the back room, which reads past the screening.
 
-Scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
+Scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. Their tapes on the shelf in Create are left out the same way, and a tape someone else made from one of theirs stays, reading as made from a tape that is not on the shelf. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
 
 - Their votes in polls still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
 - Their emoji reactions still count the same way. A reaction names its author only by DID, so `screen` marks it with `veil` instead: the tally's tooltip leaves their name out ("Ada and one other"), and the notifications skip it.
@@ -629,7 +630,7 @@ The # list (`src/lib/talk/places.ts`) offers rooms, the rooms inside Landmarks a
 
 ### The whiteboard
 
-The Whiteboard was a room on Home, at `/whiteboard`, until 24 December 2026, when it moved inside the Create room, to `/create/whiteboard`. Nothing about its records changed, and nothing was written or moved: its drawings and notes are the same records, its chat is still the channel `whiteboard`, and a member's settings for its news and its place on the tour go by the same id. It is listed in `INNER_ROOMS` in `src/lib/rooms.ts` as a room whose `parent` is Create. The old address forwards (`src/routes/whiteboard/+page.ts`), which is also where a notification about the Whiteboard opens, since the consumer writes a room's address from its id (`docs/create.md`, "The Whiteboard").
+Until 24 December 2026 the Whiteboard was a room on Home, at `/whiteboard`. That day its room became Create, with the board as one of two pages in it, at `/create/whiteboard`, and Music as the other. The room kept its id, `whiteboard`, as Tangled kept `forge`, so nothing about its records changed and nothing was written or moved: the drawings and notes are the same records, the chat's channel is still `whiteboard` with every line said in it, now as Create's chat, and a member's place in a presence record, their settings for the room's news and their place on the tour go by the same id. The board is listed in `SUBROOMS` in `src/lib/rooms.ts` as a page of that room. The old address goes on to the new one (`src/routes/whiteboard/+page.ts`), which is also where a notification about the Whiteboard opens, since the consumer writes a room's address from its id (`docs/create.md`, "The Whiteboard").
 
 The board is 6,000 units across and 4,000 down, and everything on it is one of two records.
 
@@ -644,6 +645,16 @@ A `note` is up to 200 characters, a place on the board and a colour. Only the pe
 With the Move tool, a press on something of someone else's says whose it is, in a small bar beside it with the "…" to report it ([Reporting](#reporting)). A press on ink finds the drawing on top there, and none where an eraser has been over it since (`drawingAt` in `src/lib/board/board.ts`). From the keyboard, Tab reaches each note and Enter opens its bar, but a drawing can only be pressed.
 
 The checks in `records.ts` apply here as well: a stroke's points are held to the board, its width to the range the board offers, and an unknown colour is drawn in the plain ink.
+
+### The shelf of tapes
+
+Music, the other page of Create, has a shelf of tapes the group shares (`docs/create.md`, "The group's shelf" and "The tape record"). A tape there is one `tape` record in the repo of whoever put it up: the loop's tempo, swing, key, scale and length, and up to eight tracks, each with its module, its place in the mix and its notes as whole numbers. A voice's take is not in it and stays in the browser it was recorded in.
+
+Whoever put a tape up can change it, which rewrites the record under the same key with `updatedAt` set, or take it down, which deletes it. Nobody can change another member's tape. What they make from it is a record of their own, whose `from` names the first by its URI, and the shelf shows that as "Made from", in both directions. `from` is believed only when it names a `tape` record in this space, and the shelf says a tape was made from one that is not there when the first has been taken down or hidden.
+
+The record is checked twice when it is read: against its lexicon, as every record is, and then by the board's own reader (`tapeFrom` in `src/lib/create/tape.ts`, through `src/lib/create/record.ts`), which holds every number to the board's limits. The shelf shows the newest 24 tapes of any one member. Putting a tape up tells nobody and counts in no room's news yet (`docs/create.md`, "Not yet").
+
+It was tried on 24 December 2026 against stand-ins only: the reading and writing in tests, and the shelf in Chromium with the rooms space stood in for. No tape has been written to the real space.
 
 ### Polls
 
@@ -733,7 +744,8 @@ The "…" beside what someone wrote (`src/lib/moderation/ModMenu.svelte`) has Re
 
 - a line in the chat, a thread or reply in the old forum, a poll or a comment on one, an icebreaker answer or a reply to one;
 - a post or comment on redth.at;
-- since 23 December 2026, an icebreaker question a member added, an album or a comment on one in Photos, an ask on the Rainshare board with the work turned in and the comments under it, and a note or drawing on the whiteboard, where the Move tool finds it ([The whiteboard](#the-whiteboard)).
+- since 23 December 2026, an icebreaker question a member added, an album or a comment on one in Photos, an ask on the Rainshare board with the work turned in and the comments under it, and a note or drawing on the whiteboard, where the Move tool finds it ([The whiteboard](#the-whiteboard));
+- since 24 December 2026, a tape on the shelf in Create ([The shelf of tapes](#the-shelf-of-tapes)).
 
 There is no Report on one photo of an album (the album has it, and the note can say which photo), on "I'm on it" on the board, or on a person. The form asks for one of the spec's reason types (rude, spam, misleading, sexual or graphic, breaks a rule, something else) and takes an optional note of up to 2,000 characters. It sends `org.atgrp.mod.submitReport` to the group's host with service auth from the member's own server. That method is in `org.atgrp.authParticipate`, which every sign-in already asks for, so reporting needed no new permission and sent nobody back to sign in.
 
@@ -909,7 +921,7 @@ A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built
 
 This is what the site shows, not what keeps a space private. The photo pool's space lets every member read and write, so a member can read it from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members.
 
-A page of a room (`SUBROOMS` in `rooms.ts`) can be listed by its own id, which shuts that page and leaves the room that holds it open. Music is listed that way, so that Create stays open for the Whiteboard inside it: `gate(room, sub)` answers `building` for Music's page and `open` for Create's front, the door to Music is marked "Under construction" on Create's front and in the lists of places, and going to Music's page does not tick Create off the tour.
+A page of a room (`SUBROOMS` in `rooms.ts`) can be listed by its own id, which shuts that page and leaves the room that holds it open. Music is listed that way, so that Create stays open for the Whiteboard, its other page: `gate(room, sub)` answers `building` for Music's page and `open` for Create's front, the door to Music is marked "Under construction" on Create's front and in the lists of places, and going to Music's page does not tick Create off the tour.
 
 Only members' rooms can be listed there, or a page of one: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
 

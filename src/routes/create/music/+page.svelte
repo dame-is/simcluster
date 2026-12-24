@@ -10,7 +10,7 @@
 	import { roomById, subroomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
-	const room = roomById('create')!;
+	const room = roomById('whiteboard')!;
 	const sub = subroomById('music');
 </script>
 

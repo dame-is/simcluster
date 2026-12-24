@@ -14,7 +14,7 @@
  *   `owner`), as rainshare.dev asks it.
  */
 
-import { ALL_ROOMS } from '#lib/rooms.ts';
+import { ROOMS } from '#lib/rooms.ts';
 import { REPO_URL } from '#lib/site.ts';
 import { describeSubject, parseSubject, type SeedInput, type Subject } from './kit.js';
 
@@ -80,7 +80,7 @@ export function isForSite(subject: Subject | null | undefined): boolean {
 /** The parts of the site a suggestion can be about, by name, with where each is. */
 export const SITE_PLACES: readonly { id: string; name: string; said: string; path: string }[] = [
 	{ id: 'home', name: 'Home', said: 'Home', path: '/' },
-	...ALL_ROOMS.map((room) => ({
+	...ROOMS.map((room) => ({
 		id: room.id,
 		name: room.name,
 		said: `the ${room.name} room`,

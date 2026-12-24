@@ -15,7 +15,7 @@ import { GROUP } from '#lib/atproto/config.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
-import { doorsOf, type RoomId } from '#lib/rooms.ts';
+import { subColor, subOn, subroomsOf, type RoomId } from '#lib/rooms.ts';
 import { GROUP_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
@@ -331,7 +331,7 @@ function directory(t: Tone): string {
 }
 
 /** The board: its grid, a few strokes, notes stuck on it, and the tools along the bottom. */
-function whiteboard(t: Tone): string {
+function board(t: Tone): string {
 	const [violet, orange, green, slate] = t.people;
 	const pen = (d: string, stroke: string, line = 5) =>
 		path(d, { stroke, line, cap: 'round', join: 'round' });
@@ -529,10 +529,10 @@ const token = (color: string) => color.slice('var(--'.length, -1);
 
 /**
  * The doors on a room's front page, each in its own ink, as they stand
- * there: the three landmarks, or Music and the Whiteboard in Create.
+ * there: the three landmarks, or the Whiteboard and Music in Create.
  */
 function doors(t: Tone, room: RoomId): string {
-	const list = doorsOf(room);
+	const list = subroomsOf(room);
 	const gap = 18;
 	const h = (SCENE_H - gap * (list.length - 1)) / list.length;
 	const widths = [
@@ -543,8 +543,8 @@ function doors(t: Tone, room: RoomId): string {
 	let out = '';
 	list.forEach((door, i) => {
 		const y = i * (h + gap);
-		const ink = t.set[token(door.color)];
-		const on = t.set[token(door.on)];
+		const ink = t.set[token(subColor(door))];
+		const on = t.set[token(subOn(door))];
 		out +=
 			box(0, y, SCENE_W, h, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
 			path(`M0 ${y + 4}a4 4 0 0 1 4 -4h${SCENE_W - 8}a4 4 0 0 1 4 4v52H0Z`, { fill: ink }) +
@@ -559,7 +559,8 @@ function doors(t: Tone, room: RoomId): string {
 }
 
 const landmarks = (t: Tone) => doors(t, 'landmarks');
-const create = (t: Tone) => doors(t, 'create');
+/** Create's front. Its id is the Whiteboard's, which was the whole room (src/lib/rooms.ts). */
+const whiteboard = (t: Tone) => doors(t, 'whiteboard');
 
 /** The reigning chicken's post under its crown, and the figures the room keeps. */
 function topChicken(t: Tone): string {
@@ -977,7 +978,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	forge,
 	landmarks,
 	photos,
-	create,
+	board,
 	music,
 	'top-chicken': topChicken,
 	museum,

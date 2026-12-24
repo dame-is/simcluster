@@ -20,6 +20,7 @@ import type {
 import { serverOf } from '#lib/atproto/servers.ts';
 import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
+import type { TapeBody } from '#lib/create/record.ts';
 import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
@@ -53,6 +54,7 @@ const EMPTY: Db = Object.freeze({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	tapes: [],
 	reactions: []
 }) as Db;
 
@@ -374,6 +376,29 @@ class Store {
 	removeNote(id: string) {
 		const rkey = this.#ownKey(id);
 		if (rkey) this.#live()?.removeNote(rkey);
+	}
+
+	/**
+	 * Put a tape from the music board on the group's shelf, as its record's
+	 * body (src/lib/create/record.ts). `from` is the id of the tape there it
+	 * was made from, if it was. Gives the id it has on the shelf, or null
+	 * when nobody is signed in as a member. src/lib/create/group.ts decides
+	 * whether a tape is put up or the one it was put up as is changed.
+	 */
+	putTape(body: TapeBody, from: string | null): string | null {
+		return this.#live()?.putTape(body, from) ?? null;
+	}
+
+	/** Change the music of one of the member's own tapes on the shelf. False when it is not theirs. */
+	changeTape(id: string, body: TapeBody): boolean {
+		const rkey = this.#ownKey(id);
+		return rkey ? (this.#live()?.changeTape(rkey, body) ?? false) : false;
+	}
+
+	/** Take one of the member's own tapes down from the group's shelf. */
+	removeTape(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeTape(rkey);
 	}
 
 	/** The record key of something the member wrote, from its id (`repo/rkey`); null if it is someone else's. */

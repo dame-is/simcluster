@@ -19,17 +19,16 @@
  * What the parts are drawn from. The transport is on the phone's dock, which
  * is outside the board, so it carries these too (.cr-tools).
  *
- * The ink is the Create room's. Music's heading wears the palette's second ink
- * (its colour in SUBROOMS, src/lib/rooms.ts), and Create's is the second ink in
- * every palette (scripts/build-palettes.mjs), so the two agree. Changing either
- * is a reason to look at this again.
+ * The ink is Music's own: the palette's second ink for drawings, which its
+ * heading wears too (its `ink` in SUBROOMS, src/lib/rooms.ts). If that
+ * changes, these four lines change with it.
  */
 .cr-board,
 .cr-tools {
-	--ink: var(--room-create);
-	--on-ink: var(--on-room-create);
-	--plate: color-mix(in srgb, var(--room-create) 6%, var(--bg-elevated));
-	--plate-edge: color-mix(in srgb, var(--room-create) 30%, var(--border-strong));
+	--ink: var(--data-2);
+	--on-ink: var(--on-data-2);
+	--plate: color-mix(in srgb, var(--data-2) 6%, var(--bg-elevated));
+	--plate-edge: color-mix(in srgb, var(--data-2) 30%, var(--border-strong));
 	--well: color-mix(in srgb, var(--text-primary) 7%, var(--bg-primary));
 	--well-edge: color-mix(in srgb, var(--text-primary) 16%, var(--bg-primary));
 	--cap: var(--bg-elevated);

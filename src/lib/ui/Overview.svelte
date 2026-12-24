@@ -18,7 +18,7 @@
 	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
-	import { doorsOf, placesIn, ROOMS, roomById, type RoomId } from '#lib/rooms.ts';
+	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -161,19 +161,19 @@
 				shut: locked(room),
 				building: building(room),
 				here: place.room?.id === room.id && !place.sub,
-				count: people.filter((p) => placesIn(room.id).includes(p.place as RoomId)).length,
+				count: people.filter((p) => p.place === room.id).length,
 				doing: room.doing
 			});
-			for (const sub of doorsOf(room.id)) {
+			for (const sub of subroomsOf(room.id)) {
 				list.push({
 					id: sub.id,
 					kind: 'sub',
 					label: sub.name,
 					words: `${room.name} ${sub.blurb}`,
 					href: sub.path,
-					color: sub.color,
+					color: subColor(sub),
 					building: doorBuilding(sub),
-					here: (place.sub ?? place.room)?.id === sub.id,
+					here: place.sub?.id === sub.id,
 					doing: `in ${room.name}`
 				});
 			}

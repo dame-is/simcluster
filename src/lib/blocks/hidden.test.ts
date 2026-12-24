@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { blank } from '#lib/create/tape.ts';
 import { rotation, dayOf } from '#lib/data/prompts.ts';
 import { MAIN } from '#lib/talk/channels.ts';
 import type { Db } from '#lib/data/types.ts';
@@ -145,6 +146,17 @@ function rooms(): Db {
 		],
 		notes: [
 			{ id: `${BO.id}/n1`, by: BO, text: 'note', x: 0, y: 0, color: 'data-1', at: NOW, moved: NOW }
+		],
+		tapes: [
+			{ id: `${BO.id}/t1`, by: BO, at: NOW, changed: NOW, tape: blank('t1', NOW), from: null },
+			{
+				id: `${ADA.id}/t2`,
+				by: ADA,
+				at: NOW,
+				changed: NOW,
+				tape: blank('t2', NOW),
+				from: `${BO.id}/t1`
+			}
 		],
 		reactions: [
 			{ id: `${ADA.id}/v1`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: ADA.id, at: NOW },
@@ -392,10 +404,12 @@ describe('screen', () => {
 	it('leaves out what a stub would say nothing about', () => {
 		for (const sight of [blocked, muted, waiting]) {
 			const db = screen(rooms(), sight);
-			const authors = [...db.scores, ...db.answers, ...db.drawings, ...db.notes].map(
+			const authors = [...db.scores, ...db.answers, ...db.drawings, ...db.notes, ...db.tapes].map(
 				(item) => item.by.id
 			);
 			expect(authors).not.toContain(BO.id);
+			// A tape made from a hidden person's stays, and still says what it was made from.
+			expect(db.tapes.map((t) => t.id)).toEqual([`${ADA.id}/t2`]);
 			expect(db.scores.map((s) => s.id)).toEqual([`${ADA.id}/s1`]);
 		}
 	});

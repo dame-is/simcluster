@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ALL_ROOMS, roomById, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
+import { ROOMS, roomForPath, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
@@ -37,20 +37,21 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	tapes: [],
 	reactions: []
 });
 
 describe('the way round', () => {
 	it('goes into every room once', () => {
-		// The rooms inside rooms too: the Whiteboard, in Create, is still a room to go into.
-		expect([...TOUR_ROOMS].sort()).toEqual(ALL_ROOMS.map((room) => room.id).sort());
+		expect([...TOUR_ROOMS].sort()).toEqual(ROOMS.map((room) => room.id).sort());
 	});
 
 	it('sends each thing to a room there is, and to a page under it', () => {
 		for (const task of TASKS) {
 			if (task.room) {
 				expect(TOUR_ROOMS).toContain(task.room);
-				expect(task.path).toBe(roomById(task.room)?.path);
+				// In the room, or in a room inside it: the whiteboard is a page of Create.
+				expect(roomForPath(task.path)?.id).toBe(task.room);
 			}
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);

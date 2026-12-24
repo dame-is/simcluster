@@ -6,10 +6,12 @@
   palette's four, on the room's paper.
 
   This component lays the board out and owns what belongs to the whole of
-  it: reading what the browser kept, opening a tape that came in a link, the
-  keys on the computer's keyboard, the two sheets (the shelf, and sending a
-  tape), and where the tape is, which it writes onto the board so that the
-  reels and each strip's line can follow it without being drawn again.
+  it: reading what the browser kept, opening a tape that came in a link or
+  from the group's shelf, the keys on the computer's keyboard, the two
+  sheets (the browser's tapes, and sending a tape), and where the tape is,
+  which it writes onto the board so that the reels and each strip's line can
+  follow it without being drawn again. Under the rack is the group's shelf
+  (./GroupShelf.svelte).
 
   The tape and everything that changes it are in ./studio.svelte.ts, the
   sound in ./sounds.ts, and the look the parts share in ./board.css.
@@ -22,11 +24,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { player } from '#lib/listening/player.svelte.ts';
 	import { fold } from '#lib/ui/motion.ts';
 	import AddRow from './AddRow.svelte';
 	import Deck from './Deck.svelte';
+	import { shelfIn } from './group.ts';
+	import GroupShelf from './GroupShelf.svelte';
 	import { tapeIn } from './link.ts';
 	import Module from './Module.svelte';
 	import Send from './Send.svelte';
@@ -69,6 +74,32 @@
 			});
 		});
 	});
+
+	/*
+	 * A tape on the group's shelf in the address (?shelf=…) is opened the same
+	 * way. One this browser has not read yet may still be on its way, so a tape
+	 * that is not there is only called gone once the rooms have been read
+	 * through.
+	 */
+	$effect(() => {
+		const id = shelfIn(page.url.search);
+		if (!id || !studio.ready) return;
+		const entry = store.db.tapes.find((tape) => tape.id === id);
+		if (!entry && !store.settled) return;
+		untrack(() => {
+			if (entry) studio.openShelf(entry, entry.by.id === store.me?.id);
+			else studio.say('That tape is not on the group’s shelf now.');
+			void goto(resolve('/create/music'), { replace: true, reset: false });
+		});
+	});
+
+	/** Bring the deck into view, for a tape opened from the shelf below it. */
+	function toDeck() {
+		board?.scrollIntoView({
+			block: 'start',
+			behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
+		});
+	}
 
 	/*
 	 * Where the tape is, from 0 to 1, written onto the board for the reels and
@@ -195,11 +226,25 @@
 >
 	{#if studio.visiting}
 		<aside class="visit card" transition:fold>
-			<p>
-				<strong>This tape came in a link.</strong>
-				It is not on your shelf yet. Play it, and keep it if you want it: changing anything keeps it too.
-				Yours is a copy, and the one that was sent stays as it was.
-			</p>
+			{#if studio.guest?.mine}
+				<p>
+					<strong>This is your tape, from the group’s shelf.</strong>
+					This browser has no copy of it as it is there. Keep it, or change anything, and it is with your
+					tapes here, and what you change can go back up in its place.
+				</p>
+			{:else if studio.guest}
+				<p>
+					<strong>This is {studio.guest.by}’s tape, from the group’s shelf.</strong>
+					It is not with your tapes yet. Play it, and keep it if you want it: changing anything keeps
+					it too. Yours is a copy, and theirs stays as it was.
+				</p>
+			{:else}
+				<p>
+					<strong>This tape came in a link.</strong>
+					It is not with your tapes yet. Play it, and keep it if you want it: changing anything keeps
+					it too. Yours is a copy, and the one that was sent stays as it was.
+				</p>
+			{/if}
 			<div class="cr-row">
 				<button class="btn" data-kind="primary" type="button" onclick={() => studio.keep()}>
 					Keep it
@@ -236,6 +281,7 @@
 	</section>
 
 	<AddRow />
+	<GroupShelf onopened={toDeck} />
 
 	{#if figures}
 		<p class="keys small muted">
@@ -253,7 +299,7 @@
 		display: grid;
 		gap: 10px;
 		padding: 12px 14px;
-		border-color: var(--room-create);
+		border-color: var(--data-2);
 		border-left-width: 6px;
 	}
 
