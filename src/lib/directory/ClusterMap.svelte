@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { loadGround, outlinesIn } from './ground.ts';
-	import { communityColor } from './load.ts';
+	import { outlinesIn } from './ground.ts';
+	import { communityColor, loadGround } from './load.ts';
 	import { letterOf, type Directory, type Member } from './members.ts';
 	import { profiles, shown } from './profiles.svelte.ts';
 

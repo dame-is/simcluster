@@ -1,23 +1,83 @@
 import { inkColor, INKS, onInk } from '#lib/data/text.ts';
+import type { GraphSample } from '#lib/map/networkGraph.ts';
+import type { Ground } from './ground.ts';
+import { away, type Start } from './groundwork.ts';
 import type { Directory } from './members.ts';
 
+type Read = { sample: GraphSample; directory: Directory };
+
+let read: Promise<Read> | undefined;
 let pending: Promise<Directory> | undefined;
+let ground: Promise<Ground | null> | undefined;
 
 /**
- * The directory, built once per visit from the graph file the Map room also
- * reads. What builds it is fetched only when it is asked for, since the
- * layout imports this file for its small helpers.
+ * The graph file the Map room also reads and the directory built from it,
+ * read once per visit. What reads and builds them is fetched only when it is
+ * asked for, since the layout imports this file for its small helpers.
  */
-export function loadDirectory(): Promise<Directory> {
-	if (!pending) {
-		pending = Promise.all([import('#lib/map/sample.ts'), import('./members.ts')]).then(
+function readBoth(): Promise<Read> {
+	if (!read) {
+		read = Promise.all([import('#lib/map/sample.ts'), import('./members.ts')]).then(
 			([{ loadGraphSample }, { buildDirectory }]) =>
-				loadGraphSample('simcluster').then(buildDirectory)
+				loadGraphSample('simcluster').then((sample) => ({
+					sample,
+					directory: buildDirectory(sample)
+				}))
 		);
 		// A failed read is tried again next time, not kept.
+		read.catch(() => (read = undefined));
+	}
+	return read;
+}
+
+/** The directory, built once per visit from the graph file the Map room also reads. */
+export function loadDirectory(): Promise<Directory> {
+	if (!pending) {
+		pending = readBoth().then(({ directory }) => directory);
 		pending.catch(() => (pending = undefined));
 	}
 	return pending;
+}
+
+/** The browser's own worker, running ground.worker.ts. */
+const worker: Start = (heard, failed) => {
+	if (typeof Worker === 'undefined') return null;
+	const made = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' });
+	made.onmessage = (event: MessageEvent<Ground | null>) => heard(event.data);
+	made.onerror = failed;
+	made.onmessageerror = failed;
+	return { send: (job) => made.postMessage(job), stop: () => made.terminate() };
+};
+
+/**
+ * The map's ground for a small map (ground.ts), worked out once per visit:
+ * null for a graph with no view of every account. A worker works it out
+ * where there is one (groundwork.ts has why and how), and the page itself
+ * where there is not, after it has painted. A failed read is tried again
+ * next time, not kept.
+ *
+ * A page that will show a small map asks as it opens, before the list has
+ * been read: the worker then has its job the moment the graph arrives and
+ * works while the list is drawn.
+ */
+export function loadGround(): Promise<Ground | null> {
+	if (!ground) {
+		const both = readBoth();
+		ground = away(worker, both, ({ sample, directory }) => ({
+			sample,
+			levels: directory.levels
+		})).catch(async () => {
+			const [{ buildGround }, { sample, directory }] = await Promise.all([
+				import('./ground.ts'),
+				both
+			]);
+			// It takes a tenth of a second or more here, so the page paints first.
+			await new Promise((painted) => setTimeout(painted, 0));
+			return buildGround(sample, directory);
+		});
+		ground.catch(() => (ground = undefined));
+	}
+	return ground;
 }
 
 /**
