@@ -12,9 +12,12 @@
  * tape from the group's shelf). This file holds the state, the browser's
  * audio (./sounds.ts) and the timers.
  *
- * A tape is kept in this browser a moment after every change. Nothing here
- * writes to the group's rooms space: putting a tape on the group's shelf is
- * asked for by someone, and ./group.svelte.ts does it.
+ * A tape is kept in this browser a moment after every change, so nothing is
+ * lost by not pressing Save. Save keeps it at once and says so, and makes a
+ * tape that came from a link or from the group's shelf one of this
+ * browser's own. Nothing here writes to the group's rooms space: putting a
+ * tape on the group's shelf is asked for by someone, and ./group.svelte.ts
+ * does it.
  */
 
 import type { ShelfTape } from '#lib/data/types.ts';
@@ -106,6 +109,11 @@ class Studio {
 	canUndo = $state(false);
 	/** A line for the deck's display, which goes after a few seconds. */
 	said = $state('');
+
+	/** The tape as it was when Save was last pressed. */
+	#savedAs = $state.raw<Tape | null>(null);
+	/** Whether the open tape is as it was when it was last saved by hand: the cap says so until it changes. */
+	readonly saved = $derived(!this.visiting && this.#savedAs === this.tape);
 
 	#undo: Tape[] = [];
 	#ctx: AudioContext | null = null;
@@ -206,19 +214,35 @@ class Studio {
 		this.#saving = window.setTimeout(() => this.#flush(), 300);
 	}
 
-	/** Write the shelf to the browser now, with the tape that is open on it. */
-	#flush() {
+	/** Write the shelf to the browser now, with the tape that is open on it. Says whether the browser took it. */
+	#flush(): boolean {
 		clearTimeout(this.#saving);
-		if (!this.ready) return;
+		if (!this.ready) return false;
 		const shelf = this.visiting
 			? this.shelf
 			: keeping({ ...this.shelf, open: this.tape.id }, this.tape);
 		this.shelf = shelf;
 		try {
 			localStorage.setItem(SHELF_KEY, stored(shelf));
+			return true;
 		} catch {
 			this.say('This browser has no room left to keep tapes.');
+			return false;
 		}
+	}
+
+	/**
+	 * Save the open tape with this browser's tapes now. The board keeps it a
+	 * moment after every change as it is, so this is the same keeping, asked
+	 * for and answered. A tape that came from a link or from the group's
+	 * shelf becomes one of this browser's own.
+	 */
+	save() {
+		if (!this.ready) return;
+		this.visiting = false;
+		if (!this.#flush()) return;
+		this.#savedAs = this.tape;
+		this.say('Saved with your tapes.');
 	}
 
 	/** A new, empty tape on the board. The one that was there stays on the shelf. */
@@ -282,13 +306,21 @@ class Studio {
 	}
 
 	/**
-	 * Remember that the open tape is on the group's shelf, by the id it has
-	 * there. Putting one up keeps it here too, so that it can be changed there
-	 * later.
+	 * Remember that one of this browser's tapes is on the group's shelf, by
+	 * the id it has there, so that it can be changed there later. The tape is
+	 * the open one or any other the browser keeps.
 	 */
-	shelvedAs(id: string) {
-		this.tape = { ...this.tape, shelved: id };
-		this.visiting = false;
+	shelvedAs(tape: string, id: string) {
+		if (tape === this.tape.id && !this.visiting) {
+			const saved = this.saved;
+			this.tape = { ...this.tape, shelved: id };
+			// Where it is on the shelf is not a change to the tape: a saved one is still saved.
+			if (saved) this.#savedAs = this.tape;
+		} else {
+			const kept = this.shelf.tapes.find((t) => t.id === tape);
+			if (!kept) return;
+			this.shelf = keeping(this.shelf, { ...kept, shelved: id });
+		}
 		this.#flush();
 	}
 

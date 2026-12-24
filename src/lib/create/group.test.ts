@@ -8,6 +8,8 @@ import {
 	shelfHref,
 	shelfIn,
 	shelfOf,
+	standing,
+	standingSaid,
 	taken
 } from './group.ts';
 import { blank, copyOf, tapeFrom, trackOf, type Tape } from './tape.ts';
@@ -92,6 +94,70 @@ describe('putting a tape up', () => {
 		expect(putting(song('local'), full, BO.id)).toEqual({ as: 'new', from: null });
 		const mine = { ...song('local'), shelved: full[3].id };
 		expect(putting(mine, full, ADA.id)).toEqual({ as: 'change', id: full[3].id });
+	});
+});
+
+describe('where a saved tape stands with the shelf', () => {
+	const shelf = [entry(ADA, KEY, NOW - 3000), entry(BO, key(3), NOW - 1000)];
+
+	it('can go up when it has not been', () => {
+		expect(standing(song('local'), shelf, ADA.id)).toEqual({ is: 'off', from: null });
+	});
+
+	it('is up as it is here, or up and changed here since', () => {
+		const mine = { ...song('local'), shelved: shelf[0].id };
+		expect(standing(mine, shelf, ADA.id)).toEqual({ is: 'up', id: shelf[0].id, same: true });
+		const slower = { ...mine, bpm: mine.bpm - 20 };
+		expect(standing(slower, shelf, ADA.id)).toEqual({ is: 'up', id: shelf[0].id, same: false });
+		// Taken down since, it can go up again.
+		expect(standing(mine, [shelf[1]], ADA.id)).toEqual({ is: 'off', from: null });
+	});
+
+	it('has nothing for the shelf while it has no module, or only voices', () => {
+		const empty = blank('local', NOW);
+		expect(standing(empty, shelf, ADA.id)).toEqual({ is: 'bare', voices: false });
+		const sung = { ...empty, tracks: [trackOf('voice', empty, 'v1')] };
+		expect(standing(sung, shelf, ADA.id)).toEqual({ is: 'bare', voices: true });
+		// One that is up already still says so, whatever has been taken off it here since.
+		const stripped = { ...empty, shelved: shelf[0].id };
+		expect(standing(stripped, shelf, ADA.id)).toMatchObject({ is: 'up', same: false });
+	});
+
+	it('cannot go up past a shelf’s worth, though one of theirs can still be changed', () => {
+		const full = Array.from({ length: SHELF_EACH }, (_, i) => entry(ADA, key(i + 200), NOW - i));
+		expect(standing(song('local'), full, ADA.id)).toEqual({ is: 'full' });
+		const mine = { ...song('local'), shelved: full[3].id };
+		expect(standing(mine, full, ADA.id)).toMatchObject({ is: 'up', id: full[3].id });
+	});
+
+	it('cannot go up as someone’s tape under another id, until something on it changes', () => {
+		const kept = taken(shelf[1], false, 'local9', ids());
+		expect(standing(kept, shelf, ADA.id)).toEqual({ is: 'unchanged', of: shelf[1] });
+		const made = { ...kept, bpm: kept.bpm + 10 };
+		expect(standing(made, shelf, ADA.id)).toEqual({ is: 'off', from: shelf[1] });
+		// The one it was made from has gone: it goes up, and says what it was made from all the same.
+		expect(standing(kept, [shelf[0]], ADA.id)).toEqual({ is: 'off', from: null });
+		expect(putting(kept, [shelf[0]], ADA.id)).toEqual({ as: 'new', from: shelf[1].id });
+	});
+});
+
+describe('what a list of saved tapes says of the shelf', () => {
+	const theirs = entry(BO, KEY, NOW - 1000);
+
+	it('says nothing of a tape that can simply go up', () => {
+		expect(standingSaid({ is: 'off', from: null })).toBe('');
+	});
+
+	it('says whether the one on the shelf is as it is here', () => {
+		expect(standingSaid({ is: 'up', id: theirs.id, same: true })).toBe('On the group’s shelf');
+		expect(standingSaid({ is: 'up', id: theirs.id, same: false })).toMatch(/changed here since/);
+	});
+
+	it('says why a tape cannot go up', () => {
+		expect(standingSaid({ is: 'bare', voices: false })).toMatch(/^Nothing on it/);
+		expect(standingSaid({ is: 'bare', voices: true })).toMatch(/voice’s take stays/);
+		expect(standingSaid({ is: 'full' })).toContain(String(SHELF_EACH));
+		expect(standingSaid({ is: 'unchanged', of: theirs })).toContain('“Night bus” by Bo');
 	});
 });
 

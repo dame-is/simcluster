@@ -8,10 +8,11 @@
   This component lays the board out and owns what belongs to the whole of
   it: reading what the browser kept, opening a tape that came in a link or
   from the group's shelf, the keys on the computer's keyboard, the two
-  sheets (the browser's tapes, and sending a tape), and where the tape is,
-  which it writes onto the board so that the reels and each strip's line can
-  follow it without being drawn again. Under the rack is the group's shelf
-  (./GroupShelf.svelte).
+  sheets (the member's own tapes, and sending a tape), and where the tape
+  is, which it writes onto the board so that the reels and each strip's line
+  can follow it without being drawn again. Under the rack is the group's
+  shelf (./GroupShelf.svelte), which a member's tapes go on from the sheet
+  of their own (./Shelf.svelte).
 
   The tape and everything that changes it are in ./studio.svelte.ts, the
   sound in ./sounds.ts, and the look the parts share in ./board.css.
@@ -149,9 +150,17 @@
 	function keydown(event: KeyboardEvent) {
 		if (event.key === 'Tab') tabbing = true;
 		if (event.defaultPrevented || event.isComposing) return;
-		if (typing(event.target) || document.querySelector('dialog:modal')) return;
+		if (document.querySelector('dialog:modal')) return;
 		const key = event.key.toLowerCase();
 		const mod = event.metaKey || event.ctrlKey;
+
+		// Saving is the tape's wherever the keyboard is, the box for its name included: a browser would otherwise offer to save the page.
+		if (mod && !event.altKey && !event.shiftKey && key === 's') {
+			event.preventDefault();
+			if (!event.repeat) studio.save();
+			return;
+		}
+		if (typing(event.target)) return;
 
 		if (mod && !event.altKey && !event.shiftKey && key === 'z') {
 			event.preventDefault();
@@ -281,7 +290,7 @@
 	</section>
 
 	<AddRow />
-	<GroupShelf onopened={toDeck} />
+	<GroupShelf onopened={toDeck} onmine={() => (shelf = true)} />
 
 	{#if figures}
 		<p class="keys small muted">
@@ -292,7 +301,7 @@
 </div>
 
 <Shelf bind:open={shelf} />
-<Send bind:open={send} />
+<Send bind:open={send} ontapes={() => ((send = false), (shelf = true))} />
 
 <style>
 	.visit {

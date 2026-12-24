@@ -5,19 +5,18 @@
   opens it on the board, as a copy for whoever opened it, unless it is their
   own.
 
-  Above the tapes is where the open tape stands with the shelf, and the one
-  thing to do about it: put it up, or change the one it was put up as. Going
-  up is asked about once first, since it puts the tape in front of the whole
-  group under the member's name.
+  A member's tape goes up from their own saved tapes (./Shelf.svelte), which
+  the button at the head of the shelf opens: there each tape says where it
+  stands with the shelf and can be put up, changed or taken down.
 
   The "…" beside a tape has Copy link and Report for anyone, and Delete for
   whoever put it up (src/lib/moderation/ModMenu.svelte).
 
-  ./group.ts decides what putting a tape up does, ./group.svelte.ts does
-  it, and the tapes are records in the group's rooms space (./record.ts).
-  The shelf is read with the rest of the rooms, which the room waits for
-  before it shows anything (src/lib/ui/RoomShell.svelte), so there are no
-  bones here.
+  ./group.ts decides where a tape stands with the shelf, ./group.svelte.ts
+  writes it, and the tapes are records in the group's rooms space
+  (./record.ts). The shelf is read with the rest of the rooms, which the
+  room waits for before it shows anything (src/lib/ui/RoomShell.svelte), so
+  there are no bones here.
 -->
 <script lang="ts">
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
@@ -25,43 +24,23 @@
 	import type { ShelfTape } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
-	import { fold } from '#lib/ui/motion.ts';
 	import Cassette from './Cassette.svelte';
+	import Glyph from './Glyph.svelte';
 	import { groupShelf } from './group.svelte.ts';
 	import { madeFrom, remixesOf, shelfHref } from './group.ts';
 	import { studio } from './studio.svelte.ts';
 
-	/** `onopened` is called once a tape from the shelf is on the board, so the page can go up to it. */
-	let { onopened }: { onopened?: () => void } = $props();
+	/**
+	 * `onopened` is called once a tape from the shelf is on the board, so the
+	 * page can go up to it, and `onmine` opens the member's own tapes, where
+	 * one of theirs goes on the shelf.
+	 */
+	let { onopened, onmine }: { onopened?: () => void; onmine: () => void } = $props();
 
 	const headId = $props.id();
 	const tapes = $derived(groupShelf.tapes);
 	/** Worked out once for the whole shelf, not once a tape. */
 	const here = $derived(groupShelf.here);
-	const name = $derived(studio.tape.name);
-
-	/** Whether putting the open tape up is being asked about. */
-	let asking = $state(false);
-	/** What came of the last thing asked for. */
-	let told = $state('');
-
-	// A different tape on the board is a different question. Its id is read by itself, so that a change to the tape is not taken for another tape.
-	const openId = $derived(studio.tape.id);
-	$effect(() => {
-		void openId;
-		asking = false;
-		told = '';
-		groupShelf.heard();
-	});
-
-	const standing = $derived(groupShelf.standing);
-
-	const voices = $derived(studio.tape.tracks.some((track) => track.kind === 'voice'));
-
-	function put() {
-		asking = false;
-		told = groupShelf.put().words;
-	}
 
 	function open(entry: ShelfTape) {
 		studio.openShelf(entry, groupShelf.isMine(entry));
@@ -73,47 +52,16 @@
 	<header class="head">
 		<h2 id={headId}>The group’s shelf</h2>
 		<span class="mono count">{count(tapes.length, 'tape')}</span>
+		<span class="gap"></span>
+		<button class="cr-cap" type="button" aria-haspopup="dialog" onclick={onmine}>
+			<Glyph name="plus" /> Put one of yours up
+		</button>
 	</header>
 	<p class="small muted about">
 		Tapes that members of the group have put up. Press one to play it on the board. Keeping it, or
 		changing anything on it, makes a copy of your own, and what you make of it can go up beside it
-		as made from theirs.
+		as made from theirs. Yours go up from your own tapes, once saved.
 	</p>
-
-	<div class="standing">
-		<p>{standing.words}</p>
-		{#if standing.act === 'change'}
-			<button class="cr-cap" type="button" onclick={put}>Change the one on the shelf</button>
-		{:else if standing.act === 'put' && !asking}
-			<button class="cr-cap" type="button" aria-expanded="false" onclick={() => (asking = true)}>
-				Put it up
-			</button>
-		{/if}
-	</div>
-
-	{#if asking && standing.act === 'put'}
-		<aside class="ask card" transition:fold>
-			<p>
-				<strong>Put “{name}” on the group’s shelf?</strong>
-				Everyone in the group will be able to play it, keep a copy of it and make something from it, and
-				it will say it is by you.
-				{#if groupShelf.source}
-					It will say it was made from “{groupShelf.source.tape.name}” by
-					{groupShelf.source.by.name}.
-				{/if}
-				{#if voices}
-					A voice’s take stays in this browser: the tape goes up without it.
-				{/if}
-				You can change it or take it down afterwards.
-			</p>
-			<div class="cr-row">
-				<button class="btn" data-kind="primary" type="button" onclick={put}>Put it up</button>
-				<button class="btn" type="button" onclick={() => (asking = false)}>Not now</button>
-			</div>
-		</aside>
-	{/if}
-
-	<p class="small told" role="status">{groupShelf.refusal || told}</p>
 
 	{#if tapes.length}
 		<ul class="rows">
@@ -169,8 +117,13 @@
 
 	.head {
 		display: flex;
-		gap: 10px;
-		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 6px 10px;
+		align-items: center;
+	}
+
+	.gap {
+		flex: 1;
 	}
 
 	.head h2 {
@@ -185,48 +138,6 @@
 	.about {
 		max-width: 70ch;
 		margin: 0;
-	}
-
-	/* Where the open tape stands with the shelf: a plate, like the deck's. */
-	.standing {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 14px;
-		align-items: center;
-		justify-content: space-between;
-		padding: 10px 12px;
-		background: var(--plate);
-		border: var(--edge) solid var(--plate-edge);
-		border-radius: var(--radius-card);
-	}
-
-	.standing p {
-		flex: 1 1 24ch;
-		min-width: 0;
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.ask {
-		display: grid;
-		gap: 10px;
-		padding: 12px 14px;
-		border-color: var(--ink);
-		border-left-width: 6px;
-	}
-
-	.ask p {
-		max-width: 70ch;
-		margin: 0;
-	}
-
-	.told {
-		min-height: 1.3em;
-		margin: 0;
-	}
-
-	.told:empty {
-		display: none;
 	}
 
 	.rows {

@@ -17,6 +17,9 @@
 		send: 'M6.5 9.5 12.5 3.5M12.5 3.5H8.5M12.5 3.5v4M11 9.5v3h-7.5v-7.5h3',
 		click: 'M6 13.5h4L8.6 2.5H7.4zM8 9.5l3.5-5',
 		copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
+		// A disk, which is what saving has been drawn as for longer than there have been tapes on a site.
+		save: 'M3.5 3.5h7l2 2v7h-9zM6 3.5v3h3.5v-3M5.5 12.5v-3.5h5v3.5',
+		check: 'm3.5 8.5 3 3 6-6.5',
 		mic: 'M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v2.5',
 		drums:
 			'M3 6.5c0-1.4 2.2-2.5 5-2.5s5 1.1 5 2.5v4c0 1.4-2.2 2.5-5 2.5s-5-1.1-5-2.5zM3 6.5C3 7.9 5.2 9 8 9s5-1.1 5-2.5',

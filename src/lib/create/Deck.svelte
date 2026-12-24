@@ -6,12 +6,17 @@
   a drawer of the tape's settings: its key and scale, how many bars it is,
   its swing, and where notes played by hand land.
 
-  The bar under the deck is the transport (play, record, the click, undo)
-  with the tempo and the ways to the shelf and to sending. In a wide window
-  it stays under the room's name as the rack scrolls, so the tape can be
-  started and stopped from any module. On a phone the transport is on the
-  dock at the foot of the screen (src/lib/ui/DockTools.svelte), under the
-  thumb whichever module is open.
+  The bar under the deck is the transport (play, record, the click, undo and
+  Save) with the tempo and the ways to the member's tapes and to sending. In
+  a wide window it stays under the room's name as the rack scrolls, so the
+  tape can be started and stopped from any module. On a phone the transport
+  is on the dock at the foot of the screen (src/lib/ui/DockTools.svelte),
+  under the thumb whichever module is open.
+
+  Save keeps the tape with the member's own, in this browser, and its cap
+  says Saved until the tape changes. The board keeps the tape as it goes
+  anyway (./studio.svelte.ts), so Save is for knowing it is kept. From their
+  own tapes a member puts one on the group's shelf (./Shelf.svelte).
 
   ./Studio.svelte draws this above the rack and owns the two sheets its caps
   ask for.
@@ -114,6 +119,17 @@
 			onclick={() => studio.undo()}
 		>
 			<Glyph name="undo" />
+		</button>
+		<button
+			class="cr-cap save"
+			type="button"
+			aria-label={studio.saved ? 'Saved with your tapes' : 'Save the tape with your tapes'}
+			aria-keyshortcuts="Meta+S Control+S"
+			title="Save the tape with your tapes, in this browser"
+			onclick={() => studio.save()}
+		>
+			<Glyph name={studio.saved ? 'check' : 'save'} />
+			<span class="word">{studio.saved ? 'Saved' : 'Save'}</span>
 		</button>
 		{#if display.phone}
 			<span class="mono at" aria-hidden="true">
@@ -249,7 +265,9 @@
 	aria-label="Playing the tape"
 	data-recording={studio.recording || undefined}
 >
-	<DockTools label="The tape: play, record, click and undo">{@render transport()}</DockTools>
+	<DockTools label="The tape: play, record, click, undo and save">
+		{@render transport()}
+	</DockTools>
 	<span class="tempo">
 		<Knob
 			label="Tempo"
@@ -618,7 +636,8 @@
 			display: none;
 		}
 
-		.rec {
+		.rec,
+		.save {
 			width: 44px;
 			padding: 0;
 		}
