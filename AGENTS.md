@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 24 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 257 files and 3,322 tests, about 25 seconds
+npm test        # Vitest, 258 files and 3,326 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -109,6 +109,8 @@ Some things have one name on the site and another in the code.
 **A new kind of record can send members back to sign in.** Signing in asks for all of the group's spaces at once (`GROUP_SPACES` in `src/lib/atproto/config.ts`), which covers any collection in them. Sign-ins from before 22 December 2026 named each collection instead, so adding one to `NEEDED_SPACES` there asks those people to sign in again, and adding anything else to `SCOPES` asks everyone. Reuse what is there where it fits: emoji reactions are `vote` records with an `emoji`, and replies to icebreaker answers are `reply` records whose `thread` is the answer's URI. If you do need a new collection, add its lexicon in `lexicons/net/simcluster/`, list it in the space type (`rooms.json` there), run `npm run lexicons`, add it to `COLLECTIONS`, which `NEEDED_SPACES` reads, and say in the pull request who will have to sign in again. Optional permissions (posting to Bluesky, liking, following, filing on Tangled) stay out of `SCOPES`, so adding one sends nobody back. Each is asked for the first time it is wanted, or at sign-in where there is a box for it, and all are listed in `ALL_SCOPE`, since a server refuses a sign-in that asks for anything the client metadata doesn't name. Five are asked for at every sign-in and still stay out of `SCOPES`, because the site works without them: `WHOLE_SCOPES`, for opening a first visit from the group's host, `SCORE_SCOPES`, for the person's own simcluster score, `PUSH_SCOPES`, for notifications, and `MUTE_SCOPES` and `LABEL_PREFS_SCOPES`, for reading whom they mute on Bluesky and what they chose there about content warnings.
 
 **What is written stays written.** Records keep the collection names, field names and stored ids they were written with. Rename none of them; add optional fields instead. When the tour's last thing to try changed from Rainshare to the Forge, its stored id stayed `suggest`, so members who had already done it stayed ticked off. When the Forge was renamed Tangled, its room id stayed `forge`.
+
+**A record holds no fractions.** atproto's data model has whole numbers and no floats, so a lexicon cannot ask for one and a record with one in it is not valid. Keep a fraction as a whole number of something smaller, as a tape does: its times are in quarter steps and its shares are out of 100 (`src/lib/create/record.ts`). Where whole numbers will not do, atproto's own notes say to write the number as a string.
 
 **Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test. A link in what someone wrote goes through `safeUrl` (`src/lib/data/text.ts`), so a `javascript:` one can't get in.
 

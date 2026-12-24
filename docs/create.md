@@ -44,7 +44,7 @@ A notification that something is new on the Whiteboard opens `/whiteboard`, whic
 
 - Music opens on **the group's shelf**: every tape a member has saved, as a gallery of cassettes to look through, play where they stand and open. **The board**, where a tape is made, is a level down.
 - A **tape** is a loop of one, two or four bars. It has a tempo, a key and a scale, and up to eight tracks.
-- Each track is played by a **module** in the rack: a drum machine, a synth, a bass, strings, a theremin, pads or a voice.
+- Each track is played by a **module** in the rack: a drum machine, a synth, a bass, strings, a theremin or pads.
 - A module folds down to a strip that still shows what is on it, so the board can be a list of eight strips or one instrument at a time.
 - **Save**, on the bar, puts the tape on the group's shelf. A tape on the shelf is a record in the group's rooms space, in its maker's own account, and every member can play it and save what they make from it. There is no other saving. Until a tape is saved, the browser it is being made in holds it, so closing the page loses nothing.
 - **Share**, beside it, copies a link to the tape, hands it to the site's little player, which goes on playing it from room to room, or downloads it as a sound file.
@@ -67,7 +67,7 @@ The board is drawn flat in the palette's inks, like the rest of the site, and ma
 
 The light is lit on the module the computer's keyboard plays: the one last opened or touched.
 
-**Add a module** is the row at the foot, with a cap for each kind. The board holds eight.
+**Add a module** is the row at the foot, with a cap for each of the six the board offers (`OFFERED` in `tape.ts`), in rows of three, two or one so that none is left by itself. The board holds eight.
 
 ## The instruments
 
@@ -79,7 +79,8 @@ The light is lit on the module the computer's keyboard plays: the one last opene
 | Strings      | Six strings tuned to a chord of the scale. A sweep across them plucks each one it crosses, so a fast sweep is a strum.                                                                                  |
 | Theremin     | A pad: across is the pitch, over two octaves, and up is the loudness. Kept to the scale it steps from note to note; let off it, the pitch goes where the finger does.                                   |
 | Pads         | Twelve to play by hand: six of the site's own noises (a knock, a cluck, a pop), tuned to the tape, and a drum kit.                                                                                      |
-| Voice        | One take from the microphone, as long as the tape goes round once.                                                                                                                                      |
+
+A voice was a seventh module until 24 December 2026: one take from the microphone, as long as the tape goes round once. It came off the row that day, the day Music opened to members. A take is sound and not numbers, so it stays in the browser it was recorded in and is left out when the tape is saved, and a member could record a voice, save the tape, and find the voice missing from the shelf. The module is still in the code (`Voice.svelte`, `takes.ts`), and a tape that already has a voice keeps it and plays it in that browser. Offering it again is one line in `OFFERED`, for when a take can go up with its tape ("Not yet").
 
 Every key, string and note is a note of the tape's scale, so nothing played is out of tune with the rest. Four of the six scales have five notes, where no two notes clash. Changing the tape's key or scale moves every tuned module with it.
 
@@ -91,7 +92,7 @@ Play starts the tape and Stop stops it. A square on a grid is pressed to put a n
 
 Record writes down what is played by hand on any module while the tape goes round: a key with the length it was held for, a slide on the theremin as one sweep. Started from silence it counts a bar in first. What is played lands on the step, the half or the quarter that the deck's setting says. Undo takes back the last change, up to eighty of them.
 
-A voice's take asks the browser for the microphone, counts a bar in, plays the tape and records one pass over it. The take's ends are faded so that it does not click as it comes round. A microphone hears a little late, so the take is played a moment early, and the Earlier knob sets by how much.
+On a tape that has a voice, its take asks the browser for the microphone, counts a bar in, plays the tape and records one pass over it. The take's ends are faded so that it does not click as it comes round. A microphone hears a little late, so the take is played a moment early, and the Earlier knob sets by how much.
 
 ## The keyboard
 
@@ -255,7 +256,7 @@ All in `src/lib/create/`:
 
 - **News of a tape.** A new tape on the shelf does not count on Create's tile, in the summary of what happened while someone was away, or towards a notification, and nobody is told when something is made from their tape. It was left out while only admins could go into Music, when a count would have pointed most members at a page that was shut to them. Music is open now, and the count has not been added. The room's news is what is new on the Whiteboard, as it was.
 - **A tape kept to oneself.** Every saved tape is on the shelf, for the whole group. A tape that is not saved stays in the browser it was made in, and a link hands one to someone without saving it.
-- **A voice on the shelf.** A take is sound, not numbers, and stays in the browser it was recorded in. Sharing one would mean putting the sound up on the member's server as a blob, which the site has no permission for in this space and which was not looked into.
+- **A voice.** The board has not offered one since 24 December 2026, because a take could not be saved with its tape: it is sound, not numbers, and stays in the browser it was recorded in. Saving one would mean putting the sound up on the member's server as a blob, which the site has no permission for in this space and which was not looked into.
 - **Playing together.** Two members on one tape at the same moment needs something that passes changes between browsers as they happen. The site has no server, and records in a space are read on a visit, not pushed. The nearer thing is taking turns, which the shelf already allows in a plain way: one member saves a tape, another makes something from it and saves that, and each says what it came from. One tape that several members can change in place is not built: a member can write only to their own account, so it would have to be a tape whose parts are separate records by different people, put together when read. Playing in time with each other over a network is further off than that, and was not looked into.
 - **Putting a tape up on plyr.fm**, so that it shows in the Listening room for everyone. It would need a permission to write there, and was not looked into.
 - **Longer tapes, and more than one part.** A tape is one loop of at most four bars.
@@ -334,6 +335,14 @@ All of it on 24 December 2026 in headless Chromium on Linux, signed out, with a 
 - the bar staying in view while the rack scrolled.
 
 No errors were logged in any of these.
+
+**The board without a voice**, later the same day, with a member who is not an admin, in windows 1280 and 860 wide and at a phone's width by touch, in light and in dark:
+
+- the row at the foot offering six modules and no Voice, in rows of three, two and one, with nothing wider than the screen;
+- each of the six pressed and put on the board, which then said it was full at eight;
+- a tape kept in the browser with a voice on it: the voice still in the rack after the page was loaded again, and the row still not offering one.
+
+No errors were logged. The voice in that tape was written into the browser by hand and had no take, so playing or recording a take was not looked at again.
 
 Not tried:
 
