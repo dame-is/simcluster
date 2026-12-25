@@ -31,6 +31,7 @@ type Main = {
 		| 'forge'
 		| 'landmarks'
 		| 'photos'
+		| 'pairwise'
 		| l.UnknownString;
 
 	/**
@@ -66,7 +67,8 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'rainshare',
 				'forge',
 				'landmarks',
-				'photos'
+				'photos',
+				'pairwise'
 			];
 		}>({ maxLength: 64 }),
 		status: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),

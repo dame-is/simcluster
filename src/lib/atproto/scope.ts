@@ -20,6 +20,7 @@ import {
 	MUTE_METHODS,
 	NEEDED_SPACES,
 	OPTOUT,
+	PAIRWISE,
 	HOST_AUDIENCE,
 	SCOPES,
 	SCORES_METHOD,
@@ -126,6 +127,9 @@ export const grantsReadingWhole = (granted: string | null | undefined) =>
 
 export const grantsOptingOut = (granted: string | null | undefined) =>
 	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);
+
+export const grantsPairwise = (granted: string | null | undefined) =>
+	Object.values(PAIRWISE.methods).every((nsid) => grantsRpc(granted, nsid, PAIRWISE.audience));
 
 /** Whether a sign-in may file an issue on the Tangled repository whose DID is `repo`. */
 export const grantsFiling = (granted: string | null | undefined, repo = '*') =>

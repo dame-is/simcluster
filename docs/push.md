@@ -301,6 +301,7 @@ consumer/sql/004_push.sql            tables and functions
 consumer/sql/007_notice_kinds.sql    the finer kinds, rooms with something new, and digests
 consumer/sql/008_reports.sql         reports from members, for admins and moderators
 consumer/sql/010_news_counts.sql     how much is new in a room
+consumer/sql/014_pairwise_room.sql   the Pairwise room's chat, among what is counted
 consumer/sql/test_push.sql           checks for 004, on a local Postgres
 consumer/sql/test_notice_kinds.sql   checks for 007
 consumer/sql/test_reports.sql        checks for 008

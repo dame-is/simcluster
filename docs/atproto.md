@@ -190,6 +190,8 @@ Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the gro
 
 The Grain room needs `PHOTO_SCOPES`: `GROUP_SPACES`, which covers the group's Grain pool, and `blob:image/*` for uploading pictures ([The permission](#the-permission)). Signing in asks for both, so only someone who signed in before `GROUP_SPACES` is asked, the first time they open the room. It keeps what was granted already. Posting asks for the same `blob:` scope, so `ALL_SCOPE` holds each scope once.
 
+The Pairwise room asks for `PAIRWISE_SCOPES` the first time someone joins or says they are in it already: an `rpc:` permission for each of the five methods of Pairwise's room, at `did:web:pairwise.social#pairwise_room` only ([docs/pairwise.md](pairwise.md#the-permission)). It keeps what was granted already, `ALL_SCOPE` lists it, and it is never asked for at sign-in.
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:

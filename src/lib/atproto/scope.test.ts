@@ -19,6 +19,8 @@ import {
 	NEEDED_SPACES,
 	OPTOUT,
 	OPTOUT_SCOPES,
+	PAIRWISE,
+	PAIRWISE_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPE,
 	PUSH_SCOPES,
@@ -39,6 +41,7 @@ import {
 	grantsFiling,
 	grantsFollowing,
 	grantsOptingOut,
+	grantsPairwise,
 	grantsPhotos,
 	grantsPosting,
 	grantsPushing,
@@ -355,6 +358,29 @@ describe('the permission to file an issue on Tangled', () => {
 		expect(SCOPE).not.toContain(TANGLED_WRITE);
 		expect(POST_SCOPE).not.toContain(TANGLED_WRITE);
 		expect(SCOPE).not.toContain(TANGLED_ATTESTATION);
+	});
+});
+
+describe('the permission to use the Pairwise room', () => {
+	it('is yes for what the room asks for, however it is written down', () => {
+		expect(grantsPairwise([SCOPE, ...PAIRWISE_SCOPES].join(' '))).toBe(true);
+		const methods = Object.values(PAIRWISE.methods).map((nsid) => `lxm=${nsid}`);
+		const one = `rpc?${methods.join('&')}&aud=${encodeURIComponent(PAIRWISE.audience)}`;
+		expect(grantsPairwise(`atproto ${one}`)).toBe(true);
+	});
+
+	it('is no with a method missing, or for another service', () => {
+		expect(grantsPairwise(SCOPE)).toBe(false);
+		expect(grantsPairwise(['atproto', ...PAIRWISE_SCOPES.slice(1)].join(' '))).toBe(false);
+		const elsewhere = PAIRWISE_SCOPES.map((scope) => scope.replace('pairwise.social', 'x.example'));
+		expect(grantsPairwise(['atproto', ...elsewhere].join(' '))).toBe(false);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		for (const scope of PAIRWISE_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).not.toContain(scope);
+		}
 	});
 });
 

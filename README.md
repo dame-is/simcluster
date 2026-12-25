@@ -1,6 +1,6 @@
 # simcluster.net
 
-A hangout for the simcluster, a social scene on Bluesky. It is a set of fourteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
+A hangout for the simcluster, a social scene on Bluesky. It is a set of fifteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
 
 Nobody runs the simcluster, so this is not its official site and does not speak for it. One of the people in the simcluster started it.
 
@@ -20,6 +20,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Create         | Things to make with: the Whiteboard, and Music, with the group's shelf of tapes               | Members |
 | Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)                         | Members |
 | Grain          | Albums of photos shared by members, kept as galleries on [grain.social](https://grain.social) | Members |
+| Pairwise       | One introduction a week to another member, by [Pairwise](https://pairwise.social)             | Members |
 | Feed           | What the cluster posts on Bluesky, live                                                       | Anyone  |
 | Listening room | What the cluster plays on teal.fm and Rocksky, and music made here                            | Anyone  |
 | Map            | The cluster's social graph, to explore                                                        | Anyone  |
@@ -73,7 +74,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - [Status](docs/status.md): what each part does, and what has been tried
 - [Interface](docs/interface.md): navigation, keyboard shortcuts, the grid, palettes, the mark and loading
 - [atproto](docs/atproto.md): signing in, the group, records, moderation and settings
-- Rooms: [Create](docs/create.md), [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Tangled](docs/tangled.md)
+- Rooms: [Create](docs/create.md), [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Pairwise](docs/pairwise.md), [Tangled](docs/tangled.md)
 - [Crossings](docs/crossings.md): the game played across the Map
 - [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), [messages on Bluesky](docs/messages.md), and [share cards](docs/share-cards.md)
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)

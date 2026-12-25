@@ -371,7 +371,7 @@ describe('the things the window rests on', () => {
 	const rest = (from: Transform, window: Window) => resting(floor, things, from, ...window);
 
 	it('rests on what is in the middle of the window', () => {
-		for (const id of ['centre', 'feed', 'arcade', 'map', 'directory']) {
+		for (const id of ['centre', 'feed', 'arcade', 'map', 'pairwise']) {
 			const from = beside(id, upright);
 			expect(rest(from, upright).thing.id).toBe(id);
 			// It is there already.
@@ -395,9 +395,9 @@ describe('the things the window rests on', () => {
 	it('is not moved by a pull past the floor’s edge', () => {
 		const mark = beside('centre', upright);
 		expect(rest({ ...mark, y: mark.y + 200 }, upright)).toEqual({ thing: by('centre'), to: mark });
-		const edge = beside('directory', upright);
+		const edge = beside('pairwise', upright);
 		expect(rest({ ...edge, x: edge.x - 300 }, upright)).toEqual({
-			thing: by('directory'),
+			thing: by('pairwise'),
 			to: edge
 		});
 	});

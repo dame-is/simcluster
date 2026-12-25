@@ -445,6 +445,30 @@ export const OPTOUT = `${NS}.optout`;
 export const OPTOUT_SCOPES: string[] = [`repo:${OPTOUT}?action=create&action=delete`];
 
 /**
+ * Pairwise (https://pairwise.social), which introduces the group's members to
+ * each other (src/lib/pairwise, docs/pairwise.md). The room asks it as the
+ * person, with tokens their own server signs for its `#pairwise_room` service
+ * and one method each. They reach one circle there, the group's, and the
+ * person's own place in it.
+ */
+export const PAIRWISE = {
+	origin: 'https://pairwise.social',
+	audience: 'did:web:pairwise.social#pairwise_room',
+	methods: {
+		getRoom: 'social.pairwise.room.getRoom',
+		join: 'social.pairwise.room.join',
+		updateMe: 'social.pairwise.room.updateMe',
+		leave: 'social.pairwise.room.leave',
+		answerIntro: 'social.pairwise.room.answerIntro'
+	}
+} as const;
+
+/** Using the Pairwise room. Asked for by the room itself, the first time someone joins or looks in. */
+export const PAIRWISE_SCOPES: string[] = Object.values(PAIRWISE.methods).map(
+	(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(PAIRWISE.audience)}`
+);
+
+/**
  * Announcements: things the site's announcers want everyone who visits to
  * see, signed in or not (src/lib/notifications). Each is a public record
  * in its author's own repo, outside any space, so a signed-out visitor's
@@ -506,7 +530,8 @@ export const ALL_SCOPE = [
 		...OPTOUT_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-		...PHOTO_SCOPES
+		...PHOTO_SCOPES,
+		...PAIRWISE_SCOPES
 	])
 ].join(' ');
 

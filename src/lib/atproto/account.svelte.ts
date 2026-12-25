@@ -44,6 +44,7 @@ import {
 	MUTE_SCOPES,
 	PUSH_SCOPES,
 	OPTOUT_SCOPES,
+	PAIRWISE_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPES,
 	PUBLIC_APPVIEW,
@@ -60,6 +61,7 @@ import {
 	grantsFiling,
 	grantsFollowing,
 	grantsOptingOut,
+	grantsPairwise,
 	grantsPhotos,
 	grantsPosting,
 	grantsPushing,
@@ -116,6 +118,7 @@ const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_SCORES = 'simcluster:asking-scores';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
+const ASKING_PAIRWISE = 'simcluster:asking-pairwise';
 
 const ASKING_GROUP = 'simcluster:asking-group';
 
@@ -164,7 +167,8 @@ type More =
 	| 'mutes'
 	| 'labels'
 	| 'scores'
-	| 'photos';
+	| 'photos'
+	| 'pairwise';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -177,7 +181,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
 	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
 	scores: { key: ASKING_SCORES, scopes: SCORE_SCOPES },
-	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
+	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES },
+	pairwise: { key: ASKING_PAIRWISE, scopes: PAIRWISE_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -192,7 +197,8 @@ const NOT_ASKED: Asked = {
 	mutes: false,
 	labels: false,
 	scores: false,
-	photos: false
+	photos: false,
+	pairwise: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -310,6 +316,7 @@ class Account {
 	readingLabelPrefs = $state<Posting>('unknown');
 	readingScores = $state<Posting>('unknown');
 	photos = $state<Posting>('unknown');
+	pairwise = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -611,6 +618,7 @@ class Account {
 		this.readingLabelPrefs = 'unknown';
 		this.readingScores = 'unknown';
 		this.photos = 'unknown';
+		this.pairwise = 'unknown';
 	}
 
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
@@ -646,6 +654,7 @@ class Account {
 				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
 				this.readingScores = allowed(grantsReadingScores(info.scope), asked.scores);
 				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
+				this.pairwise = allowed(grantsPairwise(info.scope), asked.pairwise);
 			},
 			() => {}
 		);
@@ -898,7 +907,8 @@ class Account {
 			mutes: this.readingMutes,
 			labels: this.readingLabelPrefs,
 			scores: this.readingScores,
-			photos: this.photos
+			photos: this.photos,
+			pairwise: this.pairwise
 		}[more];
 		return state === 'yes';
 	}
@@ -929,6 +939,10 @@ class Account {
 
 	allowPhotos() {
 		return this.#allow('photos');
+	}
+
+	allowPairwise() {
+		return this.#allow('pairwise');
 	}
 
 	/**
@@ -977,6 +991,10 @@ class Account {
 
 	cannotFile() {
 		this.filing = 'no';
+	}
+
+	cannotPairwise() {
+		this.pairwise = 'no';
 	}
 
 	cannotReadMutes() {

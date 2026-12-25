@@ -38,7 +38,8 @@ export type RoomId =
 	| 'rainshare'
 	| 'forge'
 	| 'landmarks'
-	| 'photos';
+	| 'photos'
+	| 'pairwise';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -62,8 +63,9 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space.
 	 * Rainshare, redth.at and Grain say false because each keeps what is
 	 * written in a space of its own and reports on it itself
-	 * (src/lib/rainshare/, src/lib/redthat/, src/lib/photos/). They are still
-	 * for members only, because they are not in OPEN_ROOMS.
+	 * (src/lib/rainshare/, src/lib/redthat/, src/lib/photos/), and Pairwise
+	 * because what is written there is kept by Pairwise (src/lib/pairwise/).
+	 * They are still for members only, because they are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
 	cells: Cells;
@@ -172,7 +174,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		cells: { x: 29, y: 6, w: 6, h: 9 }
+		cells: { x: 29, y: 6, w: 6, h: 4 }
 	},
 	{
 		// The Whiteboard's room, grown: see the note on ids at the head of this file.
@@ -237,6 +239,18 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-photos)',
 		keeps: false,
 		cells: { x: 1, y: 12, w: 6, h: 4 }
+	},
+	{
+		id: 'pairwise',
+		name: 'Pairwise',
+		path: '/pairwise',
+		blurb:
+			'One introduction a week, to someone here you’d get on with. You both say yes before either sees who it is.',
+		doing: 'meeting someone',
+		color: 'var(--room-pairwise)',
+		on: 'var(--on-room-pairwise)',
+		keeps: false,
+		cells: { x: 29, y: 11, w: 6, h: 4 }
 	}
 ];
 

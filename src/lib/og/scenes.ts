@@ -432,6 +432,63 @@ function photos(t: Tone): string {
 }
 
 /**
+ * Two people and what ties them together, over a card with the note and the
+ * two answers: you in the room's ink, and whoever it is still in outline, as
+ * the room draws them (src/lib/pairwise/Pair.svelte).
+ */
+function pairwise(t: Tone): string {
+	const ties = ['M176 76 384 62', 'M196 130 366 134', 'M168 182 392 194']
+		.map((d) => path(d, { fill: 'none', stroke: t.set['data-3'], line: 8, cap: 'round' }))
+		.join('');
+	const you = path(
+		'M58 58C74 22 122 34 150 30c40-6 66 20 58 54-6 24 12 40 6 72-8 40-46 32-66 52-26 24-74 22-92-8-14-24 2-42-8-68-8-22-2-50 10-74Z',
+		{ fill: t.ink }
+	);
+	const them = path(
+		'M364 40c26-22 58-4 86-10 38-8 70 14 66 50-2 24-20 34-12 62 10 38-14 74-52 72-26-2-42 14-72 4-36-12-38-44-28-68 8-20-14-34-12-60 2-22 8-38 24-50Z',
+		{ fill: mix(t.set['data-2'], 12, t.paper), stroke: t.set['data-2'], line: 4, dash: '10 10' }
+	);
+	const dots = (at: [number, number][], fill: string) =>
+		at.map(([x, y]) => disc(x, y, 11, { fill })).join('');
+	const drawn =
+		ties +
+		you +
+		them +
+		dots(
+			[
+				[96, 80],
+				[176, 76],
+				[196, 130],
+				[104, 176],
+				[168, 182]
+			],
+			t.on
+		) +
+		dots(
+			[
+				[384, 62],
+				[462, 84],
+				[366, 134],
+				[468, 160],
+				[392, 194]
+			],
+			mix(t.set['data-2'], 45, t.paper)
+		);
+	return (
+		panel(t, 0, 0, SCENE_W, SCENE_H) +
+		place(8, 12, 0.83, drawn) +
+		rule(1, 222, SCENE_W - 1, 222, t.edge, 1.5) +
+		bar(24, 250, 300, 18, t.strong) +
+		bar(24, 290, 410, 12, t.soft) +
+		bar(24, 312, 340, 12, t.soft) +
+		box(24, 352, 150, 42, { fill: t.ink, r: 3 }) +
+		bar(46, 368, 106, 10, t.on) +
+		box(186, 352, 84, 42, { fill: t.paper, stroke: t.edge, line: 1.5, r: 3 }) +
+		bar(208, 368, 40, 10, t.strong)
+	);
+}
+
+/**
  * Music's board: a tape deck with its two reels, a row of knobs, a drum
  * machine's steps with the ones that sound in the room's ink, and keys along
  * the foot.
@@ -978,6 +1035,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	forge,
 	landmarks,
 	photos,
+	pairwise,
 	board,
 	music,
 	'top-chicken': topChicken,
