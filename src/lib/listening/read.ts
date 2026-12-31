@@ -130,17 +130,23 @@ export async function getRecord(
 	}
 }
 
-/** One page of an account's records in a collection, newest first. */
+/**
+ * One page of an account's records in a collection, newest first. A host that
+ * says it has no such account or list gives an empty one, unless `strict`,
+ * when that throws, as an answer with no list in it does.
+ */
 export async function listPage(
 	host: string,
 	did: string,
 	collection: string,
-	cursor: string | undefined
+	cursor: string | undefined,
+	strict = false
 ): Promise<{ records: RawRecord[]; cursor: string | undefined }> {
 	const params = new URLSearchParams({ repo: did, collection, limit: '100' });
 	if (cursor) params.set('cursor', cursor);
 	try {
 		const body = await getJson(`${host}/xrpc/com.atproto.repo.listRecords?${params}`);
+		if (strict && !Array.isArray(body.records)) throw new Error('No list.');
 		const records = Array.isArray(body.records)
 			? body.records
 					.filter((r: Json) => typeof r?.uri === 'string')
@@ -152,12 +158,12 @@ export async function listPage(
 				typeof body.cursor === 'string' && body.cursor && records.length ? body.cursor : undefined
 		};
 	} catch (error) {
-		if (error instanceof Missing) return { records: [], cursor: undefined };
+		if (error instanceof Missing && !strict) return { records: [], cursor: undefined };
 		throw error;
 	}
 }
 
-/** The most pages of 100 `everyPage` reads, and the longest it takes over them. */
+/** The most pages of 100 `everyPage` reads, and how long it goes on asking for another. */
 const MOST_PAGES = 30;
 const LONGEST_MS = 60_000;
 
@@ -165,22 +171,23 @@ const LONGEST_MS = 60_000;
  * An account's records in a collection, a page at a time, for a list that has
  * to be read to its end: one whose keys don't go by time says nothing about
  * what is still to come. A list that can't be read to the end throws, after
- * `take` has had what there was: one that goes on too long, or a host that
- * gives the same place twice.
+ * `take` has had what there was: one that goes on too long, a host that gives
+ * the same place twice or more than it was asked for, or one that says there
+ * is no list, since only an account the relay says has one is asked.
  */
 export async function everyPage(
 	did: string,
 	collection: string,
 	take: (records: RawRecord[]) => void
 ): Promise<void> {
-	const until = Date.now() + LONGEST_MS;
 	const host = await hostOf(did);
+	const until = Date.now() + LONGEST_MS;
 	const been = new Set<string>();
 	let cursor: string | undefined;
 	do {
-		const page = await listPage(host, did, collection, cursor);
-		// A host can send more than it was asked for.
+		const page = await listPage(host, did, collection, cursor, true);
 		take(page.records.slice(0, 100));
+		if (page.records.length > 100) break;
 		cursor = page.cursor;
 		if (!cursor) return;
 		if (been.has(cursor)) break;

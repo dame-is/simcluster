@@ -76,14 +76,14 @@ const ratingOf = (value: unknown): number | null =>
 /** The latest date it is anywhere: the first time zone to reach a day is 14 hours ahead of UTC. */
 const latestDay = (now: number) => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
 
-/** A day someone says they watched a film, or null for one that isn't a date or hasn't come yet. */
+/** A day someone says they watched a film, or null for one that isn't a date, hasn't come yet, or was before there were films. */
 export function dayOf(value: unknown, now: number): string | null {
 	if (typeof value !== 'string' || !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(value)) return null;
 	const whole = (value + '-01-01').slice(0, 10);
 	const date = new Date(`${whole}T00:00:00Z`);
 	// A day past the end of its month would come back as one in the next.
 	if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== whole) return null;
-	return value > latestDay(now) ? null : value;
+	return value > latestDay(now) || value < '1888' ? null : value;
 }
 
 /** What both kinds of record hold, or null for one that can't be used. */
@@ -225,14 +225,16 @@ function arrange(rows: FilmRow[]): FilmRow[] {
 /** Half stars as people write them: 7 is ★★★½. */
 export const stars = (rating: number) => '★'.repeat(rating >> 1) + (rating % 2 ? '½' : '');
 
+const inUtc = (options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC', ...options });
+const MONTH = inUtc({ year: 'numeric' });
+const DAY = inUtc({ day: 'numeric' });
+const WHOLE_DAY = inUtc({ day: 'numeric', year: 'numeric' });
+
 /** A day as the shelf shows it, as exact as it was given. The year is left out of a day in this one. */
 export function dayName(day: string, now: number): string {
 	const [year, month, date] = day.split('-');
 	if (!month) return year;
-	const format: Intl.DateTimeFormatOptions = { month: 'short', timeZone: 'UTC' };
-	if (date) format.day = 'numeric';
-	if (!date || Number(year) !== new Date(now).getFullYear()) format.year = 'numeric';
-	return new Intl.DateTimeFormat('en-US', format).format(
-		new Date(`${year}-${month}-${date ?? '01'}T00:00:00Z`)
-	);
+	const format = !date ? MONTH : Number(year) === new Date(now).getFullYear() ? DAY : WHOLE_DAY;
+	return format.format(new Date(`${year}-${month}-${date ?? '01'}T00:00:00Z`));
 }

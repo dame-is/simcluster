@@ -1,11 +1,5 @@
 import { account } from '#lib/atproto/account.svelte.ts';
-import {
-	asksForPrivacy,
-	profiles,
-	retryProfile,
-	unread,
-	wantProfiles
-} from '#lib/directory/profiles.svelte.ts';
+import { asksForPrivacy, profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { loadMembers, type Members } from '#lib/landmarks/directory.ts';
 import {
 	CINE_FILM,
@@ -79,10 +73,14 @@ class Films {
 			(this.reading === 'done' && account.status !== 'in' && this.#diarists.some(unread))
 	);
 
-	/** Some of it couldn't be read: all of it, a diary, or, signed out, whether someone may be shown. */
+	/**
+	 * Some of it couldn't be read: all of it, a diary, or, signed out, whether
+	 * someone may be shown. The diary of an account that is gone is no loss,
+	 * since it wouldn't be shown.
+	 */
 	readonly trouble = $derived(
 		this.reading === 'failed' ||
-			this.#missed.size > 0 ||
+			[...this.#missed].some((did) => profiles.get(did) !== null) ||
 			(account.status !== 'in' && this.#diarists.some((did) => !unread(did) && !profiles.has(did)))
 	);
 
@@ -90,6 +88,7 @@ class Films {
 	async open() {
 		if (this.reading === 'reading' || (this.reading === 'done' && !this.trouble)) return;
 		this.reading = 'reading';
+		this.settled = false;
 		this.#missed = new Set();
 		const patience = setTimeout(() => (this.settled = true), PATIENCE_MS);
 		try {
@@ -100,8 +99,8 @@ class Films {
 			const [withFilms, withLogs] = await Promise.all([ours(CINE_FILM), ours(CINE_LOG)]);
 			this.#diarists = [...new Set([...withFilms, ...withLogs])];
 			this.#unsure = new Set(withFilms);
+			// Asks again for one that failed, too.
 			wantProfiles(this.#diarists);
-			for (const did of this.#diarists) if (!profiles.has(did) && !unread(did)) retryProfile(did);
 			// One time for all of it, so two records written "later than now" stay level.
 			const now = Date.now();
 			await pool(

@@ -43,13 +43,17 @@
 	}
 </script>
 
+{#snippet again()}
+	<button class="btn" data-size="small" type="button" onclick={() => films.open()}>
+		Try again
+	</button>
+{/snippet}
+
 <section class="films card panel" aria-labelledby="films-title" {@attach near}>
 	<h3 id="films-title">Films people here have watched</h3>
 	{#if films.trouble && !films.waiting && !rows.length}
 		<p class="small muted">The films couldn’t be read just now.</p>
-		<button class="btn" data-size="small" type="button" onclick={() => films.open()}>
-			Try again
-		</button>
+		{@render again()}
 	{:else if films.waiting && !rows.length}
 		<div class="bones" aria-hidden="true">
 			{#each [55, 40, 65] as w (w)}
@@ -68,6 +72,7 @@
 			diaries of {count(films.people, 'person', 'people')}.
 			{#if films.trouble && !films.waiting}Some couldn’t be read.{/if}
 		</p>
+		{#if films.trouble && !films.waiting}{@render again()}{/if}
 		<ol>
 			{#each rows as row (row.film)}
 				{const title = $derived(titles.of(row.film))}

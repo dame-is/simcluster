@@ -15,7 +15,8 @@
  * Writes static/films/titles.json: titles by the film's number at TMDB, in
  * order of the number, and nothing about who watched what. A film Wikidata
  * has no title for is kept as null, so that no visitor's browser asks about
- * it. Running it again keeps the titles there are and asks about the rest;
+ * it. Running it again keeps the titles there are and asks about every other
+ * film, those included;
  * `--all` asks about every film again. Wikidata's data is CC0.
  */
 
@@ -74,8 +75,8 @@ for (const kind of [CINE_FILM, CINE_LOG]) {
 }
 
 const films = shelve(statuses.values(), viewings.values()).map((row) => row.film);
-const titles = opts.all ? new Map<number, string | null>() : readFile(readJson(OUT, null));
-const wanted = films.filter((film) => !titles.get(film));
+const titles = readFile(readJson(OUT, null));
+const wanted = opts.all ? films : films.filter((film) => !titles.get(film));
 console.log(`${films.length} films, ${wanted.length} to ask about`);
 
 async function ask(url: string): Promise<unknown> {

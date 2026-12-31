@@ -124,6 +124,12 @@ describe('the day a film was watched', () => {
 		expect(dayOf('2027-01-01', NOW)).toBeNull();
 		expect(dayOf('2027', NOW)).toBeNull();
 	});
+
+	it('leaves out a day before there was a film to watch', () => {
+		expect(dayOf('0001-01-01', NOW)).toBeNull();
+		expect(dayOf('1887', NOW)).toBeNull();
+		expect(dayOf('1888', NOW)).toBe('1888');
+	});
 });
 
 describe('the shelf', () => {

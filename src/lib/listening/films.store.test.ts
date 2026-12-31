@@ -22,7 +22,19 @@ const record = (did: string, tmdbId: number) => ({
 		$type: FILM,
 		subject: { $type: 'com.cinebluster.defs#tmdbMovie', tmdbId },
 		watched: true,
+		rating: 3,
 		createdAt: '2026-12-10T10:00:00.000Z'
+	}
+});
+
+const log = (did: string, tmdbId: number, over: Record<string, unknown>) => ({
+	uri: `at://${did}/${LOG}/3n53lzbzp672q`,
+	value: {
+		$type: LOG,
+		subject: { $type: 'com.cinebluster.defs#tmdbMovie', tmdbId },
+		watchedDate: '2019-05-01',
+		createdAt: '2026-12-10T10:00:00.000Z',
+		...over
 	}
 });
 
@@ -31,11 +43,13 @@ const profile = (did: string, ...labels: string[]) =>
 
 /** What each account's host answers for its films, page by page. */
 let pages: Record<string, (cursor: string | null) => unknown>;
+let logs: Record<string, unknown[]>;
 let read: string[];
 let relay = true;
 
 beforeEach(() => {
 	read = [];
+	logs = {};
 	relay = true;
 	pages = {
 		[ADA]: () => ({ records: [record(ADA, 1)] }),
@@ -56,8 +70,9 @@ beforeEach(() => {
 		if (url.pathname.endsWith('listRecords')) {
 			const repo = ask.get('repo')!;
 			read.push(repo);
-			if (ask.get('collection') === LOG) return Response.json({ records: [] });
-			return Response.json(pages[repo](ask.get('cursor')));
+			if (ask.get('collection') === LOG) return Response.json({ records: logs[repo] ?? [] });
+			const body = pages[repo](ask.get('cursor'));
+			return body instanceof Response ? body : Response.json(body);
 		}
 		throw new TypeError(`Nothing answers ${address}`);
 	});
@@ -160,7 +175,42 @@ describe('trouble', () => {
 		await vi.waitFor(() => expect(films.waiting).toBe(false));
 		expect(films.trouble).toBe(true);
 		expect(shown(films)).toEqual([2]);
-		vi.spyOn(account, 'status', 'get').mockReturnValue('in');
+	});
+
+	it('isn’t there for the diary of an account that is gone', async () => {
+		profiles.set(BEA, null);
+		pages[BEA] = () => {
+			throw new TypeError('fetch failed');
+		};
+		const films = makeFilms();
+		await films.open();
+		expect(films.trouble).toBe(false);
+	});
+
+	it('is there when a host says there is no list, or answers without one', async () => {
+		for (const answer of [() => new Response('', { status: 404 }), () => Response.json({})]) {
+			pages[BEA] = answer;
+			const films = makeFilms();
+			await films.open();
+			expect(films.trouble).toBe(true);
+			expect(shown(films)).toEqual([1]);
+		}
+	});
+
+	it('leaves out what they think of a film when that couldn’t be read, and has it once it can', async () => {
+		const good = pages[BEA];
+		logs = { [BEA]: [log(BEA, 2, { rating: 10, liked: true })] };
+		pages[BEA] = () => new Response('', { status: 404 });
+		const films = makeFilms();
+		await films.open();
+		const hers = () => films.rows.find((row) => row.film === 2)!.watchers[0];
+		expect(hers()).toMatchObject({ rating: null, liked: false });
+		pages[BEA] = good;
+		const again = films.open();
+		expect(films.settled).toBe(false);
+		await again;
+		expect(films.trouble).toBe(false);
+		expect(hers()).toMatchObject({ rating: 3, liked: false });
 	});
 });
 
@@ -176,6 +226,18 @@ describe('who sees whose films', () => {
 		profiles.set(ADA, profile(ADA, '!no-unauthenticated'));
 		expect(await seen('out')).toEqual([2]);
 		expect((await seen('in')).sort()).toEqual([1, 2]);
+	});
+
+	it('changes with who is looking, and with what is learned of them, during the visit', async () => {
+		profiles.set(ADA, profile(ADA, '!no-unauthenticated'));
+		profiles.set(BEA, profile(BEA));
+		const films = makeFilms();
+		await films.open();
+		expect(shown(films)).toEqual([2]);
+		profiles.set(ADA, profile(ADA));
+		expect(shown(films).sort()).toEqual([1, 2]);
+		profiles.set(BEA, null);
+		expect(shown(films)).toEqual([1]);
 	});
 
 	it('signed out, not until it is known whether they ask', async () => {

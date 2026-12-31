@@ -81,7 +81,9 @@ describe('Films', () => {
 	it('says when there are none, when it couldn’t read them, and when some are missing', () => {
 		expect(show([])).toContain('There are no films to show here yet.');
 		vi.spyOn(films, 'trouble', 'get').mockReturnValue(true);
-		expect(show([{ film: 1, watchers: [watcher()] }])).toContain('Some couldn’t be read.');
+		const some = show([{ film: 1, watchers: [watcher()] }]);
+		expect(some).toContain('Some couldn’t be read.');
+		expect(some).toContain('Try again');
 		const body = show([]);
 		expect(body).toContain('Try again');
 		expect(body).not.toContain('There are no films');
