@@ -150,9 +150,15 @@ const later = (
  * has a day or calls itself a rewatch. A log with neither may be a review and
  * no more, and a film only on a watchlist isn't on the shelf. Their stars and
  * whether they like it are what the film's record says now, and a log's only
- * where there is no such record.
+ * where there is no such record. `unsure` names those whose film records
+ * haven't been read to the end: without one, what they think now isn't known,
+ * and the row says nothing of it.
  */
-export function shelve(statuses: Iterable<Status>, viewings: Iterable<Viewing>): FilmRow[] {
+export function shelve(
+	statuses: Iterable<Status>,
+	viewings: Iterable<Viewing>,
+	unsure: ReadonlySet<string> = new Set()
+): FilmRow[] {
 	type Known = { did: string; film: number; status?: Status; logs: Viewing[] };
 	const known = new Map<string, Known>();
 	const of = (did: string, film: number) => {
@@ -177,16 +183,16 @@ export function shelve(statuses: Iterable<Status>, viewings: Iterable<Viewing>):
 			.sort((a, b) => later(a, b) || byText(b.uri, a.uri));
 		if (!seen.length && !status?.watched) continue;
 		const last = seen[0];
-		const opinion = status ?? last;
+		const opinion = status ?? (unsure.has(did) ? null : last);
 		const row = rows.get(film) ?? { film, watchers: [] };
 		row.watchers.push({
 			did,
 			day: last?.day ?? null,
-			at: last?.at ?? opinion.at,
+			at: (last ?? status)?.at ?? 0,
 			rewatch: last?.rewatch ?? false,
 			reviewed: logs.some((log) => log.reviewed),
-			rating: opinion.rating,
-			liked: opinion.liked
+			rating: opinion?.rating ?? null,
+			liked: opinion?.liked ?? false
 		});
 		rows.set(film, row);
 	}

@@ -1,5 +1,11 @@
 import { account } from '#lib/atproto/account.svelte.ts';
-import { asksForPrivacy, profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import {
+	asksForPrivacy,
+	profiles,
+	retryProfile,
+	unread,
+	wantProfiles
+} from '#lib/directory/profiles.svelte.ts';
 import { loadMembers, type Members } from '#lib/landmarks/directory.ts';
 import {
 	CINE_FILM,
@@ -10,7 +16,7 @@ import {
 	type Status,
 	type Viewing
 } from './films.ts';
-import { hostOf, listPage, pool, reposWith } from './read.ts';
+import { everyPage, pool, reposWith } from './read.ts';
 
 /**
  * The shelf of films in the listening room: who in the cluster keeps a diary
@@ -18,22 +24,28 @@ import { hostOf, listPage, pool, reposWith } from './read.ts';
  * how it is read.
  *
  * It is kept apart from the room's music (listening.svelte.ts), so trouble
- * with one leaves the other alone. It is read once a visit, when the shelf
- * comes near the screen, and what has arrived shows while the rest is read.
+ * with the films leaves the music alone. It is read once a visit, when the
+ * shelf comes near the screen, and each person's films show once they are in.
  */
 
 export type FilmsReading = 'idle' | 'reading' | 'done' | 'failed';
 
 /** How many hosts are read from at once. */
 const LANES = 6;
-/** The most pages of 100 read from one account, for each kind of record. */
-const MOST_PAGES = 10;
+/** How long the titles wait for the last of the diaries. */
+const PATIENCE_MS = 8_000;
 
 class Films {
 	members = $state.raw<Members | null>(null);
 	reading = $state<FilmsReading>('idle');
-	/** How many people's films could not all be read. */
-	missed = $state(0);
+	/** The rows have settled, or have been waited for long enough, and their titles can be looked up. */
+	settled = $state(false);
+	/** Whose diaries there are to read. */
+	#diarists = $state.raw<readonly string[]>([]);
+	/** Whose could not be read to the end. */
+	#missed = $state.raw<ReadonlySet<string>>(new Set());
+	/** Whose records of how they stand with a film are not all in. */
+	#unsure = $state.raw<ReadonlySet<string>>(new Set());
 	#statuses = $state.raw<ReadonlyMap<string, Status>>(new Map());
 	#viewings = $state.raw<ReadonlyMap<string, Viewing>>(new Map());
 
@@ -51,7 +63,8 @@ class Films {
 	readonly rows = $derived(
 		shelve(
 			[...this.#statuses.values()].filter((one) => this.visible(one.did)),
-			[...this.#viewings.values()].filter((one) => this.visible(one.did))
+			[...this.#viewings.values()].filter((one) => this.visible(one.did)),
+			this.#unsure
 		)
 	);
 
@@ -59,68 +72,90 @@ class Films {
 		new Set(this.rows.flatMap((row) => row.watchers.map((one) => one.did))).size
 	);
 
-	/** The shelf is near the screen: read it, unless it has been. After a failure this tries again. */
+	/** Something is still to come: a diary, or word of whether someone may be shown. */
+	readonly waiting = $derived(
+		this.reading === 'idle' ||
+			this.reading === 'reading' ||
+			(this.reading === 'done' && account.status !== 'in' && this.#diarists.some(unread))
+	);
+
+	/** Some of it couldn't be read: all of it, a diary, or, signed out, whether someone may be shown. */
+	readonly trouble = $derived(
+		this.reading === 'failed' ||
+			this.#missed.size > 0 ||
+			(account.status !== 'in' && this.#diarists.some((did) => !unread(did) && !profiles.has(did)))
+	);
+
+	/** Read the films, once a visit, or again after trouble. */
 	async open() {
-		if (this.reading === 'reading' || this.reading === 'done') return;
+		if (this.reading === 'reading' || (this.reading === 'done' && !this.trouble)) return;
 		this.reading = 'reading';
-		this.missed = 0;
+		this.#missed = new Set();
+		const patience = setTimeout(() => (this.settled = true), PATIENCE_MS);
 		try {
 			const members = await loadMembers();
 			this.members = members;
-			const kinds = [CINE_FILM, CINE_LOG];
-			const lists = await Promise.all(kinds.map((kind) => reposWith(kind)));
-			const jobs = lists.flatMap((list, i) =>
-				[...list].filter((did) => members.has(did)).map((did) => ({ did, kind: kinds[i] }))
+			const ours = async (kind: string) =>
+				[...(await reposWith(kind))].filter((did) => members.has(did));
+			const [withFilms, withLogs] = await Promise.all([ours(CINE_FILM), ours(CINE_LOG)]);
+			this.#diarists = [...new Set([...withFilms, ...withLogs])];
+			this.#unsure = new Set(withFilms);
+			wantProfiles(this.#diarists);
+			for (const did of this.#diarists) if (!profiles.has(did) && !unread(did)) retryProfile(did);
+			// One time for all of it, so two records written "later than now" stay level.
+			const now = Date.now();
+			await pool(
+				[
+					...withFilms.map((did) => () => this.#readStatuses(did, now)),
+					...withLogs.map((did) => () => this.#readViewings(did, now))
+				],
+				LANES,
+				(read) => read()
 			);
-			wantProfiles([...new Set(jobs.map((job) => job.did))]);
-			const missed = new Set<string>();
-			await pool(jobs, LANES, async ({ did, kind }) => {
-				try {
-					await this.#read(did, kind);
-				} catch {
-					missed.add(did);
-					this.missed = missed.size;
-				}
-			});
 			this.reading = 'done';
 		} catch {
 			this.reading = 'failed';
+		} finally {
+			clearTimeout(patience);
+			this.settled = true;
 		}
 	}
 
-	async #read(did: string, kind: string) {
-		const host = await hostOf(did);
-		const cursors = new Set<string>();
-		let cursor: string | undefined;
-		for (let i = 0; i < MOST_PAGES; i++) {
-			const page = await listPage(host, did, kind, cursor);
-			const now = Date.now();
-			if (kind === CINE_FILM)
-				this.#statuses = added(
-					this.#statuses,
-					page.records.map((record) => readStatus(record.uri, did, record.value, now))
-				);
-			else
-				this.#viewings = added(
-					this.#viewings,
-					page.records.map((record) => readViewing(record.uri, did, record.value, now))
-				);
-			cursor = page.cursor;
-			// A host that gives the same place twice would be read in a circle.
-			if (!cursor || cursors.has(cursor)) return;
-			cursors.add(cursor);
+	async #readStatuses(did: string, now: number) {
+		const { found, whole } = await this.#read(did, CINE_FILM, (uri, value) =>
+			readStatus(uri, did, value, now)
+		);
+		this.#statuses = new Map([...this.#statuses, ...found]);
+		if (whole) this.#unsure = new Set([...this.#unsure].filter((one) => one !== did));
+	}
+
+	async #readViewings(did: string, now: number) {
+		const { found } = await this.#read(did, CINE_LOG, (uri, value) =>
+			readViewing(uri, did, value, now)
+		);
+		this.#viewings = new Map([...this.#viewings, ...found]);
+	}
+
+	/** One person's records of one kind, each once by its address, and whether that is all of them. */
+	async #read<T>(
+		did: string,
+		kind: string,
+		read: (uri: string, value: unknown) => T | null
+	): Promise<{ found: Map<string, T>; whole: boolean }> {
+		const found = new Map<string, T>();
+		try {
+			await everyPage(did, kind, (records) => {
+				for (const { uri, value } of records) {
+					const one = read(uri, value);
+					if (one) found.set(uri, one);
+				}
+			});
+			return { found, whole: true };
+		} catch {
+			this.#missed = new Set([...this.#missed, did]);
+			return { found, whole: false };
 		}
 	}
-}
-
-/** The records read so far with a page more, each once by its address. */
-function added<T extends { uri: string }>(
-	was: ReadonlyMap<string, T>,
-	more: readonly (T | null)[]
-): ReadonlyMap<string, T> {
-	const out = new Map(was);
-	for (const one of more) if (one) out.set(one.uri, one);
-	return out;
 }
 
 export const makeFilms = () => new Films();

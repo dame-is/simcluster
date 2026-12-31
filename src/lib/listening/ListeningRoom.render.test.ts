@@ -43,4 +43,9 @@ describe('ListeningRoom', () => {
 		listening.reading = 'done';
 		expect(room()).toContain('Films people here have watched');
 	});
+
+	it('leaves the films until the music has taken its place', () => {
+		listening.reading = 'lists';
+		expect(room()).not.toContain('Films people here have watched');
+	});
 });

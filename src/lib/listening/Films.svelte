@@ -21,11 +21,10 @@
 	let wanted = $state(FIRST_ROWS);
 
 	const rows = $derived(films.rows.slice(0, wanted));
-	const waiting = $derived(films.reading === 'idle' || films.reading === 'reading');
 
-	// Rows move while the diaries are read, so Wikidata is asked only about the shelf as it ends up.
+	// Rows move while the diaries are read, so Wikidata is asked only once they have settled.
 	$effect(() => {
-		if (films.reading === 'done') void titles.want(rows.map((row) => row.film));
+		if (films.settled) void titles.want(rows.map((row) => row.film));
 	});
 
 	/** Read the films once the shelf is within a screen or so of being seen. */
@@ -46,12 +45,12 @@
 
 <section class="films card panel" aria-labelledby="films-title" {@attach near}>
 	<h3 id="films-title">Films people here have watched</h3>
-	{#if films.reading === 'failed'}
+	{#if films.trouble && !films.waiting && !rows.length}
 		<p class="small muted">The films couldn’t be read just now.</p>
 		<button class="btn" data-size="small" type="button" onclick={() => films.open()}>
 			Try again
 		</button>
-	{:else if waiting && !rows.length}
+	{:else if films.waiting && !rows.length}
 		<div class="bones" aria-hidden="true">
 			{#each [55, 40, 65] as w (w)}
 				<span>
@@ -67,7 +66,7 @@
 			{count(films.rows.length, 'film')} from the
 			<a href="https://cinebluster.com" target="_blank" rel="noopener noreferrer">Cinebluster</a>
 			diaries of {count(films.people, 'person', 'people')}.
-			{#if films.missed}Some of {count(films.missed, 'person’s', 'people’s')} films couldn’t be read.{/if}
+			{#if films.trouble && !films.waiting}Some couldn’t be read.{/if}
 		</p>
 		<ol>
 			{#each rows as row (row.film)}

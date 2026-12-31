@@ -91,7 +91,7 @@ describe('the films in the cluster', () => {
 		await films.open();
 		expect(films.reading).toBe('done');
 		expect(shown(films)).toEqual([1]);
-		expect(films.missed).toBe(1);
+		expect(films.trouble).toBe(true);
 	});
 
 	it('keep what had been read when a later page fails', async () => {
@@ -102,7 +102,7 @@ describe('the films in the cluster', () => {
 		const films = makeFilms();
 		await films.open();
 		expect(shown(films)).toContain(1);
-		expect(films.missed).toBe(1);
+		expect(films.trouble).toBe(true);
 	});
 
 	it('stop at a host that goes round in a circle, or never ends', async () => {
@@ -114,7 +114,8 @@ describe('the films in the cluster', () => {
 		expect(films.reading).toBe('done');
 		// Each has one more read, for their logs.
 		expect(read.filter((did) => did === ADA)).toHaveLength(3);
-		expect(read.filter((did) => did === BEA)).toHaveLength(11);
+		expect(read.filter((did) => did === BEA)).toHaveLength(31);
+		expect(films.trouble).toBe(true);
 	});
 
 	it('can be tried again when the relay didn’t answer', async () => {
@@ -126,6 +127,40 @@ describe('the films in the cluster', () => {
 		await films.open();
 		expect(films.reading).toBe('done');
 		expect(films.rows).toHaveLength(2);
+	});
+});
+
+describe('trouble', () => {
+	it('isn’t there when everything was read', async () => {
+		const films = makeFilms();
+		await films.open();
+		expect([films.trouble, films.waiting, films.settled]).toEqual([false, false, true]);
+	});
+
+	it('is there when nobody’s films could be read, and can be tried again', async () => {
+		const was = { ...pages };
+		pages[ADA] = pages[BEA] = () => {
+			throw new TypeError('fetch failed');
+		};
+		const films = makeFilms();
+		await films.open();
+		expect(films.rows).toEqual([]);
+		expect(films.trouble).toBe(true);
+		pages = was;
+		await films.open();
+		expect(films.rows).toHaveLength(2);
+		expect(films.trouble).toBe(false);
+	});
+
+	it('signed out, is there when it can’t be known whether someone may be shown', async () => {
+		profiles.delete(ADA);
+		const films = makeFilms();
+		await films.open();
+		// Nothing answers for profiles here, so the read of hers fails.
+		await vi.waitFor(() => expect(films.waiting).toBe(false));
+		expect(films.trouble).toBe(true);
+		expect(shown(films)).toEqual([2]);
+		vi.spyOn(account, 'status', 'get').mockReturnValue('in');
 	});
 });
 

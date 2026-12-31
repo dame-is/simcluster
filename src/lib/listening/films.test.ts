@@ -157,6 +157,14 @@ describe('the shelf', () => {
 		expect(row.watchers[0]).toMatchObject({ liked: true, rating: null });
 	});
 
+	it('says nothing of what they think when their film records couldn’t all be read', () => {
+		const log = viewing({ liked: true, rating: 9 })!;
+		const unsure = new Set([ADA]);
+		expect(shelve([], [log], unsure)[0].watchers[0]).toMatchObject({ liked: false, rating: null });
+		// One that was read is still what they say.
+		expect(shelve([status()!], [log], unsure)[0].watchers[0].rating).toBe(8);
+	});
+
 	it('names someone once for a film, by their latest viewing', () => {
 		const [row] = shelf(
 			[],
@@ -178,12 +186,16 @@ describe('the shelf', () => {
 	});
 
 	it('takes the last written of two records of one film', () => {
-		const [row] = shelf(
-			[status({ rating: 2, updatedAt: '2026-12-12T00:00:00Z' }, ADA, 'x'), status({ rating: 9 })],
-			[]
-		);
-		expect(row.watchers).toHaveLength(1);
-		expect(row.watchers[0].rating).toBe(2);
+		const late = status({ rating: 2, updatedAt: '2026-12-12T00:00:00Z' }, ADA, 'a');
+		const early = status({ rating: 9 }, ADA, 'z');
+		for (const both of [
+			[late, early],
+			[early, late]
+		]) {
+			const [row] = shelf(both, []);
+			expect(row.watchers).toHaveLength(1);
+			expect(row.watchers[0].rating).toBe(2);
+		}
 	});
 
 	it('puts one film’s people in one row, the latest first', () => {

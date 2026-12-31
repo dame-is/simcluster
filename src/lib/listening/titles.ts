@@ -3,7 +3,7 @@
  * which a site with no server has nowhere to keep, so titles come from
  * Wikidata, which has the number for most films and asks for nothing.
  *
- * It takes two requests for up to fifty films: a search for the items that
+ * It takes two requests for up to 25 films: a search for the items that
  * hold any of the numbers, then those items' names. The saved list in
  * static/films/titles.json is made this way too
  * (scripts/gather-film-titles.ts), so the site asks only about films that
@@ -19,7 +19,9 @@ const API = 'https://www.wikidata.org/w/api.php';
 /** Wikidata's property for a film's number at TMDB. */
 const TMDB_ID = 'P4947';
 /** The most items Wikidata names in one request. */
-export const MOST_AT_ONCE = 50;
+const MOST_ITEMS = 50;
+/** The most films to ask about at once: half of that, since two items can hold one number, and both have to be seen. */
+export const MOST_AT_ONCE = 25;
 const LONGEST = 200;
 
 /** The saved list: titles by TMDB number, and null for a film Wikidata had none for when it was asked. */
@@ -33,7 +35,7 @@ export const searchUrl = (films: readonly number[]) =>
 	address({
 		action: 'query',
 		list: 'search',
-		srlimit: String(MOST_AT_ONCE),
+		srlimit: String(MOST_ITEMS),
 		srprop: '',
 		srsearch: `haswbstatement:${films.map((id) => `${TMDB_ID}=${id}`).join('|')}`
 	});
@@ -47,16 +49,20 @@ export const namesUrl = (items: readonly string[]) =>
 		languages: 'en|mul'
 	});
 
-/** Wikidata answers a refusal with a 200 and an `error`. */
-function answered(body: unknown): Record<string, unknown> {
-	if (!isObject(body) || body.error) throw new Error('Wikidata refused.');
-	return body;
+/**
+ * What Wikidata put in an answer under `key`. It sends a refusal as a 200 with
+ * an `error`, and anything else without what was asked for is no answer
+ * either: only a list that came back empty means there is nothing.
+ */
+function answered(body: unknown, key: string): unknown {
+	if (!isObject(body) || body.error || !isObject(body[key])) throw new Error('Wikidata refused.');
+	return body[key];
 }
 
 export function readItems(body: unknown): string[] {
-	const { query } = answered(body);
-	const found = isObject(query) && Array.isArray(query.search) ? query.search : [];
-	return found
+	const query = answered(body, 'query') as Record<string, unknown>;
+	if (!Array.isArray(query.search)) throw new Error('Wikidata refused.');
+	return query.search
 		.map((hit) => (isObject(hit) ? hit.title : null))
 		.filter((title): title is string => typeof title === 'string' && /^Q\d+$/.test(title));
 }
@@ -76,11 +82,11 @@ export function cleanTitle(value: unknown): string | null {
  * left out, since nothing says which of them is right.
  */
 export function readTitles(body: unknown, films: readonly number[]): Map<number, string> {
-	const { entities } = answered(body);
+	const entities = answered(body, 'entities') as Record<string, unknown>;
 	const asked = new Set(films);
 	const out = new Map<number, string>();
 	const claimed = new Set<number>();
-	for (const item of isObject(entities) ? Object.values(entities) : []) {
+	for (const item of Object.values(entities)) {
 		if (!isObject(item) || !isObject(item.claims)) continue;
 		const claims = item.claims[TMDB_ID];
 		const ids = new Set(Array.isArray(claims) ? claims.map(numberIn) : []);

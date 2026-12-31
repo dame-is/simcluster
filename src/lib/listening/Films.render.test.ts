@@ -25,7 +25,6 @@ const show = (rows: FilmRow[]) => {
 
 beforeEach(() => {
 	films.reading = 'done';
-	films.missed = 0;
 	vi.spyOn(titles, 'of').mockReturnValue('Magnolia');
 });
 
@@ -81,10 +80,11 @@ describe('Films', () => {
 
 	it('says when there are none, when it couldn’t read them, and when some are missing', () => {
 		expect(show([])).toContain('There are no films to show here yet.');
-		films.missed = 2;
-		expect(show([{ film: 1, watchers: [watcher()] }])).toContain('Some of 2 people’s films');
-		films.reading = 'failed';
-		expect(show([])).toContain('Try again');
+		vi.spyOn(films, 'trouble', 'get').mockReturnValue(true);
+		expect(show([{ film: 1, watchers: [watcher()] }])).toContain('Some couldn’t be read.');
+		const body = show([]);
+		expect(body).toContain('Try again');
+		expect(body).not.toContain('There are no films');
 	});
 
 	it('shows bones, and not that there are none, while it reads', () => {

@@ -20,13 +20,14 @@ describe('asking Wikidata', () => {
 	it('reads the items it finds, and nothing that isn’t one', () => {
 		const search = [{ title: 'Q190050' }, { title: 'Talk:Q1' }, { title: 5 }, null];
 		expect(readItems({ query: { search } })).toEqual(['Q190050']);
-		expect(readItems({ query: {} })).toEqual([]);
+		expect(readItems({ query: { search: [] } })).toEqual([]);
 	});
 
 	it('takes an error sent as an answer for the refusal it is', () => {
 		expect(() => readItems({ error: { code: 'ratelimited' } })).toThrow();
 		expect(() => readTitles({ error: { code: 'ratelimited' } }, [1])).toThrow();
-		expect(() => readItems('busy')).toThrow();
+		for (const body of ['busy', {}, { query: {} }, null]) expect(() => readItems(body)).toThrow();
+		expect(() => readTitles({}, [1])).toThrow();
 	});
 });
 

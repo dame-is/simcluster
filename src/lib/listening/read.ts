@@ -157,6 +157,38 @@ export async function listPage(
 	}
 }
 
+/** The most pages of 100 `everyPage` reads, and the longest it takes over them. */
+const MOST_PAGES = 30;
+const LONGEST_MS = 60_000;
+
+/**
+ * An account's records in a collection, a page at a time, for a list that has
+ * to be read to its end: one whose keys don't go by time says nothing about
+ * what is still to come. A list that can't be read to the end throws, after
+ * `take` has had what there was: one that goes on too long, or a host that
+ * gives the same place twice.
+ */
+export async function everyPage(
+	did: string,
+	collection: string,
+	take: (records: RawRecord[]) => void
+): Promise<void> {
+	const until = Date.now() + LONGEST_MS;
+	const host = await hostOf(did);
+	const been = new Set<string>();
+	let cursor: string | undefined;
+	do {
+		const page = await listPage(host, did, collection, cursor);
+		// A host can send more than it was asked for.
+		take(page.records.slice(0, 100));
+		cursor = page.cursor;
+		if (!cursor) return;
+		if (been.has(cursor)) break;
+		been.add(cursor);
+	} while (been.size < MOST_PAGES && Date.now() < until);
+	throw new Error('The list could not be read to its end.');
+}
+
 /**
  * Whether a page reaches back past `from`. Records are listed by key, and a
  * play's key is a TID made when the record was written, which is never

@@ -59,6 +59,23 @@ describe('titles for a visit', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	it('are asked for one lot after another, whoever asks', async () => {
+		let open = 0;
+		let most = 0;
+		vi.stubGlobal('fetch', async (address: string) => {
+			if (address.endsWith('films/titles.json')) return Response.json(FILE);
+			most = Math.max(most, ++open);
+			await new Promise((done) => setTimeout(done, 2));
+			open--;
+			return Response.json(wikidata(new URL(address)));
+		});
+		const titles = makeTitles();
+		await titles.load();
+		await Promise.all([titles.want([1000]), titles.want([1001]), titles.want([1002])]);
+		await vi.waitFor(() => expect(titles.of(1002)).toBe('Film 1002'));
+		expect(most).toBe(1);
+	});
+
 	it('are asked for eight at a time', async () => {
 		const titles = makeTitles();
 		await titles.want(Array.from({ length: 20 }, (_, i) => 1000 + i));
@@ -69,6 +86,7 @@ describe('titles for a visit', () => {
 	it.each([
 		['turns it away', () => new Response('', { status: 429 })],
 		['refuses inside an answer', () => ({ error: { code: 'ratelimited' } })],
+		['answers with nothing in it', () => ({})],
 		[
 			'can’t be reached',
 			() => {

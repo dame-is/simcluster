@@ -305,7 +305,8 @@
 
 		{#if display.phone && !lost}{@render shelf()}{/if}
 
-		{#if !lost}<Films />{/if}
+		<!-- After the music has taken its place, or the shelf would be near the screen from the start. -->
+		{#if !lost && !waiting}<Films />{/if}
 
 		{#if room.current.length}
 			<section class="block card panel" aria-labelledby="feed-title">
