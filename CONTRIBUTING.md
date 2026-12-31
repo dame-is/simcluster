@@ -86,7 +86,8 @@ src/
                         (and the one a name opens anywhere on the site),
                         live Bluesky profiles, and the servers the accounts are on, asked whether they take new ones
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
-    listening/          the listening room: plays, charts, links, the plyr.fm shelf and the player (docs/listening.md)
+    listening/          the listening room: plays, charts, links, the plyr.fm shelf, the player and the shelf of films
+                        (docs/listening.md)
     landmarks/          reading each landmark's posts and records, and their rooms
     redthat/            the redth.at community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
@@ -108,8 +109,10 @@ consumer/               a program for a server: everything the cluster's account
                         into Supabase, for the Map's replay and a dashboard (consumer/README.md)
 static/graph/           the saved graph the Map and Directory rooms read
 static/landmarks/       the snapshots the Landmarks rooms start from
+static/films/           the titles of the films on the listening room's shelf
 scripts/                the scripts that gathered and analysed that graph,
                         gather-landmarks.ts, which writes static/landmarks/,
+                        gather-film-titles.ts, which writes static/films/,
                         build-palettes.mjs, which writes the palettes,
                         build-emoji.ts, which writes the list the emoji pickers offer,
                         and vendor-rainshare-kit.mjs, which copies in Rainshare's kit

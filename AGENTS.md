@@ -37,6 +37,7 @@ GitHub runs the same three on every pull request and on main (`.github/workflows
 | `src/lib/talk/emojiList.ts` | `npm run emoji`, from `scripts/build-emoji.ts` and Unicode's data |
 | `static/graph/`             | the scripts in `scripts/` (`docs/map.md` says which and how)      |
 | `static/landmarks/`         | `scripts/gather-landmarks.ts`                                     |
+| `static/films/`             | `scripts/gather-film-titles.ts`                                   |
 
 Change the source and run the command. Both `npm run palettes` and `npm run lexicons` leave a clean checkout unchanged, so whatever they change after your edit is your change. `src/lib/palettes.test.ts` fails if `palettes.css` is not what the script writes. `npm run emoji` fetches its data from npm, so GitHub doesn't run it, and nothing says so if the list is edited by hand. The types for Rainshare's kit, `kit.d.ts`, are written by hand.
 

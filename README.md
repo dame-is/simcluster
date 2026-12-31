@@ -21,7 +21,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)                         | Members |
 | Grain          | Albums of photos shared by members, kept as galleries on [grain.social](https://grain.social) | Members |
 | Feed           | What the cluster posts on Bluesky, live                                                       | Anyone  |
-| Listening room | What the cluster plays on teal.fm and Rocksky, and music made here                            | Anyone  |
+| Listening room | What the cluster plays on teal.fm and Rocksky, music made here, and films watched             | Anyone  |
 | Map            | The cluster's social graph, to explore                                                        | Anyone  |
 | Directory      | Every account in the cluster, and the servers they are on                                     | Anyone  |
 | Tangled        | This site's code and issues, read from Tangled                                                | Anyone  |

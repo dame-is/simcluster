@@ -10,6 +10,7 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import ChartList from './ChartList.svelte';
+	import Films from './Films.svelte';
 	import Listen from './Listen.svelte';
 	import { listening } from './listening.svelte.ts';
 	import NowPlaying from './NowPlaying.svelte';
@@ -19,7 +20,8 @@
 	/**
 	 * The room's inside: who is playing what right now, what the cluster has
 	 * listened to today or this week, and the music people here have put up
-	 * on plyr.fm, to play. Its state is in listening.svelte.ts.
+	 * on plyr.fm, to play. Its state is in listening.svelte.ts. The films people
+	 * here have watched are a shelf of their own (Films.svelte).
 	 */
 
 	const WINDOWS: { id: Window; name: string }[] = [
@@ -303,6 +305,8 @@
 
 		{#if display.phone && !lost}{@render shelf()}{/if}
 
+		{#if !lost}<Films />{/if}
+
 		{#if room.current.length}
 			<section class="block card panel" aria-labelledby="feed-title">
 				<h3 id="feed-title">As it happens</h3>
@@ -381,7 +385,8 @@
 			<a href={resolve('/directory')}>Directory</a>. Your browser reads them from each account’s
 			host, with help from microcosm’s Slingshot, and hears new ones on Jetstream. Links to Spotify
 			and Apple Music come from the records themselves or from BridgeBeats; where neither knows, the
-			link is a search. Nothing is kept here, and playing a track here doesn’t scrobble it.
+			link is a search. Films come from the diaries people keep on Cinebluster, and their titles
+			from Wikidata. Nothing is kept here, and playing a track here doesn’t scrobble it.
 			{#if account.status !== 'in'}
 				Someone who asks apps not to show them to people who aren’t signed in is left out until you
 				sign in.
