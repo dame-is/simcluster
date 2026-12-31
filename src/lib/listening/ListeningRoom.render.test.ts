@@ -26,6 +26,7 @@ describe('ListeningRoom', () => {
 		expect(body).not.toContain('Nobody here is playing anything');
 		expect(body).not.toContain('Nothing played');
 		expect(body).not.toContain('on plyr.fm</h3>');
+		expect(body).not.toContain('Films people here have watched');
 		expect(body).not.toContain('class="bone');
 	});
 
@@ -36,5 +37,15 @@ describe('ListeningRoom', () => {
 		expect(body).toContain('Nobody here is playing anything');
 		expect(body).toContain('Nothing played yet today');
 		expect(body).toContain('on plyr.fm</h3>');
+	});
+
+	it('has its shelf of films on a day nobody played anything', () => {
+		listening.reading = 'done';
+		expect(room()).toContain('Films people here have watched');
+	});
+
+	it('leaves the films until the music has taken its place', () => {
+		listening.reading = 'lists';
+		expect(room()).not.toContain('Films people here have watched');
 	});
 });

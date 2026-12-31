@@ -99,7 +99,7 @@ export const ROOMS: Room[] = [
 		short: 'Listening',
 		path: '/listening',
 		blurb:
-			'What the simcluster is listening to, from teal.fm and Rocksky. And music made here, to play.',
+			'What the simcluster is listening to, from teal.fm and Rocksky. Music made here, to play. And films people have watched.',
 		doing: 'listening',
 		color: 'var(--room-listening)',
 		on: 'var(--on-room-listening)',

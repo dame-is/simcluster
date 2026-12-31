@@ -9,9 +9,10 @@ How the listening room finds out what the cluster is playing, how it counts it, 
 - **Playing now** comes from the "now playing" record each of those apps keeps for a person: `fm.teal.actor.status` and `app.rocksky.actor.status`.
 - Everything is read in the visitor's browser. The site has no server and keeps nothing: the week is read again on each visit.
 - The room also shelves the music people here have put up on [plyr.fm](https://plyr.fm), and plays it in a small player that keeps going from room to room.
+- Below the music is a shelf of the [films](#films) people here have watched, from their diaries on Cinebluster.
 - It is open to anyone (`OPEN_ROOMS` in `src/lib/rooms.ts`). It reads only public records.
 
-The code is in `src/lib/listening/`. The pure parts (reading records, counting, links) have tests beside them. So do the player, the lookups on BridgeBeats and part of the reading, with the network and the audio stood in for. The room's state, in `listening.svelte.ts`, has none.
+The code is in `src/lib/listening/`. The pure parts (reading records, counting, links) have tests beside them. So do the player, the lookups on BridgeBeats and part of the reading, with the network and the audio stood in for. The music's state, in `listening.svelte.ts`, has none; the films' does.
 
 ## Who listens
 
@@ -79,6 +80,30 @@ A track's audio is its `audioUrl` where it has one (`audio.plyr.fm`, which answe
 
 The links go to the track's page on plyr.fm, `https://plyr.fm/at/<did>/fm.plyr.track/<rkey>`, which redirects to its usual address.
 
+## Films
+
+Below the music is a shelf of the films people in the cluster have watched, from the diaries they keep on [Cinebluster](https://cinebluster.com). Added on 30 December 2026. That day 21 of the Directory's 537 accounts had one, with 216 films between them, and only one viewing was from the last week, so it is a shelf, the latest watched first, and not a chart of the week.
+
+**What is read.** Cinebluster writes two kinds of public record to a person's own account: `com.cinebluster.film`, how they stand with a film now (watched, liked, stars), and `com.cinebluster.log`, one viewing or review. The room finds who has them as it finds who listens, and reads them from each account's host, thirty pages of 100 of each kind at most, and none after a minute. It does so once a visit, when the shelf comes near the screen after the music has taken its place, and each person's films show once they are in. There is no live connection for films. If a host doesn't answer or a list doesn't end, the shelf says that some couldn't be read and offers to try again, which reads only what was missed, and the music is as it was. If the music couldn't start, the room shows only that, and no films. The code is `films.ts` (the rules, tested), `films.svelte.ts` and `Films.svelte`.
+
+**What counts.**
+
+- A film is on the shelf if its record says it was watched, or a log has a day or calls itself a rewatch. A log with neither may be a review and no more. A film only on a watchlist isn't there.
+- A person is in a film's row once, by their latest viewing. Their stars and whether they like it are what the film's record says now, and a log's only where there is no such record: on 30 December five films were liked in one and not in the other. If someone's film records couldn't be read, a row made from a log alone has no stars or heart, since they may have changed.
+- A day can be a year or a month alone, and then it comes after the full days in it. A day that hasn't come yet anywhere in the world is left out.
+- One person heads at most three of the first eight rows, unless nobody else has enough to fill them.
+- Records that aren't the shape Cinebluster publishes are dropped. That keeps out broken ones. It can't tell whether somebody watched what they say they did.
+
+**Reviews** aren't shown. A row says that there is one and links to the film's page on Cinebluster, where anyone can read it. The room leaves nobody out for a block or a mute, which is one thing for a song's name and another for a page of someone's writing.
+
+**Who is shown** is as for the music (below), but for one thing: someone whose Bluesky profile is gone (deleted, deactivated or taken down) is left out for everyone.
+
+**Titles.** Cinebluster's records name a film by its number at TMDB and nothing else. TMDB's own service needs a key, and there is no server here to keep one on. So titles come from Wikidata, which has most films' numbers and needs none. `static/films/titles.json` holds the ones found so far, and has nothing in it about people. `node scripts/gather-film-titles.ts` adds what is new. A film that isn't in it is looked up from the visitor's browser, eight at a time, and the first refusal ends that for the visit, since Wikidata turns away whoever asks too often. On 30 December it had a title for 206 of the 216. Where there is none, or two entries claim the same number, the row says "A film on Cinebluster" and still links to it. There are no posters: TMDB has them, and its terms limit passing them on.
+
+If films come to have public records of their own on atproto, as books do on BookHive, `titles.ts` and `titles.svelte.ts` are what they would replace.
+
+**What was tried.** On 30 December 2026, in headless Chromium on a Mac, signed out: with real records, in a wide window in light, as an iPhone 13 in dark and at 320px wide in light. And with the network stood in for: Wikidata refusing, a host that hangs, the relay failing for films and then answering, profiles that can't be read, someone who asks not to be shown, and one person logging twelve films in an evening. Not tried: signed in, a real phone, Safari, Firefox or a screen reader.
+
 ## The player
 
 There is one player for the visit (`src/lib/listening/player.svelte.ts`), drawn at the foot of every page while it has a track (`src/lib/listening/MiniPlayer.svelte`, mounted in `src/routes/+layout.svelte`). Walking between rooms doesn't stop it; reloading the page does. It plays the list the track was pressed from, in the order shown, and stops after the last one.
@@ -97,5 +122,6 @@ Someone who asks apps not to show them to people who aren't signed in (Bluesky's
 
 - **Other scrobblers.** Only teal.fm and Rocksky are read. A scrobbler that writes its own collection would need a reader in `plays.ts` and its collection added to the lists.
 - **Listening on people's pages.** The Directory's account pages don't show what someone has been playing.
+- **Films in the Directory, and posters.** Neither is there. [Films](#films) says what posters would need.
 - **Longer windows.** A month would mean about four times the reading on every visit. It would want a saved snapshot, as the Landmarks have, before it is worth adding.
 - **Tried in a real browser, partly.** The room, the charts and the player were run in headless Chromium against live data on 20 December, and a plyr.fm track played and kept playing on the way to Home. The lock screen controls, Safari, and a long pause on a blob track whose link has expired were not tried. In the last case the player should say the track can't be played. On 22 December 2026 what the player tells the system was checked in headless Chromium with a short test sound, not on a phone's lock screen.
