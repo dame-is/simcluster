@@ -1,9 +1,10 @@
 /**
  * The consumer: keeps the stream open for every tracked account, writes
  * what it brings to Supabase in batches, and does the rest on a clock: the
- * roll-ups (simcluster.tick), Crossings (crossings.ts), push notifications
- * (push/clock.ts), Bluesky messages (dm/clock.ts), the labeler's joins and
- * leaves, and everyone's follows and blocks once a day.
+ * roll-ups (simcluster.tick), closeness (simcluster.closeness_tick),
+ * Crossings (crossings.ts), push notifications (push/clock.ts), Bluesky
+ * messages (dm/clock.ts), the labeler's joins and leaves, and everyone's
+ * follows and blocks once a day.
  *
  * The cursor. Each batch carries the Jetstream time up to which every lane
  * is stored. After a restart, every lane starts a few seconds before that,
@@ -25,7 +26,7 @@ import { PushClock } from './push/clock.ts';
 import { seedRows } from './seed.ts';
 import { retry, StoreError, type Store } from './store.ts';
 
-export const VERSION = '2026-12-23';
+export const VERSION = '2026-12-31';
 
 const BATCH = 500;
 /** With this many rows waiting (Supabase unreachable for a long while), the stream is let go and picked up again from the cursor. */
@@ -129,6 +130,7 @@ export class Consumer {
 
 		this.#every(FLUSH_MS, () => this.#flush());
 		this.#every(TICK_MS, () => this.#tick());
+		this.#every(TICK_MS, () => this.#closeness());
 		this.#every(TICK_MS, () => this.#crossings.tick());
 		this.#every(PUSH_PROOFS_MS, () => this.#push.proofs());
 		this.#every(PUSH_EVENTS_MS, () => this.#push.events());
@@ -303,9 +305,18 @@ export class Consumer {
 		const out = await this.#store.rpc<Record<string, unknown>>('tick', {
 			p_seen: Math.floor(seen)
 		});
-		if (out && (out.sampled || out.rolled || out.closeness || out.skipped)) {
+		if (out && (out.sampled || out.rolled || out.skipped)) {
 			this.#log.info(`tick: ${JSON.stringify(out)}`);
 		}
+	}
+
+	/**
+	 * A day of closeness, if one is due. Not part of the tick: it reads a week
+	 * of everything, and must not take the samples down with it if it fails.
+	 */
+	async #closeness() {
+		const out = await this.#store.rpc<{ day?: string }>('closeness_tick');
+		if (out?.day) this.#log.info(`closeness: ${JSON.stringify(out)}`);
 	}
 
 	#gap(fromUs: number, toUs: number) {
