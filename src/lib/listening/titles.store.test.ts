@@ -86,6 +86,7 @@ describe('titles for a visit', () => {
 	it.each([
 		['turns it away', () => new Response('', { status: 429 })],
 		['refuses inside an answer', () => ({ error: { code: 'ratelimited' } })],
+		['refuses beside an empty list', () => ({ error: {}, query: { search: [] } })],
 		['answers with nothing in it', () => ({})],
 		[
 			'can’t be reached',
@@ -101,6 +102,13 @@ describe('titles for a visit', () => {
 		expect(asked).toHaveLength(1);
 		expect(titles.of(1000)).toBeNull();
 		expect(titles.of(2000)).toBeNull();
+	});
+
+	it('stop being asked for when the items it found come back without names', async () => {
+		answer = (url) => (url.searchParams.has('ids') ? { entities: {} } : wikidata(url));
+		const titles = makeTitles();
+		await titles.want(Array.from({ length: 20 }, (_, i) => 1000 + i));
+		expect(asked).toHaveLength(2);
 	});
 
 	it('are asked for without the list, when it doesn’t load', async () => {

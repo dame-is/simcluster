@@ -132,8 +132,9 @@ export async function getRecord(
 
 /**
  * One page of an account's records in a collection, newest first. A host that
- * says it has no such account or list gives an empty one, unless `strict`,
- * when that throws, as an answer with no list in it does.
+ * says it has no such account or list gives an empty one, and an empty page is
+ * the last. Not so when `strict`: the first throws, as does an answer with no
+ * list in it, and an empty page can still say where the next one starts.
  */
 export async function listPage(
 	host: string,
@@ -155,7 +156,9 @@ export async function listPage(
 		return {
 			records,
 			cursor:
-				typeof body.cursor === 'string' && body.cursor && records.length ? body.cursor : undefined
+				typeof body.cursor === 'string' && body.cursor && (strict || records.length)
+					? body.cursor
+					: undefined
 		};
 	} catch (error) {
 		if (error instanceof Missing && !strict) return { records: [], cursor: undefined };
@@ -185,9 +188,17 @@ export async function everyPage(
 	const been = new Set<string>();
 	let cursor: string | undefined;
 	do {
-		const page = await listPage(host, did, collection, cursor, true);
+		const page: Awaited<ReturnType<typeof listPage>> = await listPage(
+			host,
+			did,
+			collection,
+			cursor,
+			true
+		);
 		take(page.records.slice(0, 100));
 		if (page.records.length > 100) break;
+		// Nothing there, and nowhere further to go.
+		if (!page.records.length && page.cursor === cursor) return;
 		cursor = page.cursor;
 		if (!cursor) return;
 		if (been.has(cursor)) break;

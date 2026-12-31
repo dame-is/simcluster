@@ -79,10 +79,12 @@ export function cleanTitle(value: unknown): string | null {
 
 /**
  * The titles of the films asked about. One that two items lay claim to is
- * left out, since nothing says which of them is right.
+ * left out, since nothing says which of them is right. Items are always asked
+ * for by name, so an answer with none in it is no answer.
  */
 export function readTitles(body: unknown, films: readonly number[]): Map<number, string> {
 	const entities = answered(body, 'entities') as Record<string, unknown>;
+	if (!Object.keys(entities).length) throw new Error('Wikidata refused.');
 	const asked = new Set(films);
 	const out = new Map<number, string>();
 	const claimed = new Set<number>();

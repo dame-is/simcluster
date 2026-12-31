@@ -36,6 +36,8 @@ class Films {
 	settled = $state(false);
 	/** Whose diaries there are to read. */
 	#diarists = $state.raw<readonly string[]>([]);
+	/** The lists read to their end, by kind and account. Trying again leaves these alone. */
+	#whole = new Set<string>();
 	/** Whose could not be read to the end. */
 	#missed = $state.raw<ReadonlySet<string>>(new Set());
 	/** Whose records of how they stand with a film are not all in. */
@@ -84,13 +86,13 @@ class Films {
 			(account.status !== 'in' && this.#diarists.some((did) => !unread(did) && !profiles.has(did)))
 	);
 
-	/** Read the films, once a visit, or again after trouble. */
+	/** Read the films, once a visit. After trouble, read again what was missed. */
 	async open() {
 		if (this.reading === 'reading' || (this.reading === 'done' && !this.trouble)) return;
 		this.reading = 'reading';
 		this.settled = false;
 		this.#missed = new Set();
-		const patience = setTimeout(() => (this.settled = true), PATIENCE_MS);
+		let patience: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const members = await loadMembers();
 			this.members = members;
@@ -98,15 +100,19 @@ class Films {
 				[...(await reposWith(kind))].filter((did) => members.has(did));
 			const [withFilms, withLogs] = await Promise.all([ours(CINE_FILM), ours(CINE_LOG)]);
 			this.#diarists = [...new Set([...withFilms, ...withLogs])];
-			this.#unsure = new Set(withFilms);
+			const left = (kind: string, dids: string[]) =>
+				dids.filter((did) => !this.#whole.has(`${kind} ${did}`));
+			const filmsLeft = left(CINE_FILM, withFilms);
+			this.#unsure = new Set(filmsLeft);
 			// Asks again for one that failed, too.
 			wantProfiles(this.#diarists);
 			// One time for all of it, so two records written "later than now" stay level.
 			const now = Date.now();
+			patience = setTimeout(() => (this.settled = true), PATIENCE_MS);
 			await pool(
 				[
-					...withFilms.map((did) => () => this.#readStatuses(did, now)),
-					...withLogs.map((did) => () => this.#readViewings(did, now))
+					...filmsLeft.map((did) => () => this.#readStatuses(did, now)),
+					...left(CINE_LOG, withLogs).map((did) => () => this.#readViewings(did, now))
 				],
 				LANES,
 				(read) => read()
@@ -124,15 +130,15 @@ class Films {
 		const { found, whole } = await this.#read(did, CINE_FILM, (uri, value) =>
 			readStatus(uri, did, value, now)
 		);
-		this.#statuses = new Map([...this.#statuses, ...found]);
+		this.#statuses = merge(this.#statuses, did, found, whole);
 		if (whole) this.#unsure = new Set([...this.#unsure].filter((one) => one !== did));
 	}
 
 	async #readViewings(did: string, now: number) {
-		const { found } = await this.#read(did, CINE_LOG, (uri, value) =>
+		const { found, whole } = await this.#read(did, CINE_LOG, (uri, value) =>
 			readViewing(uri, did, value, now)
 		);
-		this.#viewings = new Map([...this.#viewings, ...found]);
+		this.#viewings = merge(this.#viewings, did, found, whole);
 	}
 
 	/** One person's records of one kind, each once by its address, and whether that is all of them. */
@@ -149,12 +155,27 @@ class Films {
 					if (one) found.set(uri, one);
 				}
 			});
+			this.#whole.add(`${kind} ${did}`);
 			return { found, whole: true };
 		} catch {
 			this.#missed = new Set([...this.#missed, did]);
 			return { found, whole: false };
 		}
 	}
+}
+
+/**
+ * What was known with what was just found for one person. A whole list takes
+ * the place of what an earlier try had of it, so a record deleted in between
+ * is gone. Part of one adds to it.
+ */
+function merge<T extends { did: string }>(
+	known: ReadonlyMap<string, T>,
+	did: string,
+	found: ReadonlyMap<string, T>,
+	whole: boolean
+): ReadonlyMap<string, T> {
+	return new Map([...[...known].filter(([, one]) => !whole || one.did !== did), ...found]);
 }
 
 export const makeFilms = () => new Films();
