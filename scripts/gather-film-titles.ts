@@ -44,6 +44,8 @@ import { args, readJson, ROOT, sleep, writeJson } from './graph-analysis/lib.mjs
 
 const OUT = join(ROOT, 'static/films/titles.json');
 const PAUSE_MS = 5_000;
+/** How long one answer from Wikidata is waited for. */
+const TIMEOUT_MS = 30_000;
 
 const opts = args() as { all?: boolean };
 const now = Date.now();
@@ -81,7 +83,8 @@ console.log(`${films.length} films, ${wanted.length} to ask about`);
 
 async function ask(url: string): Promise<unknown> {
 	const res = await fetch(url, {
-		headers: { 'user-agent': 'simcluster.net film titles (https://simcluster.net)' }
+		headers: { 'user-agent': 'simcluster.net film titles (https://simcluster.net)' },
+		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
 	if (!res.ok) throw new Error(`Wikidata answered ${res.status}`);
 	return res.json();

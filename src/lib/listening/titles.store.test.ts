@@ -79,7 +79,10 @@ describe('titles for a visit', () => {
 	it('are asked for eight at a time', async () => {
 		const titles = makeTitles();
 		await titles.want(Array.from({ length: 20 }, (_, i) => 1000 + i));
-		expect(asked).toHaveLength(6);
+		const lots = asked.flatMap(
+			(url) => url.searchParams.get('srsearch')?.match(/=\d+/g)?.length ?? []
+		);
+		expect(lots).toEqual([8, 8, 4]);
 		expect(titles.of(1019)).toBe('Film 1019');
 	});
 
