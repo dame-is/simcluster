@@ -67,7 +67,7 @@ A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` 
 
 A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` too. It changes one function, the pulse, so that its `fresh` is false when the stream, or a lane of it, has stopped and not only when the consumer has.
 
-A schema made before 1 January 2027 needs `consumer/sql/014_closeness_apart.sql` too, before the consumer that comes with it starts. It takes the day's closeness out of `simcluster.tick()`, gives it a function of its own, `simcluster.closeness_tick()`, and makes it quicker (`docs/consumer.md`, "A slow count that stopped the rest", has why). It changes no table and counts nothing itself. If closeness has fallen behind, the consumer goes back for the days it missed, up to six of them, so put it in within six days of the first one missed.
+A schema made before 1 January 2027 needs `consumer/sql/014_closeness_apart.sql` too, before the consumer that comes with it starts. It takes the day's closeness out of `simcluster.tick()`, gives it a function of its own, `simcluster.closeness_tick()`, and makes it quicker (`docs/consumer.md`, "A slow count that stopped the rest", has why). It changes no table and counts nothing itself. If closeness has fallen behind, the consumer goes back for the days it missed, up to six of them, so have both the file and that consumer in within six days of the first one missed.
 
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
