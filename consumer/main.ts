@@ -81,6 +81,7 @@ async function main() {
 		}
 		case 'tick':
 			log.info(`tick: ${JSON.stringify(await store.rpc('tick', {}))}`);
+			log.info(`closeness: ${JSON.stringify(await store.rpc('closeness_tick', {}))}`);
 			break;
 		case 'status': {
 			const [status] = await store.select('status?select=*');

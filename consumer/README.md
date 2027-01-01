@@ -36,6 +36,7 @@ consumer/
     011_dm_pace.sql      how often messages on Bluesky go, by what they are about: after 010, see docs/messages.md
     012_history.sql      who was in which group and when, and what each account did each day: see docs/consumer.md
     013_site_usage.sql   how much the site's rooms are used, as totals: see docs/usage.md
+    014_closeness_apart.sql   for a schema made before 1 January 2027: see Setting it up, step 1
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -65,6 +66,8 @@ Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL edi
 A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so a unit test reads the files for them instead.
 
 A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` too. It changes one function, the pulse, so that its `fresh` is false when the stream, or a lane of it, has stopped and not only when the consumer has.
+
+A schema made before 1 January 2027 needs `consumer/sql/014_closeness_apart.sql` too, before the consumer that comes with it starts. It takes the day's closeness out of `simcluster.tick()`, gives it a function of its own, `simcluster.closeness_tick()`, and makes it quicker (`docs/consumer.md`, "A slow count that stopped the rest", has why). It changes no table and counts nothing itself. If closeness has fallen behind, the consumer goes back for the days it missed, up to six of them, so have both the file and that consumer in within six days of the first one missed.
 
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
@@ -141,7 +144,7 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 
 ## Keeping it running
 
-**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than an hour old, the consumer is running and at least one of its lanes isn't bringing anything, and the pulse's `fresh` is false: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
+**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If `sampled_through` is more than ten minutes behind, or `rolled_through` or `closeness_through` more than a day, calls to the clock are failing, and the log says with what. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than an hour old, the consumer is running and at least one of its lanes isn't bringing anything, and the pulse's `fresh` is false: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
 
 **Updating.** A push to `main` that touches the consumer goes live by itself: see Deploying. Without that set up, `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
 
@@ -155,7 +158,7 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 node --env-file=consumer/.env consumer/main.ts backfill   # read every account's follows, blocks and last week's records now
 node --env-file=consumer/.env consumer/main.ts reconcile  # read every account's follows and blocks now (the daily read)
 node --env-file=consumer/.env consumer/main.ts labels     # read the labeler in full now
-node --env-file=consumer/.env consumer/main.ts tick       # take samples, roll up days and prune, once
+node --env-file=consumer/.env consumer/main.ts tick       # take samples, roll up days, prune and take a day of closeness, once
 ```
 
 `backfill`, `reconcile` and `labels` can run while the service runs: what they write is keyed so that writing it twice stores it once. `tick` is for testing; the service already runs it every minute.
@@ -206,7 +209,8 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | second     | writes what came in on the stream, in batches of up to 500 rows, and moves the cursor                   |
 | 30 seconds | looks up handles and hosts again for accounts the stream said changed identity                          |
-| minute     | the clock (`simcluster.tick()`): activity samples, day roll-ups, closeness, pruning                     |
+| minute     | the clock (`simcluster.tick()`): activity samples, day roll-ups, pruning                                |
+| minute     | closeness (`simcluster.closeness_tick()`): a day of it, when one is due                                 |
 | minute     | Crossings (`simcluster.crossings_tick()`), once 003 is in: new crossings and opt-outs                   |
 | 3 seconds  | push, once 004 and the keys are in: relays from the rooms, checked, sent and (with 013) counted         |
 | 5 seconds  | push: proofs that a device is someone's, checked                                                        |
@@ -241,7 +245,7 @@ psql -q -d sc_test -f consumer/sql/roles.sql   # complains harmlessly if the rol
 psql -q -v ON_ERROR_STOP=1 -d sc_test -f consumer/sql/001_simcluster.sql -f consumer/sql/test.sql
 ```
 
-It ends with `simcluster schema: all checks passed`, or stops at the first check that fails. Crossings has its own, run on 001 and 003 together; `docs/crossings.md` has the commands. Push has its own too, on 001 and 004:
+It ends with `simcluster schema: all checks passed`, or stops at the first check that fails. The checks for 001 and for everything after it pass with 014 in too. Crossings has its own, run on 001 and 003 together; `docs/crossings.md` has the commands. Push has its own too, on 001 and 004:
 
 ```sh
 dropdb --if-exists sc_push; createdb sc_push

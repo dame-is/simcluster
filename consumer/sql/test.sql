@@ -245,6 +245,9 @@ select pg_temp.eq(
 	'first sample counts the members active in its window');
 select pg_temp.eq((select (groups -> 'community:A' ->> 1)::int from simcluster.activity limit 1), 1,
 	'one member in community A now (bob left)');
+-- Closeness is a call of its own.
+select pg_temp.eq((select closeness_through from simcluster.status), null::date, 'tick leaves closeness alone');
+select pg_temp.eq((simcluster.closeness_tick() ->> 'left')::int, 0, 'the first closeness is today''s');
 select pg_temp.eq((select closeness_through from simcluster.status), (now() at time zone 'UTC')::date, 'closeness taken');
 select pg_temp.eq((select mutuals from simcluster.closeness where did = 'did:plc:alice'), 1, 'alice and cara are mutuals');
 select pg_temp.eq((select followers from simcluster.closeness where did = 'did:plc:cara'), 1,
@@ -281,6 +284,87 @@ update simcluster.status set rolled_through = (now() at time zone 'UTC')::date -
 select simcluster.prune();
 select pg_temp.eq((select count(*) from simcluster.events where rkey = 'gone1')::int, 0, 'old like pruned');
 select pg_temp.eq((select count(*) from simcluster.events where rkey = 'keep1')::int, 1, 'old follow between members kept');
+
+-- A backlog goes 50,000 events a call, and pruning isn't done until it has gone.
+insert into simcluster.events (at, actor, collection, rkey, op, kind, subject, source)
+select now() - interval '9 days', 'did:plc:alice', 'app.bsky.feed.like', 'many' || g, 'create', 'like', 'did:plc:cara', 'backfill'
+from generate_series(1, 50001) g;
+update simcluster.status set pruned_at = null;
+select pg_temp.eq(simcluster.prune(), '{"events": 50000, "graph": 0, "more": true}'::jsonb, 'a full batch says there may be more');
+select pg_temp.eq((select pruned_at from simcluster.status), null::timestamptz, 'not pruned yet');
+select pg_temp.eq(simcluster.prune(), '{"events": 1, "graph": 0, "more": false}'::jsonb, 'then the rest');
+select pg_temp.eq((select pruned_at is not null from simcluster.status), true, 'and now pruned');
+
+-- ——— Closeness, days missed ———
+
+create function pg_temp.day(back integer) returns date language sql as $$
+	select (now() at time zone 'UTC')::date - back;
+$$;
+create function pg_temp.start_of(back integer) returns timestamptz language sql as $$
+	select pg_temp.day(back)::timestamp at time zone 'UTC';
+$$;
+
+-- Last counted two days ago. Since then cara stopped following alice, at noon
+-- yesterday, and dan was added an hour before that.
+update simcluster.graph_records set seen_at = now() - interval '20 days';
+update simcluster.accounts set added_at = now() - interval '20 days';
+update simcluster.graph_records set gone_at = pg_temp.start_of(1) + interval '12 hours'
+where actor = 'did:plc:cara' and rkey = 'f4';
+update simcluster.accounts set added_at = pg_temp.start_of(1) + interval '11 hours' where did = 'did:plc:dan';
+delete from simcluster.closeness;
+select simcluster.snapshot_closeness(pg_temp.day(2));
+update simcluster.status set closeness_through = pg_temp.day(2), rolled_through = pg_temp.day(1);
+
+-- The week before yesterday is kept until yesterday has been counted. Two of
+-- these are older than 7 days, and only the first is older than that week.
+insert into simcluster.events (at, actor, collection, rkey, op, kind, subject, source)
+values
+	(pg_temp.start_of(8) - interval '1 second', 'did:plc:alice', 'app.bsky.feed.like', 'w1', 'create', 'like', 'did:plc:cara', 'backfill'),
+	(pg_temp.start_of(8), 'did:plc:alice', 'app.bsky.feed.like', 'w2', 'create', 'like', 'did:plc:cara', 'backfill');
+select simcluster.prune();
+select pg_temp.eq((select string_agg(rkey, ',') from simcluster.events where rkey in ('w1', 'w2')), 'w2',
+	'what a missed day needs is kept');
+
+select pg_temp.eq(simcluster.closeness_tick() - 'accounts', jsonb_build_object('day', pg_temp.day(1), 'left', 1),
+	'the day missed first');
+select pg_temp.eq((select mutuals from simcluster.closeness where day = pg_temp.day(1) and did = 'did:plc:alice'), 1,
+	'from the graph as it stood that morning');
+select pg_temp.eq((select count(*) from simcluster.closeness where day = pg_temp.day(1) and did = 'did:plc:dan')::int, 0,
+	'and nobody added since');
+select pg_temp.eq(
+	(select interactions_out from simcluster.closeness where day = pg_temp.day(1) and did = 'did:plc:alice'),
+	(select count(*)::int from simcluster.interactions
+		where actor = 'did:plc:alice' and subject_member and kind in ('reply', 'quote', 'mention', 'repost', 'like')
+			and at >= pg_temp.start_of(8) and at < pg_temp.start_of(1)),
+	'with the whole of its week');
+select pg_temp.eq(
+	(select interactions_in from simcluster.closeness where day = pg_temp.day(1) and did = 'did:plc:cara'),
+	(select count(*)::int from simcluster.interactions
+		where subject = 'did:plc:cara' and actor_member and kind in ('reply', 'quote', 'mention', 'repost', 'like')
+			and at >= pg_temp.start_of(8) and at < pg_temp.start_of(1)),
+	'both ways');
+select pg_temp.eq(simcluster.closeness_tick() - 'accounts', jsonb_build_object('day', pg_temp.day(0), 'left', 0),
+	'then today');
+select pg_temp.eq((select mutuals from simcluster.closeness where day = pg_temp.day(0) and did = 'did:plc:alice'), 0,
+	'after the unfollow');
+select pg_temp.eq((select count(*) from simcluster.closeness where day = pg_temp.day(0) and did = 'did:plc:dan')::int, 1,
+	'with dan');
+select pg_temp.eq(simcluster.closeness_tick(), '{"left": 0}'::jsonb, 'then nothing until tomorrow');
+update simcluster.status set rolled_through = pg_temp.day(1);
+select simcluster.prune();
+select pg_temp.eq((select count(*) from simcluster.events where rkey = 'w2')::int, 0, 'and its week can go');
+
+-- Away for longer than events are kept for: it starts six days back.
+update simcluster.status set closeness_through = pg_temp.day(30);
+insert into simcluster.events (at, actor, collection, rkey, op, kind, subject, source)
+values
+	(now() - interval '14 days 1 minute', 'did:plc:alice', 'app.bsky.feed.like', 'w3', 'create', 'like', 'did:plc:cara', 'backfill'),
+	(pg_temp.start_of(13), 'did:plc:alice', 'app.bsky.feed.like', 'w4', 'create', 'like', 'did:plc:cara', 'backfill');
+select simcluster.prune();
+select pg_temp.eq((select string_agg(rkey, ',') from simcluster.events where rkey in ('w3', 'w4')), 'w4',
+	'events wait two weeks at most');
+select pg_temp.eq(simcluster.closeness_tick() - 'accounts', jsonb_build_object('day', pg_temp.day(6), 'left', 6),
+	'six days back at most');
 
 -- An outage keeps samples out of the stretch it covers.
 select simcluster.note_outage(now() + interval '1 hour', now() + interval '3 hours', 'test');
