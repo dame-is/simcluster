@@ -65,6 +65,13 @@ const KEPT_AS = 'blocks';
 const PER_PAGE = 100;
 const TIMEOUT_MS = 10_000;
 /**
+ * How many members' servers are read at once for people not read before.
+ * The rooms wait for all of them on a first visit, so it is more than at
+ * every round after that (LANES). It is the same few small requests to each
+ * server either way.
+ */
+const FIRST_LANES = 24;
+/**
  * How long to wait, while it isn't known yet whether the sign-in may read
  * whom they mute, before trying: long enough for what it was granted to be
  * read, so a sign-in without it doesn't ask and wait to be told no.
@@ -485,8 +492,10 @@ class Hidden {
 
 	#pump() {
 		const gen = this.#gen;
-		while (this.#flying.size < LANES && this.#queue.length) {
-			const { did, full } = this.#queue.shift()!;
+		while (this.#queue.length) {
+			const { did, full } = this.#queue[0];
+			if (this.#flying.size >= (this.#theirs.has(did) ? LANES : FIRST_LANES)) return;
+			this.#queue.shift();
 			this.#flying.add(did);
 			void this.#readTheirs(did, full, gen).finally(() => {
 				if (gen !== this.#gen) return;

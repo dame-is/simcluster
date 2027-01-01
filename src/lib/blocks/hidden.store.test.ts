@@ -329,6 +329,43 @@ describe('hidden', () => {
 		expect(hidden.pending).toBe(0);
 	});
 
+	it('reads many servers at once for people not read before, and fewer at the rounds after that', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+		const many = Array.from({ length: 30 }, (_, i) =>
+			plc(`many${'abcdefghijklmnopqrstuvwxyz234567'[i]}`)
+		);
+		let answer = () => {};
+		/** From here on no member's server answers until told to: how many are being asked for their blocks. */
+		function hold() {
+			const held = new Promise<void>((done) => (answer = done));
+			const asked = new Set<string>();
+			vi.stubGlobal('fetch', async (input: string) => {
+				const query = new URL(input).searchParams;
+				const repo = query.get('repo');
+				if (repo && repo !== ME && query.get('collection') === 'app.bsky.graph.block') {
+					asked.add(repo);
+					await held;
+				}
+				return serve(input);
+			});
+			return asked;
+		}
+		const first = hold();
+		hidden.keep(session, many, false);
+		await settle();
+		expect(first.size).toBe(24);
+		answer();
+		await settle();
+		expect(hidden.pending).toBe(0);
+
+		const later = hold();
+		vi.advanceTimersByTime(3 * 60_000);
+		await settle();
+		expect(later.size).toBe(16);
+		answer();
+		await settle();
+	});
+
 	it('takes a block or unblock made here over what was read', async () => {
 		blocks(ME, BO);
 		hidden.keep(session, WRITERS, false);

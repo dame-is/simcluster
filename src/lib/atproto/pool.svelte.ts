@@ -94,7 +94,7 @@ export abstract class Pool {
 		this.did = session.did;
 		this.session = session;
 		this.#options = options;
-		this.opening = new Opening({ ...options, coming: (did) => this.#copy.unread(did) });
+		this.opening = new Opening({ ...options, coming: (did) => this.#copy.partly(did) });
 		const agent = {
 			did: session.did,
 			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
@@ -151,16 +151,25 @@ export abstract class Pool {
 		await this.#sync();
 	}
 
-	/** Open on what the group's host has of the space, if it says before every member's own server has (./whole.ts). */
+	/**
+	 * Open on what the group's host has of the space, if it says all of it
+	 * before every member's own server has (./whole.ts): the page counts and
+	 * orders what is in it, so the newest alone won't do. After that it is
+	 * for whoever's own server did not answer in time.
+	 */
 	async #fromHost() {
 		const { uri, collections } = this.#options;
-		const laid = await this.#copy.lay((signal) =>
-			readWhole(this.session, uri, collections, signal)
+		await this.#copy.lay(
+			(signal, got) => readWhole(this.session, uri, collections, signal, got),
+			(short) => {
+				const first = this.status === 'opening';
+				if (first && short.size) return;
+				this.#reapply();
+				this.noteWriters();
+				if (first) this.opening.from(() => this.#others(this.writers));
+				else this.opening.changed();
+			}
 		);
-		if (!laid || this.closed) return;
-		this.#reapply();
-		this.noteWriters();
-		this.opening.from(() => this.#others(this.writers));
 	}
 
 	/** Put back what the group has just written, over a pull that hadn't got it yet. */

@@ -32,8 +32,8 @@
 		}
 	});
 
-	/** Whether the rooms have been read, so that what is in them can be counted. */
-	const read = $derived(store.settled || !!store.shared?.ready);
+	/** Whether all that Create holds has been read, so that it can be counted. */
+	const read = $derived(!!store.shared?.readyFor('whiteboard'));
 
 	function linesOf(door: Subroom): string[] {
 		if (door.id === 'music') {

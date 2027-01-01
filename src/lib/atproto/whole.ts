@@ -17,15 +17,23 @@
  * Without the permission (WHOLE_SCOPES), or with a host that does not
  * answer, the space opens as it does without this.
  *
- * Each kind of record is asked for on its own and all at once. A page can
- * only be asked for once the one before it has come, and the host may wait a
- * few seconds before each for a member's server to answer it.
+ * The host may wait up to five seconds before each page for a member's
+ * server to answer it, and a page can only be asked for once the one before
+ * it has come. So a long list with a silent server costs five seconds for
+ * every hundred records. The newest page of every kind is asked for at once,
+ * which is one wait for all of them, and is handed over as soon as it is
+ * there, with word of which kinds have more to come (`short`). The older
+ * pages follow, each handed over as it comes. The chat opens on the newest
+ * lines; a room that counts, ranks or lists things waits for all of its own
+ * (`NEEDS`). The group's labels are waited for whole before anything is
+ * handed over, so nothing the group has hidden shows while they come.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { jsonToLex, type JsonValue } from '@atproto/lex-json';
-import { GROUP, LABEL, WHOLE_METHOD } from './config.ts';
-import type { Copied } from './copy.ts';
+import type { RoomId } from '#lib/rooms.ts';
+import { COLLECTIONS, GROUP, LABEL, WHOLE_METHOD } from './config.ts';
+import type { Copied, Got } from './copy.ts';
 import { asPerson } from './host.ts';
 import { grantsReadingWhole } from './scope.ts';
 
@@ -49,39 +57,78 @@ export function listedRecord(raw: Listed | null | undefined, space: string): Cop
 }
 
 /**
- * Everything the host has of these kinds in a space, and of the group's
- * labels there, which say what is hidden and what is pinned. All of it or
- * nothing: null when this sign-in may not ask, and it throws when any of it
- * could not be read.
+ * The kinds of record each room that keeps what people do has to have all
+ * of before it opens, since a leaderboard, a tally or a board with some of
+ * it missing would be wrong and not only short. The chat needs none: its
+ * older lines go in above the ones being read (src/lib/talk/Channel.svelte).
+ * Reactions are in no list here. They follow what they are on, so for a
+ * moment an older thing can show fewer than it has.
+ */
+export const NEEDS: Partial<Record<RoomId, readonly string[]>> = {
+	chat: [],
+	arcade: [COLLECTIONS.score],
+	icebreakers: [COLLECTIONS.question, COLLECTIONS.answer, COLLECTIONS.reply],
+	polls: [COLLECTIONS.poll, COLLECTIONS.ballot, COLLECTIONS.reply],
+	/** Create, which holds the Whiteboard and the group's shelf of tapes. */
+	whiteboard: [COLLECTIONS.drawing, COLLECTIONS.note, COLLECTIONS.tape],
+	forum: [COLLECTIONS.thread, COLLECTIONS.reply]
+};
+
+/**
+ * Hand over (`got`) what the host has of these kinds in a space: first the
+ * newest page of every kind together, with all of the group's labels there,
+ * which say what is hidden and what is pinned, and then each older page as
+ * it comes. Nothing is handed over when this sign-in may not ask. It throws
+ * when a page can't be read; if that is one of the first, nothing has been
+ * handed over by then.
  */
 export async function readWhole(
 	session: OAuthSession,
 	space: string,
 	collections: readonly string[],
-	signal: AbortSignal
-): Promise<Copied[] | null> {
+	signal: AbortSignal,
+	got: Got
+): Promise<void> {
 	const { scope } = await session.getTokenInfo(false);
-	if (!grantsReadingWhole(scope)) return null;
-	const kinds = [...new Set([...collections, LABEL])];
-	const lists = await Promise.all(
-		kinds.map(async (collection) => {
-			const found: Copied[] = [];
-			let cursor: string | undefined;
-			do {
-				signal.throwIfAborted();
-				const answer: Answer = await asPerson<Answer>(session, WHOLE_METHOD, {
-					query: { group: GROUP.did, space, collection, limit: PAGE, cursor },
-					signal
-				});
-				for (const raw of answer.records ?? []) {
-					const rec = listedRecord(raw, space);
-					if (rec) found.push(rec);
-				}
-				// A cursor that does not move would have it ask for ever.
-				cursor = answer.cursor === cursor ? undefined : answer.cursor;
-			} while (cursor);
-			return found;
+	if (!grantsReadingWhole(scope)) return;
+
+	async function page(collection: string, cursor?: string) {
+		signal.throwIfAborted();
+		const answer: Answer = await asPerson<Answer>(session, WHOLE_METHOD, {
+			query: { group: GROUP.did, space, collection, limit: PAGE, cursor },
+			signal
+		});
+		const records = (answer.records ?? []).flatMap((raw) => listedRecord(raw, space) ?? []);
+		// A cursor that does not move would have it ask for ever.
+		return { records, next: answer.cursor === cursor ? undefined : answer.cursor };
+	}
+
+	async function labels() {
+		const found: Copied[] = [];
+		let next: string | undefined;
+		do {
+			const more = await page(LABEL, next);
+			found.push(...more.records);
+			next = more.next;
+		} while (next);
+		return found;
+	}
+
+	const kinds = [...new Set(collections)].filter((kind) => kind !== LABEL);
+	const [hides, ...newest] = await Promise.all([
+		labels(),
+		...kinds.map(async (kind) => ({ kind, ...(await page(kind)) }))
+	]);
+	const short = new Set(newest.flatMap(({ kind, next }) => (next ? [kind] : [])));
+	got([...hides, ...newest.flatMap(({ records }) => records)], new Set(short));
+	await Promise.all(
+		newest.map(async ({ kind, next }) => {
+			while (next) {
+				const older = await page(kind, next);
+				next = older.next;
+				if (!next) short.delete(kind);
+				got(older.records, new Set(short));
+			}
 		})
 	);
-	return lists.flat();
 }
